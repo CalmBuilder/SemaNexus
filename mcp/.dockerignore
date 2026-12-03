@@ -1,0 +1,13 @@
+# @Time    : 2026/12/02 11:44
+# @Author  : zhanglp8181
+# @File    : .dockerignore
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests

@@ -1,0 +1,123 @@
+"""
+ @Time    : 2026/12/02 11:44
+ @Author  : zhanglp8181
+ @File    : router.py
+ @Software: PyCharm
+ SPDX-License-Identifier: Apache-2.0
+
+HTTP routes for native SemaNexus and Apache Ossie model YAML export/import."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
+from semanexus_ossie_converter import SemaNexusConversionError
+from pydantic import ValidationError
+
+from semanexus.dal.model_interchange import (
+    ModelImportValidationError,
+    UnknownDatabaseIdsError,
+)
+from semanexus.server.model_interchange import service
+from semanexus.server.model_interchange.schemas import ExportRequest, ModelFormat
+from semanexus.server.responses import ModelImportResponse
+
+router = APIRouter()
+
+
+class YamlResponse(Response):
+    """Declares the export's media type so the spec doesn't also claim JSON."""
+
+    media_type = "application/x-yaml"
+
+
+@router.post(
+    "/model/export",
+    response_class=YamlResponse,
+    responses={
+        200: {
+            "content": {
+                "application/x-yaml": {"schema": {"type": "string"}},
+                "application/zip": {"schema": {"type": "string", "format": "binary"}},
+            },
+            "description": (
+                "SemaNexus model YAML, or with include_ontology a zip of the "
+                "Apache Ossie semantic model, ontology and mapping, sent as a file "
+                "attachment"
+            ),
+        }
+    },
+)
+def export_model(body: ExportRequest) -> Response:
+    """Export the scoped catalog + semantic model as a YAML attachment.
+
+    With ``include_ontology``, the Apache Ossie export is a zip that also holds
+    the terms as an Ossie ontology and the mapping onto the semantic model.
+    """
+    try:
+        if body.include_ontology:
+            content: str | bytes = service.export_ossie_documents(body)
+            media_type, filename = "application/zip", "ossie-model.zip"
+        else:
+            content = service.export_model(body)
+            media_type = "application/x-yaml"
+            filename = (
+                "semanexus-model.yaml"
+                if body.format is not ModelFormat.OSSIE
+                else "ossie-model.yaml"
+            )
+    except UnknownDatabaseIdsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SemaNexusConversionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Cannot express this model as Apache Ossie YAML: {exc}",
+        ) from exc
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/model/import", response_model=ModelImportResponse)
+async def import_model(
+    request: Request,
+    file: UploadFile | None = File(default=None),
+    replace: bool = Query(default=True),
+    embed: bool = Query(default=True),
+) -> dict:
+    """Import a native SemaNexus or Apache Ossie model YAML file or raw YAML body."""
+    if file is not None:
+        raw = await file.read()
+    else:
+        raw = await request.body()
+
+    if not raw:
+        raise HTTPException(
+            status_code=422,
+            detail="Provide YAML as a multipart 'file' upload or raw request body",
+        )
+
+    try:
+        yaml_text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="YAML must be UTF-8") from exc
+
+    try:
+        summary = service.import_model(yaml_text, replace=replace, embed=embed)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+    except SemaNexusConversionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Cannot read this file as Apache Ossie YAML: {exc}",
+        ) from exc
+    except ModelImportValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except UnknownDatabaseIdsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return {"success": True, "summary": summary}

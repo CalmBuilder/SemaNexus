@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 180" fill="none">
+	<defs>
+		<linearGradient id="layer" x1="72" y1="68" x2="208" y2="152" gradientUnits="userSpaceOnUse">
+			<stop stop-color="#83E6E8"/>
+			<stop offset="1" stop-color="#205CA8"/>
+		</linearGradient>
+		<style>
+			.signal {
+				stroke-dasharray: 7 160;
+				animation: signal 2.4s linear infinite;
+			}
+			@keyframes signal {
+				from { stroke-dashoffset: 0; }
+				to { stroke-dashoffset: -167; }
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.signal { display: none; }
+			}
+		</style>
+	</defs>
+	<g stroke="url(#layer)" stroke-width="1.5" stroke-linejoin="round">
+		<path fill="#205CA8" fill-opacity=".12" d="m76 126 64-31 64 31-64 31-64-31Z"/>
+		<path fill="#36A7DC" fill-opacity=".14" d="m76 109 64-31 64 31-64 31-64-31Z"/>
+		<path fill="#83E6E8" fill-opacity=".18" d="m76 92 64-31 64 31-64 31-64-31Z"/>
+	</g>
+	<path d="M140 27v103M97 56l86 52m0-52-86 52" stroke="#3894C6" stroke-width="2"/>
+	<path class="signal" d="M140 80V27m0 53 43-24m-43 24 43 28m-43-28v50m0-50-43 28m43-28L97 56" stroke="#16BFAD" stroke-linecap="round" stroke-width="4"/>
+	<g stroke="#D5F4FF" stroke-width="2">
+		<circle cx="140" cy="27" r="7" fill="#009E99"/>
+		<circle cx="97" cy="56" r="7" fill="#1169C1"/>
+		<circle cx="183" cy="56" r="7" fill="#009E99"/>
+		<circle cx="97" cy="108" r="6" fill="#009E99"/>
+		<circle cx="183" cy="108" r="6" fill="#1169C1"/>
+		<circle cx="140" cy="130" r="7" fill="#009E99"/>
+		<circle cx="140" cy="80" r="11" fill="#205CA8"/>
+	</g>
+</svg>

@@ -1,0 +1,39 @@
+"""
+ @Time    : 2026/12/02 11:44
+ @Author  : zhanglp8181
+ @File    : test_close_store.py
+ @Software: PyCharm
+ SPDX-License-Identifier: Apache-2.0
+
+Tests for :func:`semanexus.dal.close_store`.
+
+Small, and worth keeping: it is the shutdown hook the app's lifespan calls, and
+the failure it guards against is one nothing else would notice — a process that
+exits holding pooled sockets open.
+
+It closes one thing, so the suite is correspondingly small.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+from semanexus.dal import close_store
+from semanexus.dal import session as pg_session
+
+
+def test_disposes_the_engine(monkeypatch) -> None:
+    engine = MagicMock()
+    monkeypatch.setattr(pg_session, "_engine", engine)
+
+    close_store()
+
+    engine.dispose.assert_called_once_with()
+    assert pg_session._engine is None
+
+
+def test_is_idempotent(monkeypatch) -> None:
+    """Lifespan teardown can run on a process that never opened a connection."""
+    monkeypatch.setattr(pg_session, "_engine", None)
+    close_store()
+    close_store()

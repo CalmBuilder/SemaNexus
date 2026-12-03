@@ -1,0 +1,77 @@
+# @Time    : 2026/12/02 11:44
+# @Author  : zhanglp8181
+# @File    : frontend-migrate-job.yaml
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+{{/*
+Runs prisma/migrate.sh, which guards then `prisma db push` to sync the
+Postgres schema with prisma/schema.prisma.
+
+Ordering: this is a normal release resource (NOT a Helm hook), created
+alongside the frontend rather than after it. That matters because the frontend
+gates its own startup on the schema (semanexus.waitForSchema) so its seed-admin never
+runs before the tables exist; a post-install hook would deadlock that gate
+(frontend would never become Ready, so the hook would never run). The Job's own
+wait-for-postgres init container handles Postgres readiness, and `helm --wait`
+waits for the Job to complete. Named per `.Release.Revision` plus a hash of the
+rendered spec, with no ttlSecondsAfterFinished, for the reasons given in
+semanexus-migrate-job.yaml: a new image gets a fresh Job under ArgoCD too,
+and a finished Job is not re-created and re-run by ArgoCD self-heal.
+
+Prisma owns `frontend` and `frontend_i18n`. Message flags live in the latter so
+an older release that reconciles only `frontend` can roll back without dropping
+them. The `public` catalog and `vdb` vector schema are outside Prisma's scope.
+
+The wrapper first empties conversation_analytics IFF it predates the
+required user_id column (idempotent, no-op otherwise), because `db push`
+cannot add a NOT NULL column to a table that already has rows. See
+frontend/prisma/migrate.sh.
+
+No `--accept-data-loss`: if the `public` schema still drifts from
+prisma/schema.prisma, this intentionally refuses to drop and the Job
+fails. Resolve drift by hand rather than silently dropping data.
+*/}}
+{{- define "semanexus.prismaMigrateJobSpec" -}}
+backoffLimit: 3
+template:
+  metadata:
+    labels:
+      {{- include "semanexus.componentSelectorLabels" (dict "root" . "component" "frontend-migrate") | nindent 6 }}
+  spec:
+    restartPolicy: OnFailure
+    {{- include "semanexus.imagePullSecrets" . | nindent 4 }}
+    initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.36
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        command:
+          - sh
+          - -c
+          - |
+            until nc -z postgres {{ .Values.postgres.service.port }}; do
+              echo "waiting for postgres..."
+              sleep 2
+            done
+        {{- include "semanexus.initResources" . | nindent 8 }}
+    containers:
+      - name: prisma-migrate
+        image: "{{ include "semanexus.image" .Values.frontend.image }}"
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        workingDir: /app/migrate
+        envFrom:
+          - secretRef:
+              name: {{ include "semanexus.secretName" . }}
+        command:
+          - sh
+          - prisma/migrate.sh
+{{- end }}
+{{- $spec := include "semanexus.prismaMigrateJobSpec" . }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: frontend-migrate-{{ .Release.Revision }}-{{ $spec | sha256sum | trunc 8 }}
+  labels:
+    {{- include "semanexus.componentLabels" (dict "Chart" .Chart "Release" .Release "Values" .Values "component" "frontend-migrate") | nindent 4 }}
+spec:
+  {{- $spec | nindent 2 }}

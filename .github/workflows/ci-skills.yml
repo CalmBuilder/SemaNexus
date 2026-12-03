@@ -1,0 +1,37 @@
+# @Time    : 2026/12/02 14:00
+# @Author  : zhanglp8181
+# @File    : ci-skills.yml
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+name: Skills CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'skills/**'
+      - 'mcp/semanexus_mcp/**'
+      - 'docs/openapi/**'
+      - 'dev_tools/check_skill_claims.py'
+      - 'dev_tools/check_skill_metadata.py'
+      - 'dev_tools/tests/test_skill_claims.py'
+      - 'dev_tools/tests/test_skill_integrity.py'
+      - '.github/workflows/ci-skills.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-skills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check declared operations, paths and tools
+        run: python dev_tools/check_skill_claims.py
+      - name: Check skill metadata and evaluation case structure
+        run: python dev_tools/check_skill_metadata.py

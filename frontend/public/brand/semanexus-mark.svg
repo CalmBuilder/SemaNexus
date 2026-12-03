@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+	<defs>
+		<linearGradient id="semanexus-base" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#1E75D3"/>
+			<stop offset="1" stop-color="#164682"/>
+		</linearGradient>
+		<linearGradient id="semanexus-layer" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#83E6E8"/>
+			<stop offset="1" stop-color="#3DA8F0"/>
+		</linearGradient>
+	</defs>
+	<path fill="url(#semanexus-base)" d="M4.4 43.8 30 31.5a4.6 4.6 0 0 1 4 0l25.6 12.3a2 2 0 0 1 0 3.6L34 59.6a4.6 4.6 0 0 1-4 0L4.4 47.4a2 2 0 0 1 0-3.6Z"/>
+	<path fill="#36A7DC" d="M4.4 36.4 30 24.1a4.6 4.6 0 0 1 4 0l25.6 12.3a2 2 0 0 1 0 3.6L34 52.2a4.6 4.6 0 0 1-4 0L4.4 40a2 2 0 0 1 0-3.6Z"/>
+	<path fill="url(#semanexus-layer)" d="M4.4 28.8 30 16.5a4.6 4.6 0 0 1 4 0l25.6 12.3a2 2 0 0 1 0 3.6L34 44.6a4.6 4.6 0 0 1-4 0L4.4 32.4a2 2 0 0 1 0-3.6Z"/>
+	<path fill="none" stroke="#E9F8FF" stroke-linecap="round" stroke-width="2.8" d="M32 9v39M12 18l40 20m0-20L12 38"/>
+	<g stroke="#E9F8FF" stroke-width="1.7">
+		<circle cx="32" cy="9" r="4.7" fill="#009E99"/>
+		<circle cx="12" cy="18" r="4.7" fill="#1169C1"/>
+		<circle cx="52" cy="18" r="4.7" fill="#009E99"/>
+		<circle cx="12" cy="38" r="4.3" fill="#009E99"/>
+		<circle cx="52" cy="38" r="4.3" fill="#1169C1"/>
+		<circle cx="32" cy="48" r="4.7" fill="#009E99"/>
+		<circle cx="32" cy="28" r="6.6" fill="#205CA8" stroke-width="2.2"/>
+	</g>
+</svg>

@@ -1,0 +1,20 @@
+// @Time    : 2026/12/02 11:44
+// @Author  : zhanglp8181
+// @File    : tags.ts
+// @Software: PyCharm
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * Which of the five things a tag points at.
+ *
+ * The values are the backend's — see the `TARGET_*` constants in
+ * `semanexus/dal/tags.py`, which is what puts them in the `type` field, and the
+ * `TagTargetType` enum its attach and detach routes validate against.
+ */
+export enum TagItemType {
+	Term = 'term',
+	Table = 'table',
+	Column = 'column',
+	ColumnAttribute = 'column_attribute',
+	SqlAttribute = 'sql_attribute',
+}

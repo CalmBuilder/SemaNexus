@@ -1,0 +1,150 @@
+# @Time    : 2026/12/02 11:44
+# @Author  : zhanglp8181
+# @File    : release-helm.yml
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release - Helm Chart
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Chart version; empty to derive it from app version'
+        required: false
+        type: string
+        default: ''
+      app-version:
+        description: 'Image tag; empty to derive it from the release branch'
+        required: false
+        type: string
+        default: ''
+      source-ref:
+        description: 'Git ref to build from'
+        required: false
+        type: string
+        default: ''
+      chart-repository:
+        description: 'OCI chart repository, e.g. oci://registry.example.com/team/charts'
+        required: true
+        type: string
+      image-registry:
+        description: 'Registry path containing the project images'
+        required: true
+        type: string
+      dry-run:
+        description: 'Package without publishing'
+        required: false
+        type: boolean
+        default: false
+      chart-name:
+        description: 'Helm chart name'
+        required: false
+        type: string
+        default: 'semanexus'
+  workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+        default: ''
+      app-version:
+        required: false
+        type: string
+        default: ''
+      source-ref:
+        required: false
+        type: string
+        default: ''
+      chart-repository:
+        required: true
+        type: string
+      image-registry:
+        required: true
+        type: string
+      dry-run:
+        required: false
+        type: boolean
+        default: false
+      chart-name:
+        required: false
+        type: string
+        default: 'semanexus'
+    secrets:
+      SEMANEXUS_REGISTRY_USERNAME:
+        required: false
+      SEMANEXUS_REGISTRY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  determine-version:
+    runs-on: ubuntu-latest
+    outputs:
+      app-version: ${{ steps.version.outputs.version }}
+      chart-version: ${{ inputs.version || steps.version.outputs.chart-version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Determine version
+        id: version
+        uses: ./.github/actions/determine-release-version
+        with:
+          version: ${{ inputs.app-version }}
+
+  release-helm:
+    needs: determine-version
+    runs-on: ubuntu-latest
+    env:
+      CHART_VERSION: ${{ needs.determine-version.outputs.chart-version }}
+      APP_VERSION: ${{ needs.determine-version.outputs.app-version }}
+      CHART_NAME: ${{ inputs.chart-name }}
+      CHART_REPOSITORY: ${{ inputs.chart-repository }}
+      IMAGE_REGISTRY: ${{ inputs.image-registry }}
+      DRY_RUN: ${{ inputs.dry-run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source-ref || github.ref }}
+          persist-credentials: false
+      - uses: azure/setup-helm@v5
+      - uses: astral-sh/setup-uv@v7
+      - name: Install release dependencies
+        run: uv sync --locked --only-group release
+      - name: Lint Helm chart
+        run: helm lint helm/semanexus
+      - name: Login to configured registry
+        if: ${{ !inputs.dry-run }}
+        env:
+          REGISTRY_USERNAME: ${{ secrets.SEMANEXUS_REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.SEMANEXUS_REGISTRY_PASSWORD }}
+        run: |
+          case "$CHART_REPOSITORY" in oci://*) ;; *) echo '::error::Chart repository must start with oci://'; exit 1;; esac
+          repo="${CHART_REPOSITORY#oci://}"
+          host="${repo%%/*}"
+          printf '%s' "$REGISTRY_PASSWORD" | helm registry login "$host" --username "$REGISTRY_USERNAME" --password-stdin
+      - name: Package and optionally publish
+        run: |
+          dry_run_flag=""
+          if [ "$DRY_RUN" = "true" ]; then dry_run_flag="--dry-run"; fi
+          uv run --no-sync python dev_tools/release_helm_chart.py \
+            --chart-repository "$CHART_REPOSITORY" \
+            --image-registry "$IMAGE_REGISTRY" \
+            --name "$CHART_NAME" --version "$CHART_VERSION" \
+            --app-version "$APP_VERSION" $dry_run_flag
+      - name: Upload packaged chart
+        if: ${{ inputs.dry-run }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: semanexus-helm-chart
+          path: dist/${{ inputs.chart-name }}-${{ env.CHART_VERSION }}.tgz
+          if-no-files-found: error
+      - name: Summary
+        run: |
+          echo "Chart: $CHART_REPOSITORY/$CHART_NAME:$CHART_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Images: $IMAGE_REGISTRY (tag $APP_VERSION)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dry run: $DRY_RUN" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,57 @@
+"""
+ @Time    : 2026/12/02 11:44
+ @Author  : zhanglp8181
+ @File    : test_turn_count.py
+ @Software: PyCharm
+ SPDX-License-Identifier: Apache-2.0
+
+``turn_count`` counts one memory's turns in the database, not in Python."""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from sqlalchemy import delete, select
+
+from semanexus.conversations.store import turn_count
+from semanexus.dal import schema as s
+from semanexus.dal.session import store
+
+
+@pytest.fixture
+def database_name():
+    if not os.environ.get("POSTGRES_USER"):
+        pytest.skip("POSTGRES_* not set")
+    try:
+        store().query_read("SELECT 1 FROM conversation LIMIT 1")
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"SemaNexus schema unavailable (alembic upgrade head): {exc}")
+    name = f"test-count-{uuid.uuid4().hex[:8]}"
+    store().query_write(s.catalog_database.insert().values(name=name))
+    yield name
+    store().query_write(
+        delete(s.catalog_database).where(s.catalog_database.c.name == name)
+    )
+
+
+def test_counts_only_this_memorys_turns(database_name: str) -> None:
+    database_id = store().query_read(
+        select(s.catalog_database.c.id).where(
+            s.catalog_database.c.name == database_name
+        )
+    )[0]["id"]
+    for index in range(3):
+        store().query_write(
+            s.conversation.insert().values(
+                database_id=database_id,
+                conversation_id="1",
+                turn_index=index,
+                question="q",
+                answer="a",
+            )
+        )
+
+    assert turn_count(database_name) == 3
+    assert turn_count(f"{database_name}-other") == 0

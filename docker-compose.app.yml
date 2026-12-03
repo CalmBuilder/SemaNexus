@@ -1,0 +1,34 @@
+# @Time    : 2026/12/02 11:57
+# @Author  : zhanglp8181
+# @File    : docker-compose.app.yml
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+# Project-specific names and host bindings for app.sh. The optional existing
+# .env.compose.local is applied afterwards so established local deployments
+# retain their container names and ports.
+services:
+  postgres:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-postgres
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+  pgadmin:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-pgadmin
+    ports: !override
+      - "127.0.0.1:${APP_PGADMIN_PORT:-15050}:80"
+  ingestion-service:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-ingestion
+    ports: !override
+      - "127.0.0.1:${APP_INGESTION_PORT:-3002}:3002"
+  semanexus-migrate:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-backend-migrate
+  frontend-migrate:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-frontend-migrate
+  semanexus:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-backend
+    ports: !override
+      - "127.0.0.1:${APP_BACKEND_PORT:-3001}:3001"
+  semanexus-frontend:
+    container_name: ${APP_COMPOSE_PROJECT:-semanexus}-frontend
+    ports: !override
+      - "${APP_FRONTEND_BIND:-0.0.0.0}:${APP_FRONTEND_PORT:-3000}:3000"

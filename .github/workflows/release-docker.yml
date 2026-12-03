@@ -1,0 +1,191 @@
+# @Time    : 2026/12/02 11:44
+# @Author  : zhanglp8181
+# @File    : release-docker.yml
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+# Build the project images for the explicitly selected registry.
+# Registry authentication uses the configured registry token.
+
+name: Release - Docker
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image tag to release (e.g. 1.0); empty to take it from the release/vX.Y branch'
+        required: false
+        type: string
+        default: ''
+      source-ref:
+        description: 'Git ref to build from; empty for the branch this runs on'
+        required: false
+        type: string
+        default: ''
+      registry:
+        description: 'Project image registry path'
+        required: true
+        type: string
+      dry-run:
+        description: 'Build without logging in or pushing'
+        required: false
+        type: boolean
+        default: false
+      overwrite:
+        description: 'Push even if the tag already exists'
+        required: false
+        type: boolean
+        default: false
+
+  # Called by release-all.yml, with the same inputs as a manual run.
+  workflow_call:
+    inputs:
+      version:
+        description: 'Image tag to release (e.g. 1.0); empty to take it from the release/vX.Y branch'
+        required: false
+        type: string
+        default: ''
+      source-ref:
+        description: 'Git ref to build from; empty for the branch this runs on'
+        required: false
+        type: string
+        default: ''
+      registry:
+        description: 'Project image registry path'
+        required: true
+        type: string
+      dry-run:
+        description: 'Build without logging in or pushing'
+        required: false
+        type: boolean
+        default: false
+      overwrite:
+        description: 'Push even if the tag already exists'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SEMANEXUS_REGISTRY_USERNAME:
+        required: false
+      SEMANEXUS_REGISTRY_PASSWORD:
+        required: false
+
+env:
+  PLATFORMS: linux/amd64,linux/arm64
+
+permissions:
+  contents: read
+
+jobs:
+  determine-version:
+    name: Determine Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Extract version from branch or input
+        id: version
+        uses: ./.github/actions/determine-release-version
+        with:
+          version: ${{ inputs.version }}
+
+  build-and-publish:
+    name: Build & Publish ${{ matrix.image }}
+    needs: determine-version
+    runs-on: ubuntu-latest
+    strategy:
+      # One image failing shouldn't cancel the others mid-push; a re-run with
+      # `overwrite` finishes whichever did not make it.
+      fail-fast: false
+      matrix:
+        include:
+          - image: semanexus/server
+            context: .
+            build-args: ''
+          - image: semanexus/web
+            context: frontend
+            # Also set PYTHON_API_URL at runtime to the backend Service address.
+            build-args: --build-arg PYTHON_API_URL=http://semanexus:3001
+          - image: semanexus/mcp
+            context: mcp
+            build-args: ''
+    env:
+      IMAGE_REF: ${{ inputs.registry }}/${{ matrix.image }}:${{ needs.determine-version.outputs.version }}
+      # Dispatch inputs reach the shell through the environment, never by
+      # interpolation into a script that runs with registry credentials available.
+      DRY_RUN: ${{ inputs.dry-run }}
+      REGISTRY_PATH: ${{ inputs.registry }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h /
+
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.source-ref || github.ref }}
+          persist-credentials: false
+
+      - name: Setup Docker Buildx
+        uses: ./.github/actions/setup-docker-buildx
+        with:
+          use-qemu: 'true'
+          platforms: ${{ env.PLATFORMS }}
+
+      - name: Determine registry host
+        id: registry
+        run: |
+          host="${REGISTRY_PATH%%/*}"
+          if [[ "$host" != *.* && "$host" != *:* && "$host" != localhost ]]; then
+            echo '::error::Registry path must start with an explicit registry host.'
+            exit 1
+          fi
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+
+      - name: Login to configured registry
+        if: ${{ !inputs.dry-run }}
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ secrets.SEMANEXUS_REGISTRY_USERNAME }}
+          password: ${{ secrets.SEMANEXUS_REGISTRY_PASSWORD }}
+
+      # A release tag others have already pulled should not change underneath
+      # them.
+      - name: Refuse to overwrite an existing tag
+        if: ${{ !inputs.dry-run && !inputs.overwrite }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE_REF" >/dev/null 2>&1; then
+            echo "::error::$IMAGE_REF already exists; bump the version or re-run with overwrite"
+            exit 1
+          fi
+
+      - name: Build and Push Multi-platform Image
+        run: |
+          OUTPUT=--push
+          if [ "$DRY_RUN" = "true" ]; then
+            OUTPUT=
+          fi
+          docker buildx build \
+            --platform "$PLATFORMS" \
+            --provenance=false \
+            ${{ matrix.build-args }} \
+            -t "$IMAGE_REF" \
+            $OUTPUT \
+            "${{ matrix.context }}"
+
+      - name: Summary
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Built (dry run, not pushed): \`$IMAGE_REF\`" >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "Published Docker image: \`$IMAGE_REF\`" >>"$GITHUB_STEP_SUMMARY"
+          fi
