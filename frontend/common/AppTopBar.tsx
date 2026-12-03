@@ -17,12 +17,12 @@ export const AppTopBar = ({ version }: { version?: string }) => {
 	const { items, rightSlot } = useBreadcrumbs();
 
 	return (
-		<header className="flex h-[52px] shrink-0 items-center border-b border-zinc-200 bg-white px-4 pr-[40px] dark:border-zinc-800 dark:bg-zinc-950">
-			<div className="mr-3 sm:mr-4">
+		<header className="flex h-[52px] shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-3 pr-5 dark:border-zinc-800 dark:bg-zinc-950">
+			<div className="flex min-w-0 items-center gap-3">
 				<ProductBrand variant="header" />
+				<Breadcrumbs items={items} />
 			</div>
-			<Breadcrumbs items={items} />
-			<div className="ml-auto flex items-center gap-3">
+			<div className="ml-auto flex shrink-0 items-center gap-3">
 				{rightSlot ? <div className="flex items-center gap-2">{rightSlot}</div> : null}
 				<GlobalSearch />
 				<LanguageSwitcher />

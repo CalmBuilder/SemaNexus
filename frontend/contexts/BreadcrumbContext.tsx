@@ -16,7 +16,7 @@ import {
 	type ReactNode,
 } from 'react';
 import { usePathname } from 'next/navigation';
-import type { BreadcrumbItem } from '@/common/Breadcrumbs';
+import type { BreadcrumbItem, CrumbIconName } from '@/common/Breadcrumbs';
 import { useI18n } from '@/i18n';
 
 const SECTION_LABELS: Record<string, string> = {
@@ -28,6 +28,17 @@ const SECTION_LABELS: Record<string, string> = {
 	'/data': 'All Data',
 	'/analytics': 'Analytics',
 	'/settings': 'Settings',
+};
+
+const SECTION_ICONS: Record<string, CrumbIconName> = {
+	'/chat': 'chat',
+	'/discovery': 'discovery',
+	'/terms': 'glossary',
+	'/analysis': 'analysis',
+	'/exploration': 'exploration',
+	'/data': 'data',
+	'/analytics': 'analytics',
+	'/settings': 'settings',
 };
 
 const SETTINGS_SECTION_LABELS: Record<string, string> = {
@@ -51,7 +62,7 @@ const sectionForPath = (path: string): BreadcrumbItem | null => {
 		(prefix) => path === prefix || path.startsWith(`${prefix}/`),
 	);
 	const label = href == null ? undefined : SECTION_LABELS[href];
-	return href != null && label != null ? { label, href } : null;
+	return href != null && label != null ? { label, href, icon: SECTION_ICONS[href] } : null;
 };
 
 const crumbsForPath = (path: string): BreadcrumbItem[] => {
@@ -65,7 +76,9 @@ const crumbsForPath = (path: string): BreadcrumbItem[] => {
 };
 
 const trailKey = (items: BreadcrumbItem[]): string =>
-	items.map((item) => `${item.label}\u0000${item.href ?? ''}`).join('\u0001');
+	items
+		.map((item) => `${item.label}\u0000${item.href ?? ''}\u0000${item.icon ?? ''}`)
+		.join('\u0001');
 
 type BreadcrumbContextValue = {
 	items: BreadcrumbItem[];
@@ -96,15 +109,7 @@ export const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
 	}, []);
 
 	if (pathname !== prevPath) {
-		const current = crumbsForPath(pathname);
-		const parent = prevPath == null ? null : sectionForPath(prevPath);
-		const first = current[0];
-		setRouteCrumbs(
-			first != null && parent != null && parent.href !== first.href
-				? [parent, ...current]
-				: current,
-		);
-
+		setRouteCrumbs(crumbsForPath(pathname));
 		setTrailRaw(EMPTY_TRAIL);
 		setPrevPath(pathname);
 	}

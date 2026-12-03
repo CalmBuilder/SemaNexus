@@ -1,0 +1,38 @@
+# @Time    : 2026/12/03
+# @Author  : zhanglp8181
+# @File    : registry.py
+# @Software: PyCharm
+# SPDX-License-Identifier: Apache-2.0
+
+"""Select a conversation source by name.
+
+The counterpart of
+:func:`semanexus.connectors.registry.create_connector`, with one
+difference worth stating because it is the whole reason this package exists:
+a connector's identity is discovered, read off the connection string's scheme,
+while a transcript's has to be declared. There is nothing in a JSON file of
+messages that says whether its speakers are roles or people.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from semanexus.conversations.sources.base import ConversationSource
+from semanexus.conversations.sources.chat import ChatSource
+
+__all__ = ["SOURCE_REGISTRY", "create_source"]
+
+#: Every transcript format that can be read, by the name callers pass.
+SOURCE_REGISTRY: dict[str, type[ConversationSource]] = {
+    "chat": ChatSource,
+}
+
+
+def create_source(source: str, root: str | Path) -> ConversationSource:
+    """Build the source named *source*, reading transcripts under *root*."""
+    source_class = SOURCE_REGISTRY.get(source.strip().lower())
+    if source_class is None:
+        known = ", ".join(sorted(SOURCE_REGISTRY))
+        raise ValueError(f"Unknown conversation source {source!r}. Known: {known}.")
+    return source_class(root)

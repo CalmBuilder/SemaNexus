@@ -47,9 +47,11 @@ type CatalogNodePatch = Partial<Database> & Partial<Schema> & Partial<Table> & P
 
 const catalogTrail = (focusId: string | null, databases: Database[]): BreadcrumbItem[] => {
 	const resolved = resolveTreeNode(focusId, databases);
+	const icons = ['database', 'schema', 'table', 'column'] as const;
 	const crumb = (label: string, ...ids: string[]): BreadcrumbItem => ({
 		label,
 		href: catalogPathFromFocusId(ids.join('|')),
+		icon: icons[ids.length - 1],
 	});
 
 	switch (resolved.type) {

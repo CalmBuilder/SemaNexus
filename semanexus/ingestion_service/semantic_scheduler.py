@@ -55,6 +55,7 @@ from semanexus.ingestion_service.rules import replay_rules_in_thread
 from semanexus.ingestion_service.scheduler import IntervalScheduler
 from semanexus.semantic.cancellation import clear_cancel, request_cancel
 from semanexus.semantic.compile import run_semantic_compilation
+from semanexus.semantic.pipeline import TableCompilationError
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +219,12 @@ class SemanticScheduler(IntervalScheduler):
                         tables_processed,
                         time.monotonic() - database_started,
                     )
-                except Exception:
+                except Exception as exc:
+                    # A table-level failure still leaves successfully compiled
+                    # tables behind. Include them in the pass summary even
+                    # though the database itself correctly counts as failed.
+                    if isinstance(exc, TableCompilationError):
+                        total_tables += exc.compiled
                     failed += 1
                     outcome = RUN_FAILED
                     logger.exception("semantic: failed for database %s", database_name)

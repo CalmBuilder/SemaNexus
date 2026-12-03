@@ -12,9 +12,24 @@ import { Icon, IconName } from '@/common/icons';
 import { Text } from '@/common/Text';
 import { useI18n } from '@/i18n';
 
+export type CrumbIconName =
+	| 'chat'
+	| 'discovery'
+	| 'glossary'
+	| 'analysis'
+	| 'analytics'
+	| 'exploration'
+	| 'data'
+	| 'settings'
+	| 'database'
+	| 'schema'
+	| 'table'
+	| 'column';
+
 export type BreadcrumbItem = {
 	label: string;
 	href?: string;
+	icon?: CrumbIconName;
 };
 
 type BreadcrumbsProps = {
@@ -23,12 +38,30 @@ type BreadcrumbsProps = {
 
 const CRUMB_MAX_WIDTH = 'max-w-64';
 
+const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
+	chat: IconName.ChatBubble,
+	discovery: IconName.Discovery,
+	glossary: IconName.Terms,
+	analysis: IconName.ChartBar,
+	analytics: IconName.ChartLine,
+	exploration: IconName.Exploration,
+	data: IconName.Database,
+	settings: IconName.Settings,
+	database: IconName.Database,
+	schema: IconName.Schema,
+	table: IconName.Table,
+	column: IconName.Column,
+};
+
 export const Breadcrumbs = ({ items }: BreadcrumbsProps) => {
 	const { t } = useI18n();
 	return (
 		<nav aria-label={t('Breadcrumb')} className="flex min-w-0 items-center gap-1 text-sm">
 			{items.map((item, i) => {
 				const isLast = i === items.length - 1;
+				const icon = item.icon ? (
+					<Icon name={CRUMB_ICONS[item.icon]} className="h-4 w-4 shrink-0" aria-hidden />
+				) : null;
 
 				return (
 					<Fragment key={i}>
@@ -40,15 +73,18 @@ export const Breadcrumbs = ({ items }: BreadcrumbsProps) => {
 						)}
 						{isLast || !item.href ? (
 							<span
-								className={`min-w-0 ${CRUMB_MAX_WIDTH} text-heading dark:text-zinc-100`}
+								aria-current={isLast ? 'page' : undefined}
+								className={`flex min-w-0 items-center gap-1 ${CRUMB_MAX_WIDTH} text-heading dark:text-zinc-100`}
 							>
+								{icon}
 								<Text text={item.label} />
 							</span>
 						) : (
 							<Link
 								href={item.href}
-								className={`min-w-0 ${CRUMB_MAX_WIDTH} text-body transition-colors hover:text-heading dark:text-zinc-400 dark:hover:text-zinc-100`}
+								className={`flex min-w-0 items-center gap-1 rounded px-1 py-1 ${CRUMB_MAX_WIDTH} text-body hover:bg-brand/10 hover:text-brand dark:text-zinc-400 dark:hover:bg-brand-light/10 dark:hover:text-brand-light`}
 							>
+								{icon}
 								<Text text={item.label} />
 							</Link>
 						)}

@@ -28,11 +28,23 @@ export type ImportEmbedResult = ImportEmbedCounts & {
 	reason?: string;
 };
 
+export type ImportConflict = {
+	entity: string;
+	id: string;
+	yaml_id: string;
+	field: string;
+	kept: unknown;
+	document: unknown;
+	reason: string;
+};
+
 export type ImportSummary = {
 	format: ModelFormat;
 	database_ids: string[];
 	created: ImportEntityCounts;
 	skipped: ImportEntityCounts;
+	updated?: ImportEntityCounts;
+	conflicts?: ImportConflict[];
 	replace: boolean;
 	terms: number;
 	column_attributes: number;

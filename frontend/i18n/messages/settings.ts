@@ -60,6 +60,14 @@ export default {
 	'Embeds newly created nodes and pushes them into the vector databases.':
 		'为新创建的节点生成向量，并写入向量数据库。',
 	'Import Summary': '导入摘要',
+	'Updated {count} {type}': '已更新 {count} 个{type}',
+	'{count} changes were not applied. Review the conflicts below.':
+		'有 {count} 处更改未应用，请查看以下冲突。',
+	'Certified value is protected': '已认证内容受保护',
+	'Name is already in use': '名称已被占用',
+	Reference: '对象编号',
+	'Existing value': '现有内容',
+	'Imported value': '导入内容',
 	'Read as': '识别格式',
 	Created: '创建时间',
 	'Embeddings skipped (embed API key not configured).':

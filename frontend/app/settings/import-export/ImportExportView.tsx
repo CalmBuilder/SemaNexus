@@ -65,6 +65,11 @@ const downloadBlob = (blob: Blob, filename: string) => {
 const createdCountEntries = (counts: ImportEntityCounts): [string, number][] =>
 	Object.entries(counts).filter(([, value]) => value > 0);
 
+const conflictValue = (value: unknown): string => {
+	if (value == null || value === '') return '—';
+	return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+};
+
 const checkboxClassName =
 	'h-4 w-4 rounded border-zinc-300 text-brand dark:text-brand-light focus:ring-brand/30';
 
@@ -445,6 +450,16 @@ export const ImportExportView = () => {
 									})}
 								</li>
 							))}
+							{importSummary.updated
+								? createdCountEntries(importSummary.updated).map(([key, value]) => (
+										<li key={`updated-${key}`}>
+											{t('Updated {count} {type}', {
+												count: value,
+												type: t(key.replace(/_/g, ' ')),
+											})}
+										</li>
+									))
+								: null}
 							{importSummary.embeddings ? (
 								<li>
 									{importSummary.embeddings.skipped
@@ -460,6 +475,60 @@ export const ImportExportView = () => {
 								</li>
 							) : null}
 						</ul>
+						{importSummary.conflicts?.length ? (
+							<div
+								className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100"
+								role="status"
+							>
+								<p className="font-medium">
+									{t(
+										'{count} changes were not applied. Review the conflicts below.',
+										{
+											count: importSummary.conflicts.length,
+										},
+									)}
+								</p>
+								<ul className="mt-2 space-y-2">
+									{importSummary.conflicts.map((conflict, index) => (
+										<li
+											key={`${conflict.entity}-${conflict.id}-${conflict.field}-${index}`}
+											className="break-words"
+										>
+											<p className="font-medium">
+												{conflict.entity === 'term'
+													? t('Term')
+													: conflict.entity === 'column_attribute'
+														? t('Column Attribute')
+														: conflict.entity}
+												{' · '}
+												{conflict.field === 'name'
+													? t('Name')
+													: conflict.field === 'description'
+														? t('Description')
+														: conflict.field}
+												{' · '}
+												{conflict.reason === 'certified'
+													? t('Certified value is protected')
+													: conflict.reason === 'name in use'
+														? t('Name is already in use')
+														: conflict.reason}
+											</p>
+											<p>
+												{t('Reference')}: {conflict.id}
+											</p>
+											<p>
+												{t('Existing value')}:{' '}
+												{conflictValue(conflict.kept)}
+											</p>
+											<p>
+												{t('Imported value')}:{' '}
+												{conflictValue(conflict.document)}
+											</p>
+										</li>
+									))}
+								</ul>
+							</div>
+						) : null}
 					</div>
 				) : null}
 

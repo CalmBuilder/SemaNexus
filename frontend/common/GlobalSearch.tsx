@@ -380,12 +380,24 @@ export const GlobalSearch = () => {
 	const { t } = useI18n();
 	const [open, setOpen] = useState(false);
 
+	useEffect(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === '/' && (event.metaKey || event.ctrlKey)) {
+				event.preventDefault();
+				setOpen(true);
+			}
+		};
+		window.addEventListener('keydown', handleKeyDown);
+		return () => window.removeEventListener('keydown', handleKeyDown);
+	}, []);
+
 	return (
 		<>
 			<button
 				type="button"
 				onClick={() => setOpen(true)}
 				aria-label={t('Search SemaNexus')}
+				aria-keyshortcuts="Meta+/ Control+/"
 				className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full bg-blue-50 px-3 text-sm text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
 			>
 				<svg
@@ -401,6 +413,9 @@ export const GlobalSearch = () => {
 					/>
 				</svg>
 				{t('Search SemaNexus')}
+				<kbd aria-hidden className="text-xs opacity-70">
+					Ctrl /
+				</kbd>
 			</button>
 			<GlobalSearchModal open={open} onClose={() => setOpen(false)} />
 		</>

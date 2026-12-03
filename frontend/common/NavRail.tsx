@@ -6,7 +6,6 @@
 
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Icon, IconName } from '@/common/icons';
@@ -35,51 +34,35 @@ const navItems: NavItem[] = [
 export const NavRail = ({ isAdmin = false }: { isAdmin?: boolean }) => {
 	const pathname = usePathname();
 	const { t } = useI18n();
-	const [isExpanded, setIsExpanded] = useState(false);
 	const visibleItems = navItems.filter((item) => !item.adminOnly || isAdmin);
 
 	return (
-		<nav className="relative h-full w-12 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-			<div
-				onMouseEnter={() => setIsExpanded(true)}
-				onMouseLeave={() => setIsExpanded(false)}
-				className={`absolute inset-y-0 left-0 flex flex-col overflow-hidden bg-white py-3 transition-[width] duration-200 ease-out dark:bg-zinc-950 ${
-					isExpanded
-						? 'z-30 w-56 border-r border-zinc-200 shadow-lg dark:border-zinc-800'
-						: 'w-full'
-				}`}
-			>
-				<div
-					className={`flex flex-1 flex-col gap-2 ${isExpanded ? 'px-1.5' : 'items-center'}`}
-				>
-					{visibleItems.map((item) => {
-						const isActive = pathname.startsWith(item.href);
-
-						return (
-							<Link
-								key={item.href}
-								href={item.href}
-								title={isExpanded ? undefined : t(item.label)}
-								aria-label={t(item.label)}
-								aria-current={isActive ? 'page' : undefined}
-								className={`flex h-9 shrink-0 items-center gap-3 rounded-lg transition-colors ${
-									isExpanded ? 'w-full px-2' : 'w-9 justify-center'
-								} ${
-									isActive
-										? 'bg-brand/15 dark:bg-brand-light/15 text-brand dark:text-brand-light'
-										: 'text-body hover:bg-zinc-100 hover:text-heading dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-								}`}
-							>
-								<Icon name={item.icon} className="h-5 w-5 shrink-0" />
-								{isExpanded && (
-									<span className="truncate text-sm font-medium whitespace-nowrap">
-										{t(item.label)}
-									</span>
-								)}
-							</Link>
-						);
-					})}
-				</div>
+		<nav className="relative h-full w-[60px] shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+			<div className="group/rail absolute inset-y-0 left-0 flex w-full flex-col gap-3 overflow-hidden bg-white px-3 py-4 hover:z-30 hover:w-56 hover:shadow-lg focus-within:z-30 focus-within:w-56 focus-within:shadow-lg dark:bg-zinc-950">
+				{visibleItems.map((item) => {
+					const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+					return (
+						<Link
+							key={item.href}
+							href={item.href}
+							title={t(item.label)}
+							aria-label={t(item.label)}
+							aria-current={isActive ? 'page' : undefined}
+							className={`flex h-9 w-full shrink-0 items-center overflow-hidden rounded-lg ${
+								isActive
+									? 'bg-brand/15 text-brand dark:bg-brand-light/15 dark:text-brand-light'
+									: 'text-body hover:bg-zinc-100 hover:text-heading dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+							}`}
+						>
+							<span className="flex size-9 shrink-0 items-center justify-center">
+								<Icon name={item.icon} className="h-5 w-5" aria-hidden />
+							</span>
+							<span className="invisible min-w-0 flex-1 truncate whitespace-nowrap pr-3 text-sm font-medium group-hover/rail:visible group-focus-within/rail:visible">
+								{t(item.label)}
+							</span>
+						</Link>
+					);
+				})}
 			</div>
 		</nav>
 	);

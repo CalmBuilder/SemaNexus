@@ -92,7 +92,9 @@ async def lifespan(app: FastAPI):
         logger.info("ingestion_service: shutting down")
 
 
-app = FastAPI(title="SemaNexus Ingestion Service", lifespan=lifespan)
+app = FastAPI(
+    title="SemaNexus Ingestion Service", version=get_app_version(), lifespan=lifespan
+)
 app.include_router(router)
 
 

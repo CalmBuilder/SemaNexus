@@ -81,7 +81,7 @@ def create_app() -> FastAPI:
     tests — can construct the app and read ``app.openapi()`` without
     starting uvicorn.
     """
-    app = FastAPI(title="SemaNexus API", lifespan=lifespan)
+    app = FastAPI(title="SemaNexus API", version=get_app_version(), lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,

@@ -8,8 +8,8 @@ apiVersion: v2
 name: semanexus
 description: SemaNexus - FastAPI backend, ingestion worker, Next.js frontend, Postgres (pgvector) and pgAdmin.
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.1.1
+appVersion: "0.1.1"
 keywords:
   - semanexus
   - rag

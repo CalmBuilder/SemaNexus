@@ -224,7 +224,11 @@ flowchart TD
 | `ask_user` | 向用户提出澄清问题并返回回复；不直接回答。最后一轮或查询次数用完后不会提供 | 调用方的函数 | 默认关闭；需设置 `TEXT_TO_SQL_REACT_ASK_USER=true`、由调用方设置 `ToolContext.ask_user`，且本次处理处于 `sql` 模式（`predict` 无法看到回复） |
 | `predict` | 基于 `retrieve` 展示的表构建 KumoRFM 图，使用 `NON_REASONING` 模型编写 PQL，然后进行预测；执行后结束本次处理 | `NON_REASONING` LLM + KumoRFM | 仅在设置 `KUMO_RFM_API_URL` 时提供 |
 
-只有循环本身和 `predict` 会调用语言模型。系统没有独立的意图分类器、SQL 评判器或修复模型：推理模型读取每个工具结果并决定下一步，`run_sql` 和 `submit` 中的确定性检查会拒绝未知名称和执行失败的查询。
+循环本身使用推理模型，`predict` 使用非推理模型。可选的回答综合功能默认关闭；设置 `TEXT_TO_SQL_REACT_ANSWER_SYNTHESIS=true` 后，系统会在最终 SQL 执行成功后，使用非推理模型根据实际结果行和已审核的语义信息生成回答。这会增加模型调用。
+
+回答综合会对部分数字进行一致性检查；无法生成可靠回答时，使用结果行构造简短的回退回答。结果被截断或过大时，不会让模型根据不完整的结果改写回答：通常保留已有草稿，没有草稿时使用结果行回退；数据库截断时还会附加提示。该检查不能证明回答中的每个数字都正确；没有实际查询结果的信息类回答和预测结果不会经过这个步骤。
+
+系统没有独立的意图分类器、SQL 评判器或修复模型：推理模型读取每个工具结果并决定下一步，`run_sql` 和 `submit` 中的确定性检查会拒绝未知名称和执行失败的查询。
 
 `submit` 还有两项默认关闭的检查：
 
@@ -550,10 +554,21 @@ Green: model call. Gray: deterministic (SQL or rules). Purple: model-chosen tool
 | `ask_user` | Asks the user a clarification question and returns the reply. Never answers; not offered on the last turn or after the queries run out | Caller's function | Off; `TEXT_TO_SQL_REACT_ASK_USER=true`, the caller sets `ToolContext.ask_user`, and the episode is in `sql` mode (`predict` would not see the reply) |
 | `predict` | Builds a KumoRFM graph over the tables `retrieve` showed, writes PQL with the `NON_REASONING` model, and predicts. Ends the episode | `NON_REASONING` LLM + KumoRFM | Only when `KUMO_RFM_API_URL` is set |
 
-Only the loop itself and `predict` call a language model. There's no separate
-intent classifier, SQL judge, or repair model: the reasoning model reads each
-tool result and decides what to do next, and the deterministic checks in
-`run_sql` and `submit` reject unknown names and failing queries.
+The loop uses the reasoning model, and `predict` uses the non-reasoning model.
+Answer synthesis is off by default. With `TEXT_TO_SQL_REACT_ANSWER_SYNTHESIS=true`,
+the non-reasoning model makes an additional call after the final SQL executes to
+write an answer from the returned rows and reviewed semantic information.
+The limited number check can trigger a retry; if synthesis fails, the system
+falls back to an answer built from the rows. Truncated or oversized results are
+not rewritten from a partial preview: the draft is normally retained, with a
+rows-only fallback when no draft is available. Database truncation also adds a
+notice. This check is not proof that
+every number is correct; information answers and predictions without executed
+rows skip synthesis.
+
+There's no separate intent classifier, SQL judge, or repair model: the reasoning
+model reads each tool result and decides what to do next, and deterministic
+checks in `run_sql` and `submit` reject unknown names and failing queries.
 
 Two more `submit` checks are off by default.
 `TEXT_TO_SQL_REACT_FANOUT_CHECK=true` sends a query back once when a join

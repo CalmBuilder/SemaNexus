@@ -24,7 +24,7 @@ const listItemSelected = 'bg-zinc-100 font-medium text-heading dark:bg-zinc-800 
 
 const themeClasses: Record<SelectButtonTheme, ThemeClasses> = {
 	[SelectButtonTheme.Avatar]: {
-		base: 'flex h-8 w-8 items-center justify-center rounded-full bg-brand-deep dark:bg-brand-strong text-xs font-semibold text-white transition-colors hover:bg-brand-hover dark:hover:bg-[#2d6c91]',
+		base: 'flex size-7 items-center justify-center rounded-full bg-brand-deep dark:bg-brand-strong text-xs font-semibold text-white transition-colors hover:bg-brand-hover dark:hover:bg-[#2d6c91]',
 	},
 	[SelectButtonTheme.ListItem]: {
 		base: `${listItemBase} items-center gap-2 rounded-md px-3 py-2`,

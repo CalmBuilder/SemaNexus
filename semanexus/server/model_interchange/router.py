@@ -18,8 +18,10 @@ from semanexus.dal.model_interchange import (
     ModelImportValidationError,
     UnknownDatabaseIdsError,
 )
+from semanexus.dal.owners import CATALOG_EDIT, EditSubject
 from semanexus.server.model_interchange import service
 from semanexus.server.model_interchange.schemas import ExportRequest, ModelFormat
+from semanexus.server.owners import enforce_edit
 from semanexus.server.responses import ModelImportResponse
 
 router = APIRouter()
@@ -88,6 +90,15 @@ async def import_model(
     embed: bool = Query(default=True),
 ) -> dict:
     """Import a native SemaNexus or Apache Ossie model YAML file or raw YAML body."""
+    if replace:
+        # Replacement can update or delete semantics across several owners, so
+        # it requires the caller's own catalog-wide permission rather than an
+        # owner group's permission for any one row.
+        enforce_edit(
+            request,
+            EditSubject(permission=CATALOG_EDIT, owner_id=None),
+        )
+
     if file is not None:
         raw = await file.read()
     else:
