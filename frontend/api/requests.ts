@@ -44,11 +44,16 @@ const extractServerMessage = (data: unknown): string | undefined => {
 };
 
 const errorHandler = (err: AxiosError): ApiError => {
+	const data = err.response?.data;
 	return {
 		message: localizeClientError(
-			(err.response != null && extractServerMessage(err.response.data)) || err.message,
+			(err.response != null && extractServerMessage(data)) || err.message,
 		),
 		error: true,
+		detail:
+			data != null && typeof data === 'object'
+				? (data as { detail?: unknown }).detail
+				: undefined,
 	};
 };
 

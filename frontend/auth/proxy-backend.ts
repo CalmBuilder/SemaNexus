@@ -15,7 +15,7 @@
 // authorization boundary, so the backend's own `zone_ids` default (unscoped)
 // is what every proxied call gets.
 
-import { buildInternalIdentityHeaders } from '@/lib/internalIdentity';
+import { buildInternalIdentityHeaders } from '../lib/internalIdentity';
 
 const PYTHON_API_URL = process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3001';
 
@@ -69,6 +69,8 @@ export async function proxyToBackend(
 	});
 	const disposition = upstream.headers.get('content-disposition');
 	if (disposition) responseHeaders.set('Content-Disposition', disposition);
+	const retryAfter = upstream.headers.get('retry-after');
+	if (retryAfter) responseHeaders.set('Retry-After', retryAfter);
 	return new Response(respBody, {
 		status: upstream.status,
 		headers: responseHeaders,

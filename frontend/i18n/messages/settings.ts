@@ -82,6 +82,27 @@ export default {
 	'Failed to load databases.': '加载数据库失败。',
 	'Failed to export model.': '导出模型失败。',
 	'Failed to import model.': '导入模型失败。',
+	'The model contains identity conflicts; no changes were applied.':
+		'模型存在身份冲突，本次未应用任何修改。',
+	'Review the following import conflicts:': '请检查以下导入冲突：',
+	'Duplicate ID in the file. Give different objects distinct IDs.':
+		'文件中存在重复 ID，请为不同对象分配不同的 ID。',
+	'Duplicate object path in the file. Remove duplicates or use distinct paths.':
+		'文件中存在重复的对象路径，请删除重复项或使用不同路径。',
+	'An ID matches multiple existing objects. Ask a catalog administrator to resolve it.':
+		'一个 ID 对应多个已有对象，请联系目录管理员处理。',
+	'The ID belongs to a different parent. Compare the exported object path before editing IDs.':
+		'该 ID 属于其他上级对象，修改 ID 前请先对照导出的对象路径。',
+	'An existing object has the same path but a different ID. Export the catalog and compare them.':
+		'已有对象的路径相同但 ID 不同，请导出目录并核对。',
+	'The catalog changed during import or a uniqueness rule was violated. Review it and retry.':
+		'导入期间目录发生变化，或存在唯一性冲突，请核对后重试。',
+	'Review the conflict before retrying.': '请检查冲突后重试。',
+	'Object type': '对象类型',
+	'Object path': '对象路径',
+	'Incoming ID': '导入的 ID',
+	'Existing IDs': '已有 ID',
+	'Another model import is still in progress': '另一个模型导入正在进行，请稍后重试。',
 	'Model exported as {format}, with its ontology and mapping.':
 		'模型及其本体和映射已导出为 {format}。',
 	'Model exported as {format}.': '模型已导出为 {format}。',

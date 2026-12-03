@@ -39,7 +39,10 @@ from semanexus.retrieval.text_to_sql.agents.sql_execution import (
 from semanexus.retrieval.text_to_sql.prompts import format_dialect_rules
 from semanexus.retrieval.text_to_sql.react import config, fanout, prompts
 from semanexus.retrieval.text_to_sql.react.context import ToolContext
-from semanexus.retrieval.text_to_sql.react.conversation import conversation
+from semanexus.retrieval.text_to_sql.react.conversation import (
+    conversation,
+    read_turn,
+)
 from semanexus.retrieval.text_to_sql.react.empty_result import (
     empty_result_rejection,
 )
@@ -51,6 +54,9 @@ from semanexus.retrieval.text_to_sql.react.information import information
 from semanexus.retrieval.text_to_sql.react.mode import EpisodeMode, ToolName
 from semanexus.retrieval.text_to_sql.react.predict import Prediction, predict
 from semanexus.retrieval.text_to_sql.react.catalog import retrieve
+from semanexus.retrieval.text_to_sql.react.requirements import (
+    requirements_rejection,
+)
 from semanexus.utils.llm_invoke import invoke_with_retry
 from semanexus.retrieval.text_to_sql.react.run_sql import (
     check_query,
@@ -115,7 +121,9 @@ def submit(
     model sees why and can fix it. When the caller's budget can no longer pay
     for a query, the query is accepted after the schema checks without running.
     The first 0-row result from a filtered query comes back with its filters
-    checked against the stored values (:mod:`.empty_result`).
+    checked against the stored values (:mod:`.empty_result`), and the first
+    query that does not show a requirement the question states comes back
+    before it runs (:mod:`.requirements`).
     """
     sql = (sql or "").strip().rstrip(";")
     if not sql:
@@ -147,6 +155,8 @@ def submit(
         return rejection, None
     fanouts = join_fanouts(ctx, connector, check.statement)
     if refusal := fanout.submit_refusal(ctx, fanouts, sql, resubmit):
+        return refusal, None
+    if refusal := requirements_rejection(ctx, check.statement, resubmit):
         return refusal, None
     if not _can_run_queries(ctx):
         # Running it would be refused, and a refusal is not a wrong query.
@@ -277,6 +287,9 @@ def _dispatch(
     handlers: dict[str, Callable[..., str]] = {
         ToolName.RETRIEVE: lambda query="", kinds=None, purpose=first_purpose: (
             _retrieve(ctx, query, kinds, purpose)
+        ),
+        ToolName.READ_TURN: lambda conversation="", turn=0: read_turn(
+            ctx, conversation, turn
         ),
         ToolName.RUN_SQL: lambda sql="": run_sql(ctx, sql),
         ToolName.GREP: lambda page=0, pattern="", offset=0: grep(

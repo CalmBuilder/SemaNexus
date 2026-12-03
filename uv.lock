@@ -1767,8 +1767,8 @@ wheels = [
 
 [[package]]
 name = "semanexus-ossie-converter"
-version = "0.1.2"
-source = { git = "https://github.com/CalmBuilder/semanexus-ossie-converter.git?rev=v0.1.2#d8927bd93864e55ab91d405bcd2f045468c34642" }
+version = "0.1.4"
+source = { git = "https://github.com/CalmBuilder/semanexus-ossie-converter.git?rev=v0.1.4#a7650cf4034b3c896ba25f59f18aedeadb07726b" }
 dependencies = [
     { name = "pyyaml" },
     { name = "sqlglot" },
@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "semanexus-server"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -1863,7 +1863,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "regex", specifier = ">=2026.7.19" },
     { name = "requests", specifier = ">=2.34.2" },
-    { name = "semanexus-ossie-converter", git = "https://github.com/CalmBuilder/semanexus-ossie-converter.git?rev=v0.1.2" },
+    { name = "semanexus-ossie-converter", git = "https://github.com/CalmBuilder/semanexus-ossie-converter.git?rev=v0.1.4" },
     { name = "snowflake-connector-python", specifier = ">=4.7.2" },
     { name = "sqlalchemy", specifier = ">=2.0.52" },
     { name = "sqlglot", extras = ["c"], specifier = ">=30.17.0" },

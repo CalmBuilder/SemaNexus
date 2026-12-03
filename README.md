@@ -135,6 +135,8 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 
 系统兼容 [Apache Ossie](https://ossie.apache.org/)，并使用 [SemaNexus 模型转换器](https://github.com/CalmBuilder/semanexus-ossie-converter)交换模型。可在「设置 → 导入 / 导出」操作，也可调用 `POST /api/model/import` 和 `POST /api/model/export`。跨多张表的术语在 Ossie 可移植视图中显示一张表，完整内容保存在 `SEMANEXUS` 扩展中；其他工具可能忽略或移除该扩展。若文件被修改，重新导入会拒绝不安全的合并。
 
+支持导入 Ossie 0.2 和 0.3 模型，默认导出 0.3。若导入时出现身份冲突（HTTP 409），本次修改不会应用；页面会显示对象路径和相关 ID。请先导出目标目录并核对对象身份。若 ID 对应多个对象或所属上级不一致，应先由目录管理员核实和处理，不能只替换 ID。另一个导入正在运行时会返回 HTTP 503，可稍后重试。
+
 | 组件 | 技术和职责 | 端口 |
 | --- | --- | --- |
 | 前端 | Next.js、Better Auth、Prisma；网页、登录、权限和公开 API 网关 | 3000 |
@@ -470,6 +472,13 @@ Use **Settings → Import / Export**, or `POST /api/model/import` and
 view and retains the full model in a `SEMANEXUS` extension. Other tools may
 ignore or discard that extension. Edited files are rejected when a safe merge
 cannot be made.
+
+Ossie 0.2 and 0.3 models can be imported; exports use 0.3. An identity conflict
+returns HTTP 409 without applying the import. The page shows object paths and
+IDs to compare with an export of the target catalog. If an ID maps to multiple
+objects or belongs under a different parent, a catalog administrator must
+inspect and resolve that ambiguity; replacing an ID alone is not sufficient.
+A concurrent import returns HTTP 503 and can be retried later.
 
 The services behind both stages, and how clients reach them:
 

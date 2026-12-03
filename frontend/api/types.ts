@@ -9,6 +9,7 @@ import type { Column, Schema } from '@/types/datasources';
 export type ApiError = {
 	message: string;
 	error: boolean;
+	detail?: unknown;
 };
 
 export type ResponseWithError<T> = T & Partial<ApiError>;

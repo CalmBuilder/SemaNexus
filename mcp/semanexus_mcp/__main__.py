@@ -17,9 +17,9 @@ Usage::
     export SEMANEXUS_API_URL=https://semanexus.example.com
     semanexus-mcp
 
-Without installing anything::
+Without a local checkout::
 
-    uvx --from ./mcp semanexus-mcp
+    uvx --from "git+https://github.com/CalmBuilder/SemaNexus.git#subdirectory=mcp" semanexus-mcp
 
 Callers sign in against SemaNexus itself in a browser, so there is nothing to give the
 server up front and nothing for a user to mint by hand.

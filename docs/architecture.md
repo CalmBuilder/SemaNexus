@@ -218,6 +218,7 @@ flowchart TD
 | 工具 | 作用 | 类型 | 提供条件 |
 | --- | --- | --- | --- |
 | `retrieve` | 按语义（pgvector）和名称（子串搜索）检索语义层：术语代表表，属性代表列，此外还包括定义（SQL 属性）和分析。语义层未描述的表和列，如外键及关联表，直接在目录中搜索。每个命中结果会返回表和列及其描述、已保存的值和引用；定义及其 SQL；从新表到已展示表的连接路径（`find_join_path`）；以及每张表的近似副本。可选参数 `kinds` 可限定为术语、属性、定义或分析。`purpose=information` 时，会改为展示每个术语及其描述、同义词、属性和定义；查询为空时列出所有表，若同时指定 `kinds=["term"]` 则列出所有术语。`purpose=conversation` 默认关闭，启用时会搜索历史会话记录。 | `EMBED` + SQL，不调用 LLM | 始终提供 |
+| `read_turn` | 按会话和轮次读取指定历史会话内容，长度受会话观察内容上限约束 | 数据库读取，不调用模型 | 允许从历史会话回答时提供；最后一轮不提供 |
 | `run_sql` | 将查询中的表名和列名与目标数据库目录比对，对未知名称推荐最接近的实际名称，并拒绝 `retrieve` 结果中未出现的表；然后在 SQL 查询超时时间内执行，最多返回 100 行 | SQL，不调用模型 | 始终提供 |
 | `submit` | 执行相同检查并运行最终查询。执行成功即作为答案；出错或发生改写时返回模型。对于信息类问题，`sql` 留空，`response` 为答案 | SQL，不调用模型 | 始终提供（`TEXT_TO_SQL_REACT_SUBMIT_TOOL=false` 时改由 `run_sql(final=true)` 回答） |
 | `grep` | 搜索过长而无法完整展示的 `run_sql` 结果中的所有行 | 确定性操作 | 默认关闭；设置 `TEXT_TO_SQL_REACT_GREP=true` 启用 |
@@ -230,12 +231,13 @@ flowchart TD
 
 系统没有独立的意图分类器、SQL 评判器或修复模型：推理模型读取每个工具结果并决定下一步，`run_sql` 和 `submit` 中的确定性检查会拒绝未知名称和执行失败的查询。
 
-`submit` 还有两项默认关闭的检查：
+`submit` 还有三项默认关闭的检查：
 
 - `TEXT_TO_SQL_REACT_FANOUT_CHECK=true`：当连接导致聚合计算中的行重复时，将查询退回一次。它只标记性能分析能证实的情况：单列连接，且该列的采样值存在重复。
 - `TEXT_TO_SQL_REACT_EMPTY_RESULT_CHECK=true`：对空结果中的最多四个过滤条件分别运行检查，并且每条查询最多一次返回那些未匹配任何数据的条件所对应的已存储值。
+- `TEXT_TO_SQL_REACT_REQUIREMENTS_CHECK=true`：尝试从问题中提取明确要求，并在执行前检查 SQL 是否体现这些要求；每条未体现要求的查询最多退回一次。这会增加模型调用，不能证明 SQL 或答案正确。
 
-两项检查都不会在最后一次尝试回答时运行；空结果检查也不会在查询需要收费的场景下探测。
+这些检查都不会在最后一次尝试回答时运行；空结果检查也不会在查询需要收费的场景下探测。
 
 关于数据本身的问题——例如有哪些表或列、某个术语是什么意思、表如何连接、某个指标如何定义——无需 SQL 即可回答：模型以 `purpose=information` 调用 `retrieve`，再提交文字答案。交互式分析会关闭这种方式并始终要求 SQL（`calculation_only`）。
 
@@ -548,6 +550,7 @@ Green: model call. Gray: deterministic (SQL or rules). Purple: model-chosen tool
 | Tool | What it does | Kind | Offered |
 | --- | --- | --- | --- |
 | `retrieve` | Searches the semantic layer by meaning (pgvector) and by name (substring search): terms stand for tables, attributes for columns, plus definitions (SQL attributes) and analyses. Tables and columns the semantic layer doesn't describe, such as foreign keys and link tables, are searched in the catalog directly. Every hit comes back as tables and columns with their descriptions, stored values, and references; definitions with their SQL; join paths from new tables to tables already shown (`find_join_path`); and near-copies of each table. Optional `kinds` narrows to terms, attributes, definitions, or analyses. With `purpose=information`, it shows each term with its description, synonyms, attributes, and definitions instead, and an empty query lists every table, or every term with `kinds=["term"]`. With `purpose=conversation`, off by default, it searches past conversation transcripts. | `EMBED` + SQL, no LLM | Always |
+| `read_turn` | Reads a named turn from a conversation, subject to the conversation observation size limit | Database read, no model | When conversation answers are offered, except on the last turn |
 | `run_sql` | Checks the query's table and column names against the catalog of the database it runs on, suggesting the closest real names for unknown ones, and rejects tables no `retrieve` result named. Then runs it under the SQL query timeout and returns up to 100 rows | SQL, no model | Always |
 | `submit` | Applies the same checks and runs the final query. A clean run is the answer; an error or a rewrite goes back to the model. For an information question, `sql` is left empty and `response` is the answer | SQL, no model | Always (with `TEXT_TO_SQL_REACT_SUBMIT_TOOL=false`, `run_sql(final=true)` answers instead) |
 | `grep` | Searches all rows of a `run_sql` result too long to show | Deterministic | Off; `TEXT_TO_SQL_REACT_GREP=true` |
@@ -570,13 +573,17 @@ There's no separate intent classifier, SQL judge, or repair model: the reasoning
 model reads each tool result and decides what to do next, and deterministic
 checks in `run_sql` and `submit` reject unknown names and failing queries.
 
-Two more `submit` checks are off by default.
+Three more `submit` checks are off by default.
 `TEXT_TO_SQL_REACT_FANOUT_CHECK=true` sends a query back once when a join
 repeats the rows an aggregate adds up. It flags only what profiling proves: a
 single-column join on a column whose sampled values repeat.
 `TEXT_TO_SQL_REACT_EMPTY_RESULT_CHECK=true` runs up to four filters of an empty
 result on their own and, once per query, sends back the stored values for
-those that match nothing. Neither runs on the last answer attempt, and the
+those that match nothing.
+`TEXT_TO_SQL_REACT_REQUIREMENTS_CHECK=true` extracts explicit requirements from
+the question and checks whether the SQL shows them before it runs. A query
+missing one is sent back at most once. This adds a model call and cannot prove
+the SQL or answer correct. None runs on the last answer attempt, and the
 empty-result check doesn't probe where queries are charged.
 
 Questions about the data itself (which tables or columns exist, what a term

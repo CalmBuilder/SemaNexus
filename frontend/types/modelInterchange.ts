@@ -38,6 +38,14 @@ export type ImportConflict = {
 	reason: string;
 };
 
+export type ImportIdentityConflict = {
+	kind: string;
+	entityType?: string;
+	proposedId?: string;
+	path: string[];
+	existingIds: string[];
+};
+
 export type ImportSummary = {
 	format: ModelFormat;
 	database_ids: string[];

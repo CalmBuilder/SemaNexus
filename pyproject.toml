@@ -6,7 +6,7 @@
 
 [project]
 name = "semanexus-server"
-version = "0.1.1"
+version = "0.1.2"
 description = "SemaNexus semantic layer, ingestion service, and query API"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -61,7 +61,7 @@ dependencies = [
     "python-multipart>=0.0.32",
     "regex>=2026.7.19",
     "google-cloud-bigquery>=3.30.0",
-    "semanexus-ossie-converter @ git+https://github.com/CalmBuilder/semanexus-ossie-converter.git@v0.1.2",
+    "semanexus-ossie-converter @ git+https://github.com/CalmBuilder/semanexus-ossie-converter.git@v0.1.4",
 ]
 
 [project.optional-dependencies]

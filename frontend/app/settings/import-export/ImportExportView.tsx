@@ -25,7 +25,11 @@ import { ModelFormat } from '@/enums/modelInterchange';
 import { ToastVariant } from '@/enums/toast';
 import { useSmoothProgress } from '@/lib/useSmoothProgress';
 import type { Database } from '@/types/datasources';
-import type { ImportEntityCounts, ImportSummary } from '@/types/modelInterchange';
+import type {
+	ImportEntityCounts,
+	ImportIdentityConflict,
+	ImportSummary,
+} from '@/types/modelInterchange';
 
 const FORMAT_LABEL: Record<ModelFormat, string> = {
 	[ModelFormat.SEMANEXUS]: 'Native SemaNexus',
@@ -70,6 +74,46 @@ const conflictValue = (value: unknown): string => {
 	return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
 };
 
+const identityConflictMessages: Record<string, string> = {
+	duplicate_payload_id: 'Duplicate ID in the file. Give different objects distinct IDs.',
+	duplicate_payload_path:
+		'Duplicate object path in the file. Remove duplicates or use distinct paths.',
+	ambiguous_id:
+		'An ID matches multiple existing objects. Ask a catalog administrator to resolve it.',
+	identity_path_mismatch:
+		'The ID belongs to a different parent. Compare the exported object path before editing IDs.',
+	natural_name_conflict:
+		'An existing object has the same path but a different ID. Export the catalog and compare them.',
+	integrity_conflict:
+		'The catalog changed during import or a uniqueness rule was violated. Review it and retry.',
+};
+
+const readIdentityConflicts = (detail: unknown): ImportIdentityConflict[] | null => {
+	if (detail == null || typeof detail !== 'object') return null;
+	const value = detail as { code?: unknown; conflicts?: unknown };
+	if (value.code !== 'model_import_conflict' || !Array.isArray(value.conflicts)) return null;
+	return value.conflicts.flatMap((item: unknown) => {
+		if (item == null || typeof item !== 'object') return [];
+		const conflict = item as Record<string, unknown>;
+		if (typeof conflict.kind !== 'string') return [];
+		return [
+			{
+				kind: conflict.kind,
+				entityType:
+					typeof conflict.entity_type === 'string' ? conflict.entity_type : undefined,
+				proposedId:
+					typeof conflict.proposed_id === 'string' ? conflict.proposed_id : undefined,
+				path: Array.isArray(conflict.path)
+					? conflict.path.filter((part): part is string => typeof part === 'string')
+					: [],
+				existingIds: Array.isArray(conflict.existing_ids)
+					? conflict.existing_ids.filter((id): id is string => typeof id === 'string')
+					: [],
+			},
+		];
+	});
+};
+
 const checkboxClassName =
 	'h-4 w-4 rounded border-zinc-300 text-brand dark:text-brand-light focus:ring-brand/30';
 
@@ -101,6 +145,9 @@ export const ImportExportView = () => {
 	const [confirmImportOpen, setConfirmImportOpen] = useState(false);
 	const [importing, setImporting] = useState(false);
 	const [importError, setImportError] = useState<string | null>(null);
+	const [identityConflicts, setIdentityConflicts] = useState<ImportIdentityConflict[] | null>(
+		null,
+	);
 	const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
 	useEffect(() => {
@@ -189,12 +236,14 @@ export const ImportExportView = () => {
 	const handleImportFileChange = (file: File | null) => {
 		setImportFile(file);
 		setImportError(null);
+		setIdentityConflicts(null);
 		setImportSummary(null);
 	};
 
 	const handleRequestImport = () => {
 		if (!importFile || importing) return;
 		setImportError(null);
+		setIdentityConflicts(null);
 		setConfirmImportOpen(true);
 	};
 
@@ -207,11 +256,20 @@ export const ImportExportView = () => {
 		if (!importFile) return;
 		setImporting(true);
 		setImportError(null);
+		setIdentityConflicts(null);
 		const res = await modelInterchangeApi.importModel(importFile, { replace, embed });
 		setImporting(false);
 
 		if (res.error) {
-			setImportError(res.message ?? t('Failed to import model.'));
+			const conflicts = readIdentityConflicts(res.detail);
+			if (conflicts !== null) {
+				setIdentityConflicts(conflicts);
+				setImportError(
+					t('The model contains identity conflicts; no changes were applied.'),
+				);
+			} else {
+				setImportError(res.message ?? t('Failed to import model.'));
+			}
 			return;
 		}
 
@@ -561,6 +619,48 @@ export const ImportExportView = () => {
 									"is on, semantic-layer data for the imported databases that isn't in this file will be deleted. This action cannot be undone.",
 								)}
 							</>
+						) : null}
+						{identityConflicts?.length ? (
+							<div className="mt-3 max-h-64 overflow-y-auto rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
+								<p className="font-medium">
+									{t('Review the following import conflicts:')}
+								</p>
+								<ul className="mt-2 space-y-3">
+									{identityConflicts.map((conflict, index) => (
+										<li
+											key={`${conflict.kind}-${conflict.proposedId ?? ''}-${index}`}
+										>
+											<p>
+												{t(
+													identityConflictMessages[conflict.kind] ??
+														'Review the conflict before retrying.',
+												)}
+											</p>
+											{conflict.entityType ? (
+												<p>
+													{t('Object type')}: {conflict.entityType}
+												</p>
+											) : null}
+											{conflict.path.length ? (
+												<p>
+													{t('Object path')}: {conflict.path.join(' / ')}
+												</p>
+											) : null}
+											{conflict.proposedId ? (
+												<p>
+													{t('Incoming ID')}: {conflict.proposedId}
+												</p>
+											) : null}
+											{conflict.existingIds.length ? (
+												<p>
+													{t('Existing IDs')}:{' '}
+													{conflict.existingIds.join(', ')}
+												</p>
+											) : null}
+										</li>
+									))}
+								</ul>
+							</div>
 						) : null}
 					</>
 				}
