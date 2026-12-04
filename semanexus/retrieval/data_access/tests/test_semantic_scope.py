@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Schema-scoped vector candidates are constrained before top-k."""
 
 from types import SimpleNamespace
