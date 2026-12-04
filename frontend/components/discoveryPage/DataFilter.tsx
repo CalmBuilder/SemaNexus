@@ -164,7 +164,7 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 					<span className="truncate">{summary}</span>
 					<Icon
 						name={IconName.ChevronRight}
-						className="h-4 w-4 shrink-0 rotate-90 text-secondary dark:text-zinc-400"
+						className="h-4 w-4 shrink-0 rotate-90 text-secondary"
 					/>
 				</SelectButton>
 			)}
@@ -186,7 +186,7 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 						</Button>
 					</div>
 					{emptyMessage !== null ? (
-						<p className="px-2 py-3 text-center text-xs text-secondary dark:text-zinc-400">
+						<p className="px-2 py-3 text-center text-xs text-secondary">
 							{emptyMessage}
 						</p>
 					) : (

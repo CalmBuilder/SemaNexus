@@ -15,7 +15,7 @@ import { Text } from '@/common/Text';
 // grow: one oversized value (a description that ended up in a name field, say)
 // would otherwise take over the whole chip list.
 const LABEL_BASE =
-	'inline-flex min-w-0 max-w-[min(24rem,100%)] items-center overflow-hidden rounded-full border px-3 py-1 text-xs font-medium';
+	'inline-flex min-w-0 max-w-[min(24rem,100%)] items-center overflow-hidden rounded-full border px-3 py-1 text-xs font-semibold';
 const LABEL_GREEN =
 	'border-brand/40 bg-brand/10 text-brand dark:border-brand-light/30 dark:bg-brand-light/15 dark:text-brand-light';
 const LABEL_GREEN_HOVER =
@@ -23,7 +23,7 @@ const LABEL_GREEN_HOVER =
 const LABEL_NEUTRAL =
 	'border-zinc-200 bg-zinc-100 text-body dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
 const LABEL_MUTED =
-	'border-zinc-200 bg-zinc-100 text-secondary dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-500';
+	'border-zinc-200 bg-zinc-100 text-secondary dark:border-zinc-700 dark:bg-zinc-800';
 
 function zoneLabelStyle(color: string): CSSProperties {
 	return { backgroundColor: `${color}26`, color, borderColor: `${color}60` };

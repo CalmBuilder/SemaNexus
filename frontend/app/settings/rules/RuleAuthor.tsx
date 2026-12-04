@@ -37,7 +37,7 @@ export const RuleAuthor = ({ author }: { author?: TagAuthor | null }) => {
 			>
 				{label.charAt(0).toUpperCase()}
 			</span>
-			<span className="min-w-0 truncate text-xs text-body dark:text-zinc-300">{label}</span>
+			<span className="min-w-0 truncate text-xs text-body">{label}</span>
 		</span>
 	);
 };

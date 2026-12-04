@@ -14,6 +14,7 @@ from typing import Generator
 from langchain_core.messages import HumanMessage
 
 from semanexus.retrieval.text_to_sql.pipeline import create_steps, run_steps
+from semanexus.infra import feature_flags
 from semanexus.retrieval.text_to_sql.connector_routing import (
     resolve_target_database_name,
 )
@@ -96,6 +97,13 @@ def _build_state(payload: AgentRequest) -> AgentState:
         )
 
     prediction_override = payload.get("prediction")
+    if prediction_override is True and not feature_flags.is_flag_enabled(
+        "kumo_prediction_enabled"
+    ):
+        raise ValueError(
+            "prediction=true was requested but the prediction flow is not "
+            "enabled on this deployment (the kumo_prediction_enabled flag is off)."
+        )
     if prediction_override is True and not prediction_enabled():
         raise ValueError(
             "prediction=true was requested but the prediction flow is not "

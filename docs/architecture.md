@@ -231,13 +231,13 @@ flowchart TD
 
 系统没有独立的意图分类器、SQL 评判器或修复模型：推理模型读取每个工具结果并决定下一步，`run_sql` 和 `submit` 中的确定性检查会拒绝未知名称和执行失败的查询。
 
-`submit` 还有三项默认关闭的检查：
+`submit` 还有三项检查：前两项默认开启，可设为 `false` 关闭；第三项默认关闭。空结果检查可能执行额外的数据源查询：
 
 - `TEXT_TO_SQL_REACT_FANOUT_CHECK=true`：当连接导致聚合计算中的行重复时，将查询退回一次。它只标记性能分析能证实的情况：单列连接，且该列的采样值存在重复。
 - `TEXT_TO_SQL_REACT_EMPTY_RESULT_CHECK=true`：对空结果中的最多四个过滤条件分别运行检查，并且每条查询最多一次返回那些未匹配任何数据的条件所对应的已存储值。
 - `TEXT_TO_SQL_REACT_REQUIREMENTS_CHECK=true`：尝试从问题中提取明确要求，并在执行前检查 SQL 是否体现这些要求；每条未体现要求的查询最多退回一次。这会增加模型调用，不能证明 SQL 或答案正确。
 
-这些检查都不会在最后一次尝试回答时运行；空结果检查也不会在查询需要收费的场景下探测。
+这些检查都不会在最后一次尝试回答时运行；空结果检查也不会在查询需要收费的场景下探测。基于会话记忆回答时，默认记录模型提供的会话引用（`TEXT_TO_SQL_REACT_CITATIONS`）；如果引用的会话内容未读取或未展示，默认最多退回一次（`TEXT_TO_SQL_REACT_CITATIONS_READ`）。系统不强制给出引用，这项检查也不能证明回答正确。
 
 关于数据本身的问题——例如有哪些表或列、某个术语是什么意思、表如何连接、某个指标如何定义——无需 SQL 即可回答：模型以 `purpose=information` 调用 `retrieve`，再提交文字答案。交互式分析会关闭这种方式并始终要求 SQL（`calculation_only`）。
 
@@ -573,7 +573,7 @@ There's no separate intent classifier, SQL judge, or repair model: the reasoning
 model reads each tool result and decides what to do next, and deterministic
 checks in `run_sql` and `submit` reject unknown names and failing queries.
 
-Three more `submit` checks are off by default.
+`submit` applies three more checks. The first two are on by default and can be disabled with `false`; the requirements check is off by default. Empty-result checks may execute additional queries against the data source.
 `TEXT_TO_SQL_REACT_FANOUT_CHECK=true` sends a query back once when a join
 repeats the rows an aggregate adds up. It flags only what profiling proves: a
 single-column join on a column whose sampled values repeat.
@@ -584,7 +584,7 @@ those that match nothing.
 the question and checks whether the SQL shows them before it runs. A query
 missing one is sent back at most once. This adds a model call and cannot prove
 the SQL or answer correct. None runs on the last answer attempt, and the
-empty-result check doesn't probe where queries are charged.
+empty-result check doesn't probe where queries are charged. For answers using conversation memory, model-provided conversation citations are recorded by default (`TEXT_TO_SQL_REACT_CITATIONS`); a citation to an unread or unseen turn may be rejected once (`TEXT_TO_SQL_REACT_CITATIONS_READ`). Citations are not mandatory, and the check does not prove the answer correct.
 
 Questions about the data itself (which tables or columns exist, what a term
 means, how tables connect, how a measure is defined) are answered without SQL:

@@ -191,7 +191,7 @@ export const GlobalSearchResultsSkeleton = () => (
 	<ul className="flex flex-col gap-2 p-3" aria-hidden>
 		{RESULT_SKELETON_TITLE_WIDTHS.map((titleWidth, index) => (
 			<li key={index}>
-				<div className="flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-xl border border-zinc-200 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+				<div className="flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-xl border border-zinc-200 bg-surface-default px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-900">
 					<div className="flex min-w-0 items-center gap-2">
 						<SkeletonBlock
 							variant={SkeletonVariant.CIRCLE}

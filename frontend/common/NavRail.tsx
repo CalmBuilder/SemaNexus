@@ -31,10 +31,18 @@ const navItems: NavItem[] = [
 	{ icon: IconName.Settings, href: '/settings', label: 'Settings', adminOnly: true },
 ];
 
-export const NavRail = ({ isAdmin = false }: { isAdmin?: boolean }) => {
+export const NavRail = ({
+	isAdmin = false,
+	showAnalysis = true,
+}: {
+	isAdmin?: boolean;
+	showAnalysis?: boolean;
+}) => {
 	const pathname = usePathname();
 	const { t } = useI18n();
-	const visibleItems = navItems.filter((item) => !item.adminOnly || isAdmin);
+	const visibleItems = navItems.filter(
+		(item) => (!item.adminOnly || isAdmin) && (showAnalysis || item.href !== '/analysis'),
+	);
 
 	return (
 		<nav className="relative h-full w-[60px] shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">

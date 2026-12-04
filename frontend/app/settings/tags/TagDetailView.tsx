@@ -73,13 +73,8 @@ const TaggedByCell = ({ item }: { item: TagItem }) => {
 	if (item.rule != null) {
 		return (
 			<span className="flex min-w-0 items-center gap-1.5" title={item.rule.name}>
-				<Icon
-					name={IconName.Lightning}
-					className="h-3.5 w-3.5 shrink-0 text-body dark:text-zinc-300"
-				/>
-				<span className="min-w-0 truncate text-body dark:text-zinc-300">
-					{item.rule.name}
-				</span>
+				<Icon name={IconName.Lightning} className="h-3.5 w-3.5 shrink-0 text-body" />
+				<span className="min-w-0 truncate text-body">{item.rule.name}</span>
 			</span>
 		);
 	}
@@ -96,7 +91,7 @@ const TaggedByCell = ({ item }: { item: TagItem }) => {
 			>
 				{label.charAt(0).toUpperCase()}
 			</span>
-			<span className="min-w-0 truncate text-body dark:text-zinc-300">{label}</span>
+			<span className="min-w-0 truncate text-body">{label}</span>
 		</span>
 	);
 };
@@ -109,13 +104,8 @@ const columnsFor = (t: (key: string) => string, locale: Locale): TableColumn<Tag
 		title: (item) => item.name,
 		cell: (item) => (
 			<span className="flex min-w-0 items-center gap-2">
-				<Icon
-					name={TYPE_ICONS[item.type]}
-					className="h-4 w-4 shrink-0 text-secondary dark:text-zinc-500"
-				/>
-				<span className="min-w-0 truncate text-heading dark:text-zinc-200">
-					{item.name}
-				</span>
+				<Icon name={TYPE_ICONS[item.type]} className="h-4 w-4 shrink-0 text-secondary" />
+				<span className="min-w-0 truncate text-heading">{item.name}</span>
 			</span>
 		),
 	},
@@ -132,7 +122,7 @@ const columnsFor = (t: (key: string) => string, locale: Locale): TableColumn<Tag
 		header: t('Location'),
 		truncate: true,
 		title: (item) => item.path ?? '',
-		className: 'text-body dark:text-zinc-400',
+		className: 'text-body dark:text-secondary',
 		// Only a term has no location: it is a glossary entry, not a catalog object.
 		cell: (item) => item.path ?? '—',
 	},
@@ -264,15 +254,12 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 		>
 			<div className="w-full space-y-5">
 				<div className="flex items-center gap-2">
-					<Icon
-						name={IconName.Tag}
-						className="h-5 w-5 shrink-0 text-body dark:text-zinc-300"
-					/>
+					<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-body" />
 					{tag == null ? (
 						<SkeletonBlock className="h-5 w-48" />
 					) : (
 						<>
-							<h1 className="min-w-0 truncate text-base font-semibold text-heading dark:text-zinc-100">
+							<h1 className="min-w-0 truncate text-base font-semibold text-heading">
 								{tag.name}
 							</h1>
 							{/* How many objects carry the tag, which a scrolled list
@@ -311,7 +298,7 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 						rows={items}
 						rowKey={(item) => `${item.type}:${item.id}`}
 						onRowClick={handleRowClick}
-						containerClassName="rounded-lg border border-zinc-200/90 bg-white/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06]"
+						containerClassName="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
 					/>
 				) : null}
 

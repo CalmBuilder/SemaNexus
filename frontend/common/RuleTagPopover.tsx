@@ -15,7 +15,7 @@ import { Button } from '@/common/Button';
 import { Icon, IconName } from '@/common/icons';
 import { Label } from '@/common/Label';
 import { Popover } from '@/common/Popover';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { SkeletonBlock } from '@/common/Skeleton';
 import { MAX_TAG_NAME_LENGTH } from '@/constants/tags';
 import { ButtonTheme, Size } from '@/enums/button';
@@ -198,10 +198,10 @@ const RuleTagForm = ({
 
 	return (
 		<>
-			<div className="flex items-baseline gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
+			<div className="flex items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
 				<Icon
 					name={IconName.Lightning}
-					className="h-4 w-4 shrink-0 self-center text-body dark:text-zinc-300"
+					className="h-4 w-4 shrink-0 self-center text-body"
 				/>
 				<h3 className="text-sm font-semibold text-heading dark:text-zinc-100">
 					{t('Create a New Rule Based Tag')}
@@ -215,7 +215,7 @@ const RuleTagForm = ({
 				<div>
 					<label
 						htmlFor="rule-name"
-						className="mb-1.5 block text-sm font-semibold text-heading dark:text-zinc-100"
+						className="mb-1.5 block text-sm font-semibold text-heading"
 					>
 						{t('Rule Name')}
 					</label>
@@ -264,7 +264,7 @@ const RuleTagForm = ({
 					) : null}
 
 					<div className="space-y-3">
-						<SearchInput
+						<InputsSearch
 							value={search}
 							onChange={setSearch}
 							placeholder={t('Select or Search to Add a Tag…')}
@@ -319,7 +319,7 @@ const RuleTagForm = ({
 									})}
 								</button>
 							) : (
-								<p className="px-2 text-xs text-secondary dark:text-zinc-400">
+								<p className="px-2 text-xs text-secondary">
 									{options.length === 0
 										? t('No tags exist yet')
 										: unselected.length === 0

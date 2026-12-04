@@ -30,7 +30,7 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 			// Read-only preview: pointer-events-none so it never intercepts hover/click
 			// on the graph beneath it. Actionable links only live in the click card.
 			style={{ left: x, top: y }}
-			className="pointer-events-none absolute z-30 w-[min(25rem,calc(100%-2rem))] rounded-lg border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+			className="pointer-events-none absolute z-30 w-[min(25rem,calc(100%-2rem))] rounded-lg border border-zinc-200 bg-surface-default p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
 		>
 			<div className="flex items-start gap-2">
 				<Icon
@@ -40,14 +40,12 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 							: catalogNodeInfo[node.nodeType].icon
 					}
 					className={`mt-0.5 h-5 w-5 shrink-0 ${
-						isSemantic ? 'text-[#47bac5]' : 'text-[#31b9c5]'
+						isSemantic ? 'text-obj-term' : 'text-obj-term'
 					}`}
 				/>
 				<div className="min-w-0 flex-1">
-					<div className="flex items-baseline gap-2">
-						<h2 className="truncate text-sm font-semibold text-heading dark:text-zinc-100">
-							{node.name}
-						</h2>
+					<div className="flex items-center gap-2">
+						<h2 className="truncate text-sm font-semibold text-heading">{node.name}</h2>
 						<span className="shrink-0 text-xs capitalize text-secondary">
 							{node.layer === ExplorationLayer.Semantic
 								? t('Term')
@@ -55,7 +53,7 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 						</span>
 					</div>
 					{node.layer === ExplorationLayer.Data && (
-						<p className="mt-0.5 truncate text-xs text-secondary dark:text-zinc-500">
+						<p className="mt-0.5 truncate text-xs text-secondary">
 							{node.databaseName} • {node.schemaName}
 						</p>
 					)}

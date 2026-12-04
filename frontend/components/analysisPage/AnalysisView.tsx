@@ -16,7 +16,7 @@ import { EmptyStateVariant } from '@/enums/emptyState';
 import { Icon, IconName } from '@/common/icons';
 import { InfiniteScroll } from '@/common/InfiniteScroll';
 import { PopoverMenu } from '@/common/PopoverMenu';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { SkeletonCard } from '@/common/Skeleton';
 import { ConfirmModal, ModalCreateNewItem } from '@/common/modal';
 import { SqlBlock, SqlEditor } from '@/common/SqlBlock';
@@ -28,7 +28,12 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DEFAULT_PAGE_SIZE, useInfiniteList } from '@/hooks/useInfiniteList';
 import { useI18n } from '@/i18n';
 
-export type AnalysisViewProps = Record<string, never>;
+export type AnalysisViewProps = {
+	/** The `custom_analysis_enabled` flag: SQL analyses. */
+	customAnalysisEnabled: boolean;
+	/** The `kumo_prediction_enabled` flag: PQL analyses. */
+	pqlAnalysisEnabled: boolean;
+};
 
 type AnalysisMode = 'sql' | 'pql';
 
@@ -43,7 +48,7 @@ type AnalysisItem = {
 const FIELD_INPUT_CLASSNAME =
 	'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-body outline-none transition-colors placeholder:text-secondary focus:border-brand dark:focus:border-brand-light focus:ring-2 focus:ring-brand/30 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:placeholder:text-zinc-500';
 
-const FIELD_LABEL_CLASSNAME = 'mb-1.5 block text-sm font-medium text-heading dark:text-zinc-100';
+const FIELD_LABEL_CLASSNAME = 'mb-1.5 block text-sm font-semibold text-heading';
 
 const MODE_LABEL: Record<AnalysisMode, string> = { sql: 'SQL', pql: 'PQL' };
 const SKELETON_CARD_HEIGHT = 184;
@@ -63,18 +68,28 @@ const getLoadingSkeletonCount = () =>
 		),
 	);
 
-export const AnalysisView = () => {
+export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: AnalysisViewProps) => {
 	const { t } = useI18n();
 	const searchParams = useSearchParams();
 	const focusId = searchParams.get('focus');
-	const urlMode: AnalysisMode = searchParams.get('mode') === 'pql' ? 'pql' : 'sql';
+	// With only one kind on there is only one mode, whatever the URL asks for.
+	const urlMode: AnalysisMode = !customAnalysisEnabled
+		? 'pql'
+		: !pqlAnalysisEnabled
+			? 'sql'
+			: searchParams.get('mode') === 'pql'
+				? 'pql'
+				: 'sql';
 	const [tabOverride, setTabOverride] = useState<AnalysisMode | null>(null);
 	const [focusSeen, setFocusSeen] = useState<string | null>(null);
 	if (focusId !== focusSeen) {
 		setFocusSeen(focusId);
 		setTabOverride(null);
 	}
-	const mode: AnalysisMode = tabOverride ?? urlMode;
+	// A remembered tab only applies while both kinds are on. Otherwise the
+	// override can keep loading PQL after that flag was turned off.
+	const bothEnabled = customAnalysisEnabled && pqlAnalysisEnabled;
+	const mode: AnalysisMode = bothEnabled ? (tabOverride ?? urlMode) : urlMode;
 	const setMode = (next: AnalysisMode) => setTabOverride(next);
 	const [searchQuery, setSearchQuery] = useState('');
 	const debouncedSearchQuery = useDebouncedValue(searchQuery.trim(), 1000);
@@ -353,28 +368,30 @@ export const AnalysisView = () => {
 	};
 
 	return (
-		<div className="flex h-full w-full flex-col bg-white dark:bg-zinc-950">
+		<div className="flex h-full w-full flex-col bg-surface-default dark:bg-[#0b0b0d]">
 			<header className="flex items-center gap-3 border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
 				<Icon name={IconName.ChartBar} className="h-5 w-5 text-body dark:text-zinc-300" />
 				<h1 className="text-lg font-semibold tracking-tight text-heading dark:text-zinc-100">
 					{t(isPql ? 'PQL Analyses' : 'Custom Analyses')}
 				</h1>
-				<div className="ml-4 flex items-center gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
-					<SelectButton
-						theme={SelectButtonTheme.Switcher}
-						selected={mode === 'sql'}
-						onClick={() => setMode('sql')}
-					>
-						SQL
-					</SelectButton>
-					<SelectButton
-						theme={SelectButtonTheme.Switcher}
-						selected={mode === 'pql'}
-						onClick={() => setMode('pql')}
-					>
-						PQL
-					</SelectButton>
-				</div>
+				{customAnalysisEnabled && pqlAnalysisEnabled && (
+					<div className="ml-4 flex items-center gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
+						<SelectButton
+							theme={SelectButtonTheme.Switcher}
+							selected={mode === 'sql'}
+							onClick={() => setMode('sql')}
+						>
+							SQL
+						</SelectButton>
+						<SelectButton
+							theme={SelectButtonTheme.Switcher}
+							selected={mode === 'pql'}
+							onClick={() => setMode('pql')}
+						>
+							PQL
+						</SelectButton>
+					</div>
+				)}
 				<div className="ml-auto">
 					<Button
 						theme={ButtonTheme.Primary}
@@ -397,7 +414,7 @@ export const AnalysisView = () => {
 				error={items.length > 0 ? error : null}
 			>
 				{hasLoaded && (
-					<SearchInput
+					<InputsSearch
 						value={searchQuery}
 						onChange={setSearchQuery}
 						placeholder={t('Search {mode} Analyses…', { mode: MODE_LABEL[mode] })}
@@ -423,7 +440,7 @@ export const AnalysisView = () => {
 						<h2 className="text-lg font-semibold tracking-tight text-red-800 dark:text-red-300">
 							{t("Couldn't load {mode} analyses", { mode: MODE_LABEL[mode] })}
 						</h2>
-						<pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-red-100 bg-red-50/80 p-3 text-left text-xs text-red-900/80 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-200">
+						<pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-error-bg bg-error-bg p-3 text-left text-xs text-error-text dark:border-error-bg dark:bg-error-bg">
 							{error}
 						</pre>
 						{/* `reload`, not `loadMore`: a failed first page leaves
@@ -461,7 +478,7 @@ export const AnalysisView = () => {
 							<li
 								key={a.id}
 								id={`analysis-${a.id}`}
-								className={`rounded-2xl border bg-white p-5 shadow-sm dark:bg-zinc-900 ${
+								className={`rounded-2xl border bg-surface-default p-5 shadow-sm dark:bg-zinc-900 ${
 									a.id === focusId
 										? 'border-brand ring-2 ring-brand/30 dark:border-brand-light'
 										: 'border-zinc-200 dark:border-zinc-800'
@@ -471,7 +488,7 @@ export const AnalysisView = () => {
 									<div className="flex min-w-0 flex-1 items-center gap-2">
 										<Icon
 											name={IconName.ChartBar}
-											className="h-4 w-4 shrink-0 text-body dark:text-zinc-300"
+											className="h-4 w-4 shrink-0 text-body"
 										/>
 										<Text
 											as="h2"
@@ -600,13 +617,13 @@ export const AnalysisView = () => {
 				</div>
 
 				{validationMessage != null && (
-					<p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-body dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-300">
+					<p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-body dark:border-zinc-700 dark:bg-zinc-900/60">
 						{validationMessage}
 					</p>
 				)}
 
 				{submitError != null && (
-					<p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+					<p className="rounded-lg border border-error-bg bg-error-bg px-3 py-2 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
 						{submitError}
 					</p>
 				)}

@@ -34,3 +34,9 @@ export const useI18n = (): I18nContextValue => {
 	if (!context) throw new Error('useI18n requires an I18nProvider');
 	return context;
 };
+
+/** Translate a short static label in a client-rendered view. */
+export const Translated = ({ text }: { text: string }) => {
+	const { t } = useI18n();
+	return t(text);
+};

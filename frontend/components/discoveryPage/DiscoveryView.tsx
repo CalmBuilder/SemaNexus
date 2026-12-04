@@ -29,7 +29,7 @@ import {
 } from '@/common/GlobalSearchTabs';
 import { Icon, IconName } from '@/common/icons';
 import { RuleTagPopover } from '@/common/RuleTagPopover';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { DEFAULT_DISCOVERY_FILTERS } from '@/constants/discovery';
 import {
 	GLOBAL_SEARCH_ALL_TAB,
@@ -39,7 +39,7 @@ import {
 } from '@/constants/search';
 import { ButtonTheme, Size } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
-import { TextMatchOption } from '@/enums/search';
+import { TextMatchOption, type SearchObjectType } from '@/enums/search';
 import { notifyRulesChanged } from '@/hooks/useRulesChanged';
 import type { DiscoveryFilters, DiscoverySearch } from '@/types/discovery';
 import type { RuleTagDraft } from '@/types/rules';
@@ -167,6 +167,7 @@ export type DiscoveryViewProps = {
 	 * alone cannot tell apart from no navigation at all.
 	 */
 	handoverId?: string;
+	hiddenSearchTypes?: readonly SearchObjectType[];
 };
 
 /**
@@ -183,7 +184,11 @@ export type DiscoveryViewProps = {
  * from the dialog. It is applied in the initial state rather than by an effect,
  * so there is no first paint with the term in the field and nothing beneath it.
  */
-export const DiscoveryView = ({ initialQuery = '', handoverId = '' }: DiscoveryViewProps) => {
+export const DiscoveryView = ({
+	initialQuery = '',
+	handoverId = '',
+	hiddenSearchTypes = [],
+}: DiscoveryViewProps) => {
 	const { t } = useI18n();
 	const [query, setQuery] = useState(initialQuery);
 	const [filters, setFilters] = useState<DiscoveryFilters>(DEFAULT_DISCOVERY_FILTERS);
@@ -381,7 +386,7 @@ export const DiscoveryView = ({ initialQuery = '', handoverId = '' }: DiscoveryV
 		(items.length >= GLOBAL_SEARCH_LIST_LIMIT || tabTotal > GLOBAL_SEARCH_LIST_LIMIT);
 
 	return (
-		<div className="flex h-full w-full flex-col bg-white dark:bg-zinc-950">
+		<div className="flex h-full w-full flex-col bg-surface-default dark:bg-[#0b0b0d]">
 			<header className="flex shrink-0 items-center gap-3 border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
 				<Icon name={IconName.Discovery} className="h-5 w-5 text-body dark:text-zinc-300" />
 				<h1 className="text-lg font-semibold tracking-tight text-heading dark:text-zinc-100">
@@ -398,6 +403,7 @@ export const DiscoveryView = ({ initialQuery = '', handoverId = '' }: DiscoveryV
 							filters={filters}
 							onChange={setFilters}
 							onReset={() => setFilters(DEFAULT_DISCOVERY_FILTERS)}
+							hiddenTypes={hiddenSearchTypes}
 						/>
 					}
 				>
@@ -412,16 +418,13 @@ export const DiscoveryView = ({ initialQuery = '', handoverId = '' }: DiscoveryV
 							}}
 							className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800"
 						>
-							<SearchInput
+							<InputsSearch
 								value={query}
 								onChange={setQuery}
 								placeholder={t('Search…')}
 								aria-label={t('Search SemaNexus')}
 								autoFocus
-								// `h-9` is `Size.REGULAR`'s height: the field's own
-								// padding would make it 2px taller than the buttons
-								// standing next to it.
-								className="h-9 min-w-0 flex-1"
+								className="min-w-0 flex-1"
 							/>
 							<Button type="submit" disabled={!canSearch}>
 								{t('Apply')}

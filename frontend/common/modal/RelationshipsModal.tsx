@@ -108,7 +108,7 @@ export const RelationshipsModal = ({
 								? IconName.Terms
 								: catalogNodeInfo[row.nodeType].icon
 						}
-						className="h-4 w-4 text-body dark:text-zinc-300"
+						className="h-4 w-4 text-body"
 					/>
 					{t(
 						row.layer === ExplorationLayer.Semantic
@@ -192,10 +192,7 @@ export const RelationshipsModal = ({
 		<Modal open={node != null} onClose={onClose} className="w-full max-w-3xl">
 			<header className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
 				<div className="flex min-w-0 items-center gap-2">
-					<Icon
-						name={IconName.Link}
-						className="h-5 w-5 shrink-0 text-body dark:text-zinc-300"
-					/>
+					<Icon name={IconName.Link} className="h-5 w-5 shrink-0 text-body" />
 					<Text as="h2" variant={TextVariant.Heading}>
 						{node?.name} — {t('Related Entities')} ({total})
 					</Text>

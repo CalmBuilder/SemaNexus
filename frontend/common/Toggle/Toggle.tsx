@@ -43,7 +43,7 @@ export const Toggle = ({ checked, disabled = false, onChange, ...props }: Toggle
 			} ${checked ? 'bg-brand-deep dark:bg-brand-strong' : 'bg-zinc-300 dark:bg-zinc-600'}`}
 		>
 			<span
-				className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+				className={`inline-block h-5 w-5 transform rounded-full bg-surface-default shadow transition-transform ${
 					checked ? 'translate-x-5' : 'translate-x-0.5'
 				}`}
 			/>

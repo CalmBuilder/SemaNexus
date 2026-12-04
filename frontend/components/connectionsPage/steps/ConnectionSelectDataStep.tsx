@@ -65,7 +65,7 @@ export const ConnectionSelectDataStep = ({
 								onChange={toggle(name)}
 								className="h-4 w-4 rounded border-zinc-300 text-brand dark:text-brand-light focus:ring-brand/30"
 							/>
-							<span className="text-sm text-heading dark:text-zinc-200">{name}</span>
+							<span className="text-sm text-heading">{name}</span>
 						</label>
 					</li>
 				))}

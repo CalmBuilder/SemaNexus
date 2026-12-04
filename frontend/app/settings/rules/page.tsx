@@ -21,7 +21,7 @@ import { Icon, IconName } from '@/common/icons';
 import { InfiniteScroll } from '@/common/InfiniteScroll';
 import { ConfirmModal, ModalCreateNewItem } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { SkeletonRows } from '@/common/Skeleton';
 import { ButtonTheme, Size } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
@@ -229,7 +229,7 @@ export default function RulesSettingsPage() {
 					    is empty *because* of the box, and taking it away would leave
 					    no way to clear the query and get the rules back. */}
 					{hasLoaded && (rules.length > 0 || debouncedQuery !== '') ? (
-						<SearchInput
+						<InputsSearch
 							value={query}
 							onChange={setQuery}
 							placeholder={t('Search Rules…')}
@@ -282,14 +282,14 @@ export default function RulesSettingsPage() {
 							{rules.map((rule) => (
 								<li
 									key={rule.id}
-									className="rounded-lg border border-zinc-200/90 bg-white/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06]"
+									className="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
 								>
 									<div className="flex items-center gap-2 px-4 py-3">
 										<Icon
 											name={IconName.Lightning}
-											className="h-4 w-4 shrink-0 text-body dark:text-zinc-300"
+											className="h-4 w-4 shrink-0 text-body"
 										/>
-										<span className="min-w-0 flex-1 truncate text-sm font-semibold text-heading dark:text-zinc-100">
+										<span className="min-w-0 flex-1 truncate text-sm font-semibold text-heading">
 											{rule.name}
 										</span>
 										<div className="relative w-[26px] shrink-0">
@@ -354,7 +354,7 @@ export default function RulesSettingsPage() {
 											/>
 										</div>
 									</div>
-									<div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-200/90 px-4 py-2.5 text-xs text-secondary dark:border-zinc-700/90 dark:text-zinc-400">
+									<div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-200/90 px-4 py-2.5 text-xs text-secondary dark:border-zinc-700/90">
 										<Icon
 											name={IconName.Users}
 											className="h-3.5 w-3.5 shrink-0"
@@ -392,7 +392,7 @@ export default function RulesSettingsPage() {
 				<div>
 					<label
 						htmlFor="rule-name"
-						className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading dark:text-zinc-100"
+						className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading"
 					>
 						<Icon
 							name={IconName.Lightning}

@@ -15,6 +15,8 @@ import data from './data';
 import exploration from './exploration';
 import terms from './terms';
 import chart from './chart';
+import featureFlags from './feature-flags';
+import catalogUpdate from './catalog-update';
 
 export const chineseMessages: Record<string, string> = {
 	...common,
@@ -28,4 +30,6 @@ export const chineseMessages: Record<string, string> = {
 	...exploration,
 	...terms,
 	...chart,
+	...featureFlags,
+	...catalogUpdate,
 };

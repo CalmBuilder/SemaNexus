@@ -86,7 +86,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 				<ProductBrand variant="lockup" />
 				{savedWithoutSession ? (
 					<div className="flex w-full flex-col gap-4">
-						<p className="text-sm text-body dark:text-zinc-300">
+						<p className="text-sm text-body">
 							{kind === InvitationKind.Reset
 								? t('Password updated. Sign in to continue.')
 								: t('Account created. Sign in to continue.')}
@@ -105,7 +105,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 						onSubmit={(event) => void handleSubmit(event)}
 						className="flex w-full flex-col gap-4"
 					>
-						<p className="text-xs text-secondary dark:text-zinc-400">
+						<p className="text-xs text-secondary">
 							{kind === InvitationKind.Reset
 								? t('Set a new password for {email}.', { email })
 								: t('Set a password for {email} to finish joining.', { email })}
@@ -113,7 +113,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 						<div className="flex flex-col gap-1.5">
 							<label
 								htmlFor="invite-email"
-								className="text-xs font-medium text-body dark:text-zinc-400"
+								className="text-xs font-semibold text-body dark:text-secondary"
 							>
 								{t('Email')}
 							</label>
@@ -128,7 +128,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 						<div className="flex flex-col gap-1.5">
 							<label
 								htmlFor="invite-password"
-								className="text-xs font-medium text-body dark:text-zinc-400"
+								className="text-xs font-semibold text-body dark:text-secondary"
 							>
 								{t('Password')}
 							</label>
@@ -147,7 +147,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 						<div className="flex flex-col gap-1.5">
 							<label
 								htmlFor="invite-password-confirm"
-								className="text-xs font-medium text-body dark:text-zinc-400"
+								className="text-xs font-semibold text-body dark:text-secondary"
 							>
 								{t('Confirm password')}
 							</label>
@@ -163,7 +163,7 @@ export const InviteSetPassword = ({ token, email, kind }: InviteSetPasswordProps
 								className={inputClass}
 							/>
 						</div>
-						{error ? <p className="text-xs text-red-500">{error}</p> : null}
+						{error ? <p className="text-xs text-error-text">{error}</p> : null}
 						<Button
 							theme={ButtonTheme.Primary}
 							size={Size.REGULAR}

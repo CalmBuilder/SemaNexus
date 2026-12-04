@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BackPanelLayout } from '@/common/BackPanelLayout';
+import { SidePanelLayout } from '@/common/SidePanelLayout';
 import type { NodePatch } from '@/api/types';
 import type { BreadcrumbItem } from '@/common/Breadcrumbs';
 import { EmptyState } from '@/common/EmptyState';
@@ -21,9 +21,13 @@ import { EmptyStateVariant } from '@/enums/emptyState';
 import { TagItemType } from '@/enums/tags';
 import { ToastVariant } from '@/enums/toast';
 import { DataTree } from './DataTree';
+import { DataConnectorCards } from './DataConnectorCards';
+import { DatabaseSchemas } from './DatabaseSchemas';
+import { SchemaTables } from './SchemaTables';
 import { SinglePageView, type SinglePageFormat } from '@/common/SinglePageView';
 import type { ComposerEditValue } from '@/common/SinglePageComposer';
 import { Toast } from '@/common/Toast';
+import type { SchemaEdit, TableEdit } from '@/types/dataConnectors';
 import type { Column, Database, Schema, Table } from '@/types/datasources';
 import { isCatalogBranchLoadedForFocus } from '@/lib/data/catalog-branch-loaded';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
@@ -327,7 +331,7 @@ export function DataWorkspaceView() {
 				if (nodePatch.owner_id === '') nodePatch.owner_id = null;
 				const res = await datasources.updateNode(focusedEntityId, nodePatch);
 				if (res.error) {
-					return { error: true, message: t(res.message ?? 'Failed to save changes') };
+					return { error: true, message: t(res.message ?? t('Failed to save changes')) };
 				}
 				applyNodePatch(focusedEntityId, nodePatch as CatalogNodePatch);
 			}
@@ -359,6 +363,53 @@ export function DataWorkspaceView() {
 			return { error: false };
 		},
 		[applyNodePatch, focusedEntityId, treeFocusId, t],
+	);
+
+	// Saves one schema from the database page's edit mode, then patches the tree
+	// so the node reads the same everywhere.
+	const handleSaveSchema = useCallback(
+		async (schemaId: string, patch: SchemaEdit) => {
+			const nodePatch = { ...patch } as NodePatch;
+			const res = await datasources.updateNode(schemaId, nodePatch);
+			if (res.error) {
+				return { error: true, message: res.message ?? t('Failed to save changes') };
+			}
+			applyNodePatch(schemaId, nodePatch as CatalogNodePatch);
+			return { error: false };
+		},
+		[applyNodePatch, t],
+	);
+
+	// Saves one table from the schema page's edit mode (owner, description), then patches
+	// the tree so the node reads the same everywhere.
+	const handleSaveTable = useCallback(
+		async (table: Table, edit: TableEdit) => {
+			const { tags: nextTags, ...nodeEdit } = edit;
+			const patch = { ...nodeEdit } as NodePatch;
+			if (Object.keys(patch).length > 0) {
+				const res = await datasources.updateNode(table.id, patch);
+				if (res.error) {
+					return { error: true, message: res.message ?? t('Failed to save changes') };
+				}
+				applyNodePatch(table.id, patch as CatalogNodePatch);
+			}
+			if (nextTags != null) {
+				// Tags are their own writes, against a different endpoint.
+				const { error, tags } = await syncTags({
+					type: TagItemType.Table,
+					itemId: table.id,
+					current: table.tags ?? [],
+					nextIds: nextTags.map((tag) => tag.id),
+				});
+				applyNodePatch(table.id, { tags });
+				if (error != null) {
+					return { error: true, message: error, tags, applied: nodeEdit };
+				}
+				return { error: false, tags };
+			}
+			return { error: false };
+		},
+		[applyNodePatch, t],
 	);
 
 	// Certification saves immediately, independent of the description Save
@@ -405,6 +456,10 @@ export function DataWorkspaceView() {
 		if (resolved.type === DataModels.TABLE) return resolved.table.owner_id;
 		return undefined;
 	}, [treeFocusId, treeDatabases]);
+	const focusedDatabase = useMemo(() => {
+		const resolved = resolveTreeNode(treeFocusId, treeDatabases);
+		return resolved.type === DataModels.DB ? resolved.database : null;
+	}, [treeFocusId, treeDatabases]);
 	const canEditFocusedCatalog = canEditEntity({
 		user: catalogActor,
 		permission: { catalog: ['edit'] },
@@ -412,12 +467,37 @@ export function DataWorkspaceView() {
 		owners,
 	});
 
+	const focusedSchema = useMemo(() => {
+		const resolved = resolveTreeNode(treeFocusId, treeDatabases);
+		return resolved.type === DataModels.SCHEMA
+			? { database: resolved.database, schema: resolved.schema }
+			: null;
+	}, [treeFocusId, treeDatabases]);
+
+	// Each schema is checked against its own owner, as focusing it would.
+	const canEditSchema = (schema: Schema): boolean =>
+		canEditEntity({
+			user: catalogActor,
+			permission: { catalog: ['edit'] },
+			ownerId: schema.owner_id,
+			owners,
+		});
+
+	// Each table is checked against its own owner, as focusing it would.
+	const canEditTable = (table: Table): boolean =>
+		canEditEntity({
+			user: catalogActor,
+			permission: { catalog: ['edit'] },
+			ownerId: table.owner_id,
+			owners,
+		});
+
 	if (loadError) {
 		return (
 			<div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-4 py-16 text-center">
-				<div className="rounded-2xl border border-red-200/80 bg-white/90 px-8 py-10 shadow-xl shadow-red-100/50 dark:border-red-900/50 dark:bg-zinc-950/80 dark:shadow-none">
+				<div className="rounded-2xl border border-error-bg bg-surface-default/90 px-8 py-10 shadow-xl shadow-error-bg dark:border-error-bg dark:bg-zinc-950/80 dark:shadow-none">
 					<div
-						className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-2xl dark:bg-red-950/80"
+						className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-xl dark:bg-error-bg"
 						aria-hidden
 					>
 						⚠
@@ -425,7 +505,7 @@ export function DataWorkspaceView() {
 					<h2 className="text-lg font-semibold tracking-tight text-red-800 dark:text-red-300">
 						{t("Couldn't load databases")}
 					</h2>
-					<pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-red-100 bg-red-50/80 p-3 text-left text-xs text-red-900/80 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-200">
+					<pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-error-bg bg-error-bg p-3 text-left text-xs text-error-text dark:border-error-bg dark:bg-error-bg">
 						{loadError}
 					</pre>
 				</div>
@@ -459,10 +539,12 @@ export function DataWorkspaceView() {
 	}
 
 	return (
-		<BackPanelLayout
+		<SidePanelLayout
 			panelAriaLabel={t('Datasource tree')}
 			expandAriaLabel={t('Expand explorer')}
 			collapseAriaLabel={t('Collapse explorer')}
+			expandedWidthClass="w-[248px]"
+			resizable
 			panel={
 				<DataTree
 					key="data-catalog-tree"
@@ -474,25 +556,47 @@ export function DataWorkspaceView() {
 			}
 		>
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-				<SinglePageView
-					dataId={workspaceDataId}
-					treeFocusId={treeFocusId}
-					treeDataEpoch={treeDataEpoch}
-					getSinglePage={getSinglePage}
-					onPatchEdits={handleSave}
-					onDataTableRowClick={handleDataTableRowClick}
-					onCertificationChange={handleCertificationChange}
-					onDataTableCertificationChange={handleChildCertificationChange}
-					canCertifyDataTableRow={(_sectionId, _rowId, ownerId) =>
-						canEditEntity({
-							user: catalogActor,
-							permission: { catalog: ['edit'] },
-							ownerId,
-							owners,
-						})
-					}
-					hideEditToolbar={!canEditFocusedCatalog}
-				/>
+				{treeFocusId == null ? (
+					<DataConnectorCards databases={treeDatabases} owners={owners} />
+				) : focusedDatabase != null ? (
+					<DatabaseSchemas
+						key={focusedDatabase.id}
+						database={focusedDatabase}
+						owners={owners}
+						onSaveSchema={handleSaveSchema}
+						canEditSchema={canEditSchema}
+					/>
+				) : focusedSchema != null ? (
+					<SchemaTables
+						key={focusedSchema.schema.id}
+						database={focusedSchema.database}
+						schema={focusedSchema.schema}
+						owners={owners}
+						onSaveTable={handleSaveTable}
+						canEditTable={canEditTable}
+					/>
+				) : (
+					<SinglePageView
+						catalogStyle
+						dataId={workspaceDataId}
+						treeFocusId={treeFocusId}
+						treeDataEpoch={treeDataEpoch}
+						getSinglePage={getSinglePage}
+						onPatchEdits={handleSave}
+						onDataTableRowClick={handleDataTableRowClick}
+						onCertificationChange={handleCertificationChange}
+						onDataTableCertificationChange={handleChildCertificationChange}
+						canCertifyDataTableRow={(_sectionId, _rowId, ownerId) =>
+							canEditEntity({
+								user: catalogActor,
+								permission: { catalog: ['edit'] },
+								ownerId,
+								owners,
+							})
+						}
+						hideEditToolbar={!canEditFocusedCatalog}
+					/>
+				)}
 			</main>
 			<Toast
 				open={certError != null}
@@ -500,6 +604,6 @@ export function DataWorkspaceView() {
 				variant={ToastVariant.Error}
 				onClose={() => setCertError(null)}
 			/>
-		</BackPanelLayout>
+		</SidePanelLayout>
 	);
 }

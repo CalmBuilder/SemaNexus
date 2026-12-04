@@ -118,7 +118,7 @@ export const SsoConfigForm = ({ initialProviders }: { initialProviders: SsoProvi
 					<div className="flex flex-col gap-1.5">
 						<label
 							htmlFor="issuer"
-							className="text-xs font-medium text-body dark:text-zinc-400"
+							className="text-xs font-semibold text-body dark:text-secondary"
 						>
 							{t('Issuer URL')}
 						</label>
@@ -136,7 +136,7 @@ export const SsoConfigForm = ({ initialProviders }: { initialProviders: SsoProvi
 					<div className="flex flex-col gap-1.5">
 						<label
 							htmlFor="clientId"
-							className="text-xs font-medium text-body dark:text-zinc-400"
+							className="text-xs font-semibold text-body dark:text-secondary"
 						>
 							{t('Client ID')}
 						</label>
@@ -153,7 +153,7 @@ export const SsoConfigForm = ({ initialProviders }: { initialProviders: SsoProvi
 					<div className="flex flex-col gap-1.5">
 						<label
 							htmlFor="clientSecret"
-							className="text-xs font-medium text-body dark:text-zinc-400"
+							className="text-xs font-semibold text-body dark:text-secondary"
 						>
 							{t('Client Secret')}
 						</label>

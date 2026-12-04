@@ -23,7 +23,7 @@ import { Icon, IconName } from '@/common/icons';
 import { InfiniteScroll } from '@/common/InfiniteScroll';
 import { ConfirmModal, ModalCreateNewItem } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { SkeletonRows } from '@/common/Skeleton';
 import { Table } from '@/common/Table';
 import { Text } from '@/common/Text';
@@ -65,7 +65,7 @@ const modifiedLabel = (tag: Tag, locale: Locale): string =>
  * — because the table aligns cells to their top edge. Without it the dates
  * would sit a few pixels above the avatar beside them.
  */
-const CELL_LINE = 'text-xs leading-5 text-secondary dark:text-zinc-400';
+const CELL_LINE = 'text-xs text-secondary';
 
 /**
  * Who an author column names, with the initial the rest of the app draws a
@@ -260,14 +260,11 @@ const TagsList = () => {
 					onClick={(e) => e.stopPropagation()}
 					className="flex min-w-0 items-center gap-3"
 				>
-					<Icon
-						name={IconName.Tag}
-						className="h-4 w-4 shrink-0 text-secondary dark:text-zinc-500"
-					/>
+					<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-secondary" />
 					<Text text={tag.name} />
 				</Link>
 			),
-			className: 'text-heading dark:text-zinc-200',
+			className: 'text-heading',
 		},
 		{
 			key: 'created_by',
@@ -390,7 +387,7 @@ const TagsList = () => {
 					    is empty *because* of the box, and taking it away would leave
 					    no way to clear the query and get the tags back. */}
 					{hasLoaded && (tags.length > 0 || searching) ? (
-						<SearchInput
+						<InputsSearch
 							value={query}
 							onChange={setQuery}
 							placeholder={t('Search Tags…')}
@@ -416,7 +413,7 @@ const TagsList = () => {
 							rowKey={(tag) => tag.id}
 							onRowClick={(tag) => router.push(tagPath(tag.id))}
 							rowClickIsPointerShortcut
-							containerClassName="overflow-hidden rounded-lg border border-zinc-200/90 bg-white/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06]"
+							containerClassName="overflow-hidden rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
 							bodyClassName="divide-y divide-zinc-200/90 dark:divide-zinc-700/90"
 						/>
 					) : null}
@@ -445,7 +442,7 @@ const TagsList = () => {
 											onClick: openCreateModal,
 										}
 							}
-							className="rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
+							className="rounded-lg border border-dashed border-zinc-200 bg-surface-default/70 dark:border-zinc-700 dark:bg-zinc-900/30"
 						/>
 					) : null}
 				</div>
@@ -463,7 +460,7 @@ const TagsList = () => {
 				<div>
 					<label
 						htmlFor="tag-name"
-						className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading dark:text-zinc-100"
+						className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading"
 					>
 						<Icon
 							name={IconName.Tag}

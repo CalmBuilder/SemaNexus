@@ -47,7 +47,7 @@ from semanexus.retrieval.text_to_sql.connector_routing import (
     wildcard_for,
 )
 from semanexus.retrieval.text_to_sql.react import config, fanout
-from semanexus.retrieval.text_to_sql.react.context import ToolContext
+from semanexus.retrieval.text_to_sql.react.context import SqlRun, ToolContext
 
 logger = logging.getLogger(__name__)
 
@@ -510,6 +510,7 @@ def run_sql(ctx: ToolContext, sql: str) -> str:
     except Exception as error:  # noqa: BLE001 — the model must see the failure
         logger.info("ReAct run_sql failed: %s", error)
         return _clip(f"Error from the database: {' '.join(str(error).split())}")
+    ctx.last_run = SqlRun(sql, connector, frame)
     frame = _deduplicate_result_columns(frame)
     hint = fanout.run_sql_hint(
         join_fanouts(ctx, connector, check.statement),

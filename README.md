@@ -61,7 +61,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 ./app.sh stop                   # 停止应用，保留数据库容器和数据卷
 ```
 
-启动前会检查端口、等待数据库就绪，并依次同步后端 Alembic 和前端 Prisma 结构。源码方式会先构建前端，再以普通服务方式运行；源码更新后执行 `./app.sh restart` 生效。前端迁移保留旧统计数据；如无法无损升级会停止并给出日志路径。`stop` 和普通启动、重启不会删除数据库数据，也不会强行结束不属于本入口的进程。`--force` 可能结束当前用户在应用端口上运行的其他项目，请确认其可以停止后再使用；PostgreSQL 等受保护的数据库进程、其他用户进程及无法确认归属的容器不会被强停。启动前端时，项目会按照 `.env` 中的管理员配置创建或更新管理员账号。数据接入服务启动后会按现有调度策略处理已配置的数据源；启用了语义编译时也会启动相应任务。
+启动前会检查端口、等待数据库就绪，并依次同步后端 Alembic 和前端 Prisma 结构。源码方式会在依赖文件变化时同步对应依赖，然后构建前端并以普通服务方式运行；源码更新后执行 `./app.sh restart` 生效。前端迁移保留旧统计数据；如无法无损升级会停止并给出日志路径。`stop` 和普通启动、重启不会删除数据库数据，也不会强行结束不属于本入口的进程。`--force` 可能结束当前用户在应用端口上运行的其他项目，请确认其可以停止后再使用；PostgreSQL 等受保护的数据库进程、其他用户进程及无法确认归属的容器不会被强停。启动前端时，项目会按照 `.env` 中的管理员配置创建或更新管理员账号。数据接入服务启动后会按现有调度策略处理已配置的数据源；启用了语义编译时也会启动相应任务。
 
 源码服务启动时会记录实例标记。`status` 会同时检查监听端口的归属和健康状态；`stop` 或 `restart` 可以清理身份核实通过的应用残留进程。标记从更新后启动的实例开始生效；旧实例需要正常重启一次。若残留进程无法确认归属，启动器会提示人工检查。`app.sh` 不是持续监控服务：异常发生后到运行检查或重启命令之前，仍在监听的旧进程可能继续响应请求。
 
@@ -106,7 +106,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 
    Compose 会先运行后端 Alembic 迁移和前端 Prisma 结构同步。升级已有数据库时，请先核对并备份数据。对于缺少 `user_id` 列且含有记录的旧版 `frontend.conversation_analytics` 表，Compose 不会清空这些记录；如果 Prisma 无法无损添加必填列，迁移会停止，需要先处理旧数据。Helm 的现有迁移策略不同，详见[部署说明](./DEPLOYMENT.md)。
 
-4. 打开 <http://localhost:3000>，用 `.env` 里的 `SEMANEXUS_ADMIN_EMAIL` 和 `SEMANEXUS_ADMIN_PASSWORD` 登录。界面默认中文，可通过右上角切换 English。启动时会进行数据接入；在「设置 → 语义编译」中启用编译，完成后即可开始提问。使用自己的数据库时，可在「设置 → 连接」添加连接，或使用 `CONNECTION_STRINGS`。
+4. 打开 <http://localhost:3000>，用 `.env` 里的 `SEMANEXUS_ADMIN_EMAIL` 和 `SEMANEXUS_ADMIN_PASSWORD` 登录。界面默认中文，可通过右上角切换 English。启动时会进行数据接入；在「设置 → 功能管理」中启用语义编译，完成后即可开始提问。使用自己的数据库时，可在「设置 → 连接」添加连接，或使用 `CONNECTION_STRINGS`。
 
 5. 在「问答」中提出问题，例如“各电影类别有多少部电影？”核对系统返回的 SQL、处理步骤和实际结果，再确认答案。
 
@@ -263,7 +263,7 @@ SemaNexus 不选择或隐藏供应商。请为四类角色分别设置 `<ROLE>_E
 
 #### 预测
 
-设置 `KUMO_RFM_API_URL`，并在端点要求时设置 `KUMO_RFM_API_KEY`，可将预测问题交给外部 KumoRFM 服务。系统会将检索到的表数据发送给该端点，表数量上限为 `KUMO_MAX_TABLES`（默认 20）；超出表数量、内存或时间预算的预测会被拒绝。启用前请检查实际发送的数据并完成组织要求的数据审核。
+设置 `KUMO_RFM_API_URL`，并在端点要求时设置 `KUMO_RFM_API_KEY`，可将预测问题交给外部 KumoRFM 服务。「设置 → 功能管理」中的 Kumo 预测开关默认开启；关闭后不再提供预测工具。系统会将检索到的表数据发送给该端点，表数量上限为 `KUMO_MAX_TABLES`（默认 20）；超出表数量、内存或时间预算的预测会被拒绝。启用前请检查实际发送的数据并完成组织要求的数据审核。
 
 ### 评测与贡献
 
@@ -410,7 +410,7 @@ The ontology answers six questions, each with its own element:
 
 **Generate:** the ingestion service builds a first draft from the source
 databases, and people refine it. Semantic compilation starts once you turn it
-on in **Settings → Semantic Compilation**.
+on in **Settings → Management**.
 
 - **Catalog ingest:** read tables, columns, keys, views, and query history; tag
   PII if you turn on PII detection; embed tables and columns in pgvector.
@@ -684,7 +684,8 @@ and queries. [`.env.example`](./.env.example) documents every variable.
 ### Predictions
 
 Set `KUMO_RFM_API_URL` (and `KUMO_RFM_API_KEY` if your endpoint requires
-one) and the agent routes predictive questions to KumoRFM.
+one) and the agent routes predictive questions to KumoRFM. The Kumo prediction
+control under **Settings → Management** is enabled by default and can disable it.
 KumoRFM runs at the endpoint you set, outside SemaNexus: to answer, the
 agent sends it the rows of the tables its search turned up, up to
 `KUMO_MAX_TABLES` (20 by default). A prediction that exceeds its table,

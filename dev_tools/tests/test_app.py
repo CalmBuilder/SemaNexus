@@ -79,6 +79,89 @@ def test_compose_project_honors_record_and_explicit_override(
     assert isolated_app.compose_project() == "isolated"
 
 
+def test_source_dependencies_follow_lockfile_changes(
+    isolated_app: app.Application, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("pyproject.toml", "uv.lock", ".python-version"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    frontend = tmp_path / "frontend"
+    for name in ("package.json", "pnpm-lock.yaml"):
+        path = frontend / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name, encoding="utf-8")
+    for path in (
+        tmp_path / ".venv/bin/python",
+        frontend / "node_modules/.bin/next",
+        frontend / "node_modules/.bin/prisma",
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    monkeypatch.setattr(app, "command_exists", lambda _name: None)
+    calls: list[str] = []
+
+    def run(command: list[str], **_kwargs: object) -> SimpleNamespace:
+        if command[0] in {"uv", "pnpm"}:
+            calls.append(command[0])
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(app.subprocess, "run", run)
+    isolated_app.ensure_source_dependencies()
+    assert calls == ["uv", "pnpm"]
+    calls.clear()
+    isolated_app.ensure_source_dependencies()
+    assert calls == []
+
+    (tmp_path / "uv.lock").write_text("updated", encoding="utf-8")
+    isolated_app.ensure_source_dependencies()
+    assert calls == ["uv"]
+    calls.clear()
+    (frontend / "pnpm-lock.yaml").write_text("updated", encoding="utf-8")
+    isolated_app.ensure_source_dependencies()
+    assert calls == ["pnpm"]
+    calls.clear()
+    (frontend / "node_modules/.bin/next").unlink()
+    isolated_app.ensure_source_dependencies()
+    assert calls == ["pnpm"]
+
+
+def test_failed_dependency_install_is_retried(
+    isolated_app: app.Application, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("pyproject.toml", "uv.lock", ".python-version"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    for name in ("package.json", "pnpm-lock.yaml"):
+        (frontend / name).write_text(name, encoding="utf-8")
+    for path in (
+        tmp_path / ".venv/bin/python",
+        frontend / "node_modules/.bin/next",
+        frontend / "node_modules/.bin/prisma",
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    monkeypatch.setattr(app, "command_exists", lambda _name: None)
+    calls: list[str] = []
+    fail_frontend = False
+
+    def run(command: list[str], **_kwargs: object) -> SimpleNamespace:
+        if command[0] in {"uv", "pnpm"}:
+            calls.append(command[0])
+        return SimpleNamespace(returncode=int(command[0] == "pnpm" and fail_frontend))
+
+    monkeypatch.setattr(app.subprocess, "run", run)
+    isolated_app.ensure_source_dependencies()
+    calls.clear()
+    fail_frontend = True
+    with pytest.raises(app.AppError, match="前端依赖安装失败"):
+        isolated_app.ensure_source_dependencies(force=True)
+    assert calls == ["uv", "pnpm"]
+    calls.clear()
+    fail_frontend = False
+    isolated_app.ensure_source_dependencies()
+    assert calls == ["pnpm"]
+
+
 def test_port_check_rejects_an_existing_listener() -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.bind(("127.0.0.1", 0))

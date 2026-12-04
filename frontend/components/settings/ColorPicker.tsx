@@ -29,7 +29,7 @@ export const ColorPicker = ({
 	colors,
 	value,
 	onChange,
-	fallbackColorClass = 'bg-zinc-400',
+	fallbackColorClass = 'bg-disabled',
 }: ColorPickerProps) => {
 	const { t } = useI18n();
 	const selectedColorClass =

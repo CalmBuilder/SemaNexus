@@ -27,7 +27,7 @@ from semanexus.connectors.registry import (
     get_connectors,
     invalidate_connectors_cache,
 )
-from semanexus.ingestion_service.config import is_semantic_compilation_enabled
+from semanexus.infra.feature_flags import is_flag_enabled
 from semanexus.ingestion_service.ingest import run_ingest
 from semanexus.ingestion_service.rules import replay_rules_in_thread
 from semanexus.ingestion_service.scheduler import IntervalScheduler
@@ -81,7 +81,7 @@ class DataScheduler(IntervalScheduler):
         # the only thing left that can put a standing rule's tags on a column
         # ingested tonight -- without it such a deployment labels the catalog
         # once, when each rule is created, and never again.
-        if not is_semantic_compilation_enabled():
+        if not is_flag_enabled("semantic_compilation_enabled"):
             await replay_rules_in_thread(self.name)
 
         # A per-connection failure is caught above so the remaining connections

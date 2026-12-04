@@ -58,8 +58,7 @@ EXEMPT_NAMES = {
     "next-env.d.ts",
 }
 EXEMPT_PREFIXES = ("vendor/",)
-# Written and signed by NVSkills CI (`/nvskills-ci`), which regenerates them
-# without a header. A header added here would break skill.oms.sig.
+# Skill distribution metadata uses its own required format and may omit a header.
 EXEMPT_GLOBS = ("skills/*/BENCHMARK.md", "skills/*/skill-card.md")
 
 

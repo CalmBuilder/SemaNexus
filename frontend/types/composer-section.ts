@@ -4,6 +4,7 @@
 // @Software: PyCharm
 // SPDX-License-Identifier: Apache-2.0
 
+import type { IconName } from '@/common/icons';
 import { ComposerColumnType, ComposerSectionKind } from '@/enums/datasources';
 
 /** Certification state attached to a certifiable field (name / description). */
@@ -11,6 +12,8 @@ export type ComposerCertification = {
 	certified: boolean;
 	/** Renders the full pill (icon + status text) instead of the icon-only badge. */
 	showLabel?: boolean;
+	/** What the page's Certification card names the certified thing, e.g. "Table", with its icon. */
+	entity?: { label: string; icon: IconName };
 };
 
 export type ComposerTextCardSection = {
@@ -41,7 +44,7 @@ export type ComposerInfoGridSection = {
 	type: ComposerSectionKind.INFO_GRID;
 	id: string;
 	title: string;
-	items: { label: string; value: string }[];
+	items: { label: string; value: string; icon?: IconName }[];
 };
 
 type ComposerDataTableColumnBase = {
@@ -74,9 +77,12 @@ export type ComposerDataTableColumn =
 			/**
 			 * Renders the cell as a list of read-only pills (`TAGS`) or an icon-only
 			 * certification badge (`CERTIFICATION`, cell value is a
-			 * `CertificationStatus`) instead of plain text.
+			 * `CertificationStatus`) or a type icon (`DATA_TYPE`, cell value is the SQL type name) instead of plain text.
 			 */
-			type: ComposerColumnType.TAGS | ComposerColumnType.CERTIFICATION;
+			type:
+				| ComposerColumnType.TAGS
+				| ComposerColumnType.CERTIFICATION
+				| ComposerColumnType.DATA_TYPE;
 	  });
 
 export type ComposerDataTableSection = {
@@ -143,6 +149,8 @@ export type ComposerEntitiesSection = {
 export type ComposerTagChip = {
 	id: string;
 	name: string;
+	/** ISO 8601 creation time, for the picker's order. */
+	created?: string;
 };
 
 export type ComposerEntityTagsSection = {

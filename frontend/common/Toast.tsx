@@ -117,16 +117,12 @@ export const Toast = ({
 			aria-live="polite"
 			className="pointer-events-none fixed inset-x-0 bottom-[3%] z-[100] flex justify-center px-4"
 		>
-			<div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800">
+			<div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-lg border border-zinc-200 bg-surface-default px-3 py-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-800">
 				<VariantIcon variant={variant} />
 				{resolvedTitle ? (
-					<span className="text-sm font-semibold text-heading dark:text-zinc-100">
-						{resolvedTitle}
-					</span>
+					<span className="text-sm font-semibold text-heading">{resolvedTitle}</span>
 				) : null}
-				<span className="text-sm text-heading dark:text-zinc-200">
-					{capitalizeFirst(message)}
-				</span>
+				<span className="text-sm text-heading">{capitalizeFirst(message)}</span>
 				<Button
 					theme={ButtonTheme.IconNeutral}
 					size={Size.SMALL}

@@ -148,7 +148,7 @@ export const ApiTokensView = () => {
 			width: 'w-44',
 			nowrap: true,
 			cell: (token) => (
-				<code className="font-mono text-xs text-secondary dark:text-zinc-400">
+				<code className="font-mono text-xs text-secondary">
 					{token.start ? `${token.start}…` : '—'}
 				</code>
 			),
@@ -248,7 +248,7 @@ export const ApiTokensView = () => {
 							</Button>
 						</div>
 						<div className="group mt-3 flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-2 dark:bg-zinc-950">
-							<code className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-100">
+							<code className="min-w-0 flex-1 truncate font-mono text-xs text-light">
 								{freshToken}
 							</code>
 							<CopyButton text={freshToken} className="opacity-100" />
@@ -316,9 +316,7 @@ export const ApiTokensView = () => {
 						</select>
 					</label>
 
-					{createError ? (
-						<p className="text-xs text-red-600 dark:text-red-400">{createError}</p>
-					) : null}
+					{createError ? <p className="text-xs text-error-text">{createError}</p> : null}
 
 					<div className="flex justify-end gap-2">
 						<Button

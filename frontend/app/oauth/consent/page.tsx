@@ -91,7 +91,7 @@ const ConsentForm = () => {
 					<p className="mb-2 text-xs font-medium text-body dark:text-zinc-400">
 						{t('Requested access')}
 					</p>
-					<ul className="space-y-1 text-sm text-heading dark:text-zinc-200">
+					<ul className="space-y-1 text-sm text-heading">
 						{scopes.map((scope) => (
 							<li key={scope}>{scope}</li>
 						))}
@@ -99,7 +99,7 @@ const ConsentForm = () => {
 				</div>
 			) : null}
 
-			{error ? <p className="text-center text-xs text-red-500">{error}</p> : null}
+			{error ? <p className="text-center text-xs text-error-text">{error}</p> : null}
 
 			<div className="flex justify-center gap-3">
 				<Button

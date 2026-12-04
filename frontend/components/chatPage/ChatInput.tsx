@@ -97,7 +97,7 @@ export const ChatInput = ({ onSend, onStop, isLoading }: ChatInputProps) => {
 	return (
 		<form
 			onSubmit={handleSubmit}
-			className="border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900"
+			className="border-t border-zinc-200 bg-surface-default px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900"
 		>
 			<div className="mx-auto flex max-w-3xl items-end gap-2">
 				<textarea

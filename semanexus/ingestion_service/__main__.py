@@ -40,9 +40,7 @@ from semanexus.env import load_env
 load_env()
 
 from semanexus.dal.schema_version import require_current_schema  # noqa: E402
-from semanexus.ingestion_service.config import (  # noqa: E402
-    is_semantic_compilation_enabled,
-)
+from semanexus.infra.feature_flags import is_flag_enabled  # noqa: E402
 from semanexus.ingestion_service.data_scheduler import DataScheduler  # noqa: E402
 from semanexus.ingestion_service.router import router  # noqa: E402
 from semanexus.ingestion_service.semantic_scheduler import SemanticScheduler  # noqa: E402
@@ -76,13 +74,13 @@ async def lifespan(app: FastAPI):
     # Only start semantic compilation if it's enabled in settings. When a user
     # enables it later, the POST /semantic/compile trigger starts the scheduler
     # on demand, so no restart is needed.
-    if is_semantic_compilation_enabled():
+    if is_flag_enabled("semantic_compilation_enabled"):
         semantic_scheduler.start()
         logger.info("semantic: compilation enabled; scheduler started")
     else:
         logger.info(
             "semantic: compilation disabled; scheduler idle "
-            "(enable it in Settings → Semantic Compilation)"
+            "(enable it in Settings → Management)"
         )
     try:
         yield

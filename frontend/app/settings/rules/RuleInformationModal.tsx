@@ -39,13 +39,9 @@ export const scopeLabel = (
 
 const Row = ({ icon, label, children }: { icon: IconName; label: string; children: ReactNode }) => (
 	<div className="flex items-start gap-2 text-sm">
-		<Icon
-			name={icon}
-			className="mt-0.5 h-4 w-4 shrink-0 text-secondary dark:text-zinc-400"
-			aria-hidden
-		/>
-		<span className="font-semibold text-heading dark:text-zinc-100">{label}:</span>
-		<span className="min-w-0 text-body dark:text-zinc-300">{children}</span>
+		<Icon name={icon} className="mt-0.5 h-4 w-4 shrink-0 text-secondary" aria-hidden />
+		<span className="font-semibold text-heading">{label}:</span>
+		<span className="min-w-0 text-body">{children}</span>
 	</div>
 );
 

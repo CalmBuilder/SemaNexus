@@ -111,7 +111,7 @@ export const ConnectionConnectStep = ({
 					if (field.boolean) {
 						return (
 							<label key={field.key} className="flex flex-col gap-1.5">
-								<span className="flex items-center gap-2 text-sm font-medium text-heading dark:text-zinc-200">
+								<span className="flex items-center gap-2 text-sm font-semibold text-heading">
 									<input
 										type="checkbox"
 										checked={values[field.key] === 'true'}
@@ -155,7 +155,7 @@ export const ConnectionConnectStep = ({
 								<span className="text-sm font-medium text-heading dark:text-zinc-200">
 									{t(field.label)}
 									{field.optional ? null : (
-										<span className="ml-0.5 text-red-500">*</span>
+										<span className="ml-0.5 text-error-text">*</span>
 									)}
 								</span>
 								<input
@@ -163,7 +163,7 @@ export const ConnectionConnectStep = ({
 									accept={field.fileAccept}
 									onChange={onFile}
 									data-testid={`connection-field-${field.key}`}
-									className={`${inputClassName} file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1 file:text-sm dark:file:bg-zinc-800 dark:file:text-zinc-200`}
+									className={`${inputClassName} file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1 file:text-sm dark:file:bg-zinc-800 dark:file:text-body`}
 								/>
 								{encoded !== '' && (
 									<span className="text-xs text-secondary dark:text-zinc-400">
@@ -184,7 +184,7 @@ export const ConnectionConnectStep = ({
 					const readOnly = readOnlyKeys.has(field.key);
 					const keepsCurrent = keepCurrentKeys.has(field.key);
 					const className = readOnly
-						? `${inputClassName} cursor-not-allowed bg-zinc-50 text-secondary dark:bg-zinc-800/60 dark:text-zinc-400`
+						? `${inputClassName} cursor-not-allowed bg-zinc-50 text-secondary dark:bg-zinc-800/60 `
 						: inputClassName;
 
 					return (
@@ -192,7 +192,7 @@ export const ConnectionConnectStep = ({
 							<span className="text-sm font-medium text-heading dark:text-zinc-200">
 								{t(field.label)}
 								{field.optional || keepsCurrent ? null : (
-									<span className="ml-0.5 text-red-500">*</span>
+									<span className="ml-0.5 text-error-text">*</span>
 								)}
 							</span>
 							{field.multiline ? (

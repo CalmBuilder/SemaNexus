@@ -22,7 +22,7 @@ import { SelectButtonTheme } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
 import { Icon, IconName } from '@/common/icons';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import { Text } from '@/common/Text';
 import {
 	ColumnAttributesModal,
@@ -171,7 +171,7 @@ const LegendItem = ({
 	const { t } = useI18n();
 	const color = NODE_TYPE_ACCENT_COLOR[kind];
 	return (
-		<span className="flex items-center gap-1.5 text-xs font-medium text-body dark:text-zinc-200">
+		<span className="flex items-center gap-1.5 text-xs font-semibold text-body">
 			<span
 				className="h-3 w-3 rounded-full border"
 				style={{ borderColor: color, backgroundColor: `${color}33` }}
@@ -2148,7 +2148,7 @@ export const ExplorationView = () => {
 			<div className="pointer-events-none absolute left-4 right-4 top-4 z-20 flex items-start justify-between gap-4">
 				<div className="pointer-events-auto flex items-start gap-2">
 					<div className="relative w-72">
-						<SearchInput
+						<InputsSearch
 							value={search}
 							onChange={setSearch}
 							placeholder={
@@ -2161,10 +2161,10 @@ export const ExplorationView = () => {
 									? t('Search terms in exploration')
 									: t('Search data objects in exploration')
 							}
-							className="h-10 bg-white shadow-md dark:bg-zinc-900"
+							className="shadow-menu"
 						/>
 						{filteredNodes.length > 0 && (
-							<ul className="absolute top-12 max-h-[calc(100dvh-8.5rem)] w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+							<ul className="absolute top-12 max-h-[calc(100dvh-8.5rem)] w-full overflow-y-auto rounded-lg border border-zinc-200 bg-surface-default py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
 								{filteredNodes.map((node) => (
 									<li key={node.id}>
 										<SelectButton

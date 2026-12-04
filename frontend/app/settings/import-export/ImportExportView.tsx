@@ -380,9 +380,7 @@ export const ImportExportView = () => {
 										onChange={() => toggleDatabase(db.id)}
 										className={checkboxClassName}
 									/>
-									<span className="text-sm text-heading dark:text-zinc-200">
-										{db.name}
-									</span>
+									<span className="text-sm text-heading">{db.name}</span>
 								</label>
 							))}
 						</div>
@@ -437,6 +435,7 @@ export const ImportExportView = () => {
 
 				<FileUpload
 					value={importFile}
+					uploading={importing}
 					onChange={handleImportFileChange}
 					onError={setImportError}
 					validate={(file) => {

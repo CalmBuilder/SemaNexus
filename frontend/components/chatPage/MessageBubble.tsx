@@ -167,7 +167,7 @@ export const MessageBubble = ({ message }: MessageBubbleProps) => {
 					/>
 				)}
 
-				<time className="mt-1.5 block text-right text-[10px] opacity-50">
+				<time className="mt-1.5 block text-right text-xs opacity-50">
 					{formatDate(message.timestamp, 'HH:mm')}
 				</time>
 			</div>

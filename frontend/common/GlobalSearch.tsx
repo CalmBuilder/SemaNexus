@@ -25,7 +25,7 @@ import {
 	totalGlobalSearchCount,
 } from '@/common/GlobalSearchTabs';
 import { Modal } from '@/common/modal';
-import { SearchInput } from '@/common/SearchInput';
+import { InputsSearch } from '@/common/InputsSearch';
 import {
 	GLOBAL_SEARCH_ALL_TAB,
 	GLOBAL_SEARCH_LIST_LIMIT,
@@ -328,13 +328,13 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
 		>
 			<div className="flex shrink-0 items-center gap-2 p-2">
 				<div className="min-w-0 flex-1">
-					<SearchInput
+					<InputsSearch
 						value={query}
 						onChange={handleQueryChange}
 						placeholder={t('Search…')}
 						aria-label={t('Search SemaNexus')}
 						autoFocus
-						className="h-9 w-full"
+						className="w-full"
 					/>
 				</div>
 			</div>
@@ -366,7 +366,7 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
 			<button
 				type="button"
 				onClick={handleAdvancedSearch}
-				className="flex shrink-0 cursor-pointer items-center gap-2 border-t border-zinc-200 px-4 py-2.5 text-sm text-blue-600 transition-colors hover:bg-zinc-50 hover:text-blue-700 dark:border-zinc-800 dark:text-blue-400 dark:hover:bg-zinc-900/60 dark:hover:text-blue-300"
+				className="flex shrink-0 cursor-pointer items-center gap-2 border-t border-zinc-200 px-4 py-2.5 text-sm text-link transition-colors hover:bg-zinc-50 hover:text-link-hover dark:border-zinc-800 dark:hover:bg-zinc-900/60"
 			>
 				<Icon name={IconName.Filter} className="h-4 w-4 shrink-0" />
 				{t('Advanced Search')}

@@ -108,8 +108,8 @@ After you open it:
   before merge.
 - **Approval:** a code owner (see `.github/CODEOWNERS`) must approve. Commits
   pushed after an approval can require a fresh one.
-- **Skills:** changes under `skills/` are re-signed by a maintainer
-  (`/nvskills-ci`) before merge.
+- **Skills:** run `python dev_tools/check_skill_claims.py` and the skill integrity
+  tests when changing a skill or its API/tool contract.
 
 ## Copyright and license headers
 

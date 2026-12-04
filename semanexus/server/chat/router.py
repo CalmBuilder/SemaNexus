@@ -89,6 +89,7 @@ from fastapi.responses import StreamingResponse
 
 from semanexus.dal import datasources as datasources_dal
 from semanexus.dal.terms import semantic_layer_calculated
+from semanexus.infra.feature_flags import is_flag_enabled
 from semanexus.retrieval.text_to_sql.visualization import analyze_and_visualize
 from semanexus.server.chat.helpers import (
     NODE_LABELS,
@@ -103,7 +104,6 @@ from semanexus.server.chat.conversation_dal import (
     persist_result_message,
     prepare_conversation,
 )
-from semanexus.server.chat.settings_dal import is_visualization_enabled
 from semanexus.server.chat.worker import PrewarmedWorker, get_pool
 from semanexus.server.identity import resolve_internal_user
 from semanexus.utils.llm_invoke import get_llm_client, get_non_reasoning_llm_client
@@ -355,7 +355,8 @@ def _build_charts_event(slot: _Slot, answer: dict[str, Any]) -> dict[str, Any] |
     llm = _non_reasoning_llm or _reasoning_llm
     if llm is not None:
         try:
-            if is_visualization_enabled():
+            is_visualization_enabled = is_flag_enabled("visualization_enabled")
+            if is_visualization_enabled:
                 charts = analyze_and_visualize(
                     llm=llm,
                     question=slot.question,

@@ -61,7 +61,7 @@ export const ThinkingMessage = ({ steps, liveSql }: ThinkingMessageProps) => {
 						{completedSteps.map((step, i) => (
 							<li
 								key={`${step.node}-${i}`}
-								className="flex items-start gap-2 text-xs text-secondary dark:text-zinc-400"
+								className="flex items-start gap-2 text-xs text-secondary"
 							>
 								<Icon
 									name={IconName.Check}
@@ -70,9 +70,7 @@ export const ThinkingMessage = ({ steps, liveSql }: ThinkingMessageProps) => {
 								<span>
 									<span>{t(step.label)}</span>
 									{step.thought && (
-										<span className="block text-secondary dark:text-zinc-500">
-											{step.thought}
-										</span>
+										<span className="block text-secondary">{step.thought}</span>
 									)}
 								</span>
 							</li>
@@ -85,7 +83,7 @@ export const ThinkingMessage = ({ steps, liveSql }: ThinkingMessageProps) => {
 						<span className="text-sm text-heading dark:text-zinc-100">
 							<span>{t(activeStep.label)}</span>
 							{activeStep.thought && (
-								<span className="block text-xs font-normal text-secondary dark:text-zinc-400">
+								<span className="block text-xs font-normal text-secondary">
 									{activeStep.thought}
 								</span>
 							)}

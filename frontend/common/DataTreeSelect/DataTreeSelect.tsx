@@ -17,7 +17,7 @@ import { getTableType } from '@/components/dataPage/get-table-type';
 import { Text } from '@/common/Text';
 
 const treeRowClassName =
-	'flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-heading hover:bg-zinc-100/90 dark:text-zinc-200 dark:hover:bg-zinc-800/70';
+	'flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-heading hover:bg-zinc-100/90 dark:hover:bg-zinc-800/70';
 
 export type DataTreeSelectProps = {
 	databases: Database[];
@@ -398,7 +398,7 @@ export const DataTreeSelect = ({
 		<div
 			className={
 				framed
-					? 'rounded-lg border border-zinc-200/90 bg-white/90 p-2 dark:border-zinc-700/90 dark:bg-zinc-950/40'
+					? 'rounded-lg border border-zinc-200/90 bg-surface-default/90 p-2 dark:border-zinc-700/90 dark:bg-zinc-950/40'
 					: ''
 			}
 		>

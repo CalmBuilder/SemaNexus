@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -91,6 +92,31 @@ def write_json(path: Path, value: dict[str, Any]) -> None:
         json.dump(value, stream)
         stream.write("\n")
     os.replace(temporary, path)
+
+
+def dependency_fingerprint(root: Path, paths: tuple[str, ...]) -> str:
+    """Identify the checked-in dependency inputs for one checkout."""
+    digest = hashlib.sha256(str(root.resolve()).encode())
+    for name in paths:
+        path = root / name
+        try:
+            content = path.read_bytes()
+        except OSError as exc:
+            raise AppError(f"无法读取依赖文件 {path}：{exc}") from exc
+        digest.update(name.encode())
+        digest.update(b"\0")
+        digest.update(content)
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def dependency_environment(path: Path) -> list[int] | None:
+    """Distinguish a recreated environment from the one previously synced."""
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return [info.st_dev, info.st_ino]
 
 
 def proc_info(pid: int) -> dict[str, int | str] | None:
@@ -1004,6 +1030,14 @@ class Application:
         command_exists("node")
         command_exists("pnpm")
         command_exists("ss")
+        state_path = self.state / "dependencies.json"
+        previous = read_json(state_path) or {}
+        python_inputs = ("pyproject.toml", "uv.lock", ".python-version")
+        python_fingerprint = dependency_fingerprint(self.root, python_inputs)
+        python_state = {
+            "fingerprint": python_fingerprint,
+            "environment": dependency_environment(self.root / ".venv"),
+        }
         python = self.root / ".venv/bin/python"
         ready = (
             python.exists()
@@ -1014,25 +1048,56 @@ class Application:
             ).returncode
             == 0
         )
-        if force or not ready:
+        if force or not ready or previous.get("python") != python_state:
             command_exists("uv")
+            previous.pop("python", None)
+            write_json(state_path, previous)
             say("正在安装或同步 Python 依赖……")
             result = subprocess.run(
                 ["uv", "sync", "--locked", "--inexact"], cwd=self.root
             )
             if result.returncode:
                 raise AppError("Python 依赖安装失败。")
+            if dependency_fingerprint(self.root, python_inputs) != python_fingerprint:
+                raise AppError("Python 依赖文件在安装期间发生变化，请重试。")
+            previous["python"] = {
+                "fingerprint": python_fingerprint,
+                "environment": dependency_environment(self.root / ".venv"),
+            }
+            write_json(state_path, previous)
         frontend = self.root / "frontend"
-        if force or not all(
-            (frontend / path).exists()
-            for path in ("node_modules/.bin/next", "node_modules/.bin/prisma")
+        frontend_inputs = ("package.json", "pnpm-lock.yaml")
+        frontend_fingerprint = dependency_fingerprint(frontend, frontend_inputs)
+        frontend_state = {
+            "fingerprint": frontend_fingerprint,
+            "environment": dependency_environment(frontend / "node_modules"),
+        }
+        if (
+            force
+            or previous.get("frontend") != frontend_state
+            or not all(
+                (frontend / path).exists()
+                for path in ("node_modules/.bin/next", "node_modules/.bin/prisma")
+            )
         ):
+            previous.pop("frontend", None)
+            write_json(state_path, previous)
             say("正在安装前端依赖……")
             result = subprocess.run(
                 ["pnpm", "install", "--frozen-lockfile"], cwd=frontend
             )
             if result.returncode:
                 raise AppError("前端依赖安装失败。")
+            if (
+                dependency_fingerprint(frontend, frontend_inputs)
+                != frontend_fingerprint
+            ):
+                raise AppError("前端依赖文件在安装期间发生变化，请重试。")
+            previous["frontend"] = {
+                "fingerprint": frontend_fingerprint,
+                "environment": dependency_environment(frontend / "node_modules"),
+            }
+            write_json(state_path, previous)
 
     def run_logged(
         self, name: str, command: list[str], cwd: Path, env: dict[str, str]

@@ -83,10 +83,7 @@ export const SqlAttributesModal = ({ term, onClose }: SqlAttributesModalProps) =
 		<Modal open={term != null} onClose={onClose} className="w-full max-w-2xl">
 			<header className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
 				<div className="flex min-w-0 items-center gap-2">
-					<Icon
-						name={IconName.Link}
-						className="h-5 w-5 shrink-0 text-body dark:text-zinc-300"
-					/>
+					<Icon name={IconName.Link} className="h-5 w-5 shrink-0 text-body" />
 					<Text as="h2" variant={TextVariant.Heading}>
 						{term?.name} — {t('SQL Attributes')} ({total})
 					</Text>
@@ -128,7 +125,7 @@ export const SqlAttributesModal = ({ term, onClose }: SqlAttributesModalProps) =
 								className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
 							>
 								<Text as="h3" text={attr.name} variant={TextVariant.Heading} />
-								<div className="mt-1 max-w-md text-xs text-secondary dark:text-zinc-400">
+								<div className="mt-1 max-w-md text-xs text-secondary">
 									<TruncatedDescription text={attr.description} />
 								</div>
 								<SqlBlock

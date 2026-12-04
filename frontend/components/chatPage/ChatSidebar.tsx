@@ -77,7 +77,7 @@ function ConversationItem({
 						e.preventDefault();
 						handleRenameSubmit();
 					}}
-					className="flex gap-1 px-1 py-1"
+					className="flex items-center gap-1 px-1 py-1"
 				>
 					<input
 						ref={inputRef}
@@ -189,7 +189,7 @@ export const ChatSidebar = ({
 	return (
 		<>
 			{/* Mobile toggle */}
-			<div className="fixed top-3 left-3 z-30 overflow-hidden rounded-lg bg-white shadow-md dark:bg-zinc-800 dark:shadow-zinc-900/50 lg:hidden">
+			<div className="fixed top-3 left-3 z-30 overflow-hidden rounded-lg bg-surface-default shadow-md dark:bg-zinc-800 dark:shadow-shadow-key lg:hidden">
 				<Button
 					theme={ButtonTheme.IconNeutral}
 					size={Size.LARGE}
@@ -213,7 +213,7 @@ export const ChatSidebar = ({
 
 			{/* Sidebar panel */}
 			<aside
-				className={`fixed inset-y-0 left-12 z-20 flex w-[296px] flex-col border-r border-zinc-200 bg-white transition-transform duration-200 dark:border-zinc-800 dark:bg-zinc-950 lg:static lg:translate-x-0 ${
+				className={`fixed inset-y-0 left-12 z-20 flex w-[296px] flex-col border-r border-zinc-200 bg-surface-default transition-transform duration-200 dark:border-zinc-800 dark:bg-zinc-950 lg:static lg:translate-x-0 ${
 					isOpen ? 'translate-x-0' : '-translate-x-full'
 				}`}
 			>

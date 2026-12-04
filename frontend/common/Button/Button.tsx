@@ -16,19 +16,19 @@ const themeClasses: Record<ButtonTheme, string> = {
 	[ButtonTheme.Outline]:
 		'border border-brand bg-white text-brand dark:text-brand-light hover:bg-brand-hover dark:hover:bg-[#2d6c91] hover:text-white dark:bg-zinc-900 dark:hover:bg-[#2d6c91] dark:hover:text-white disabled:border-zinc-300 disabled:bg-transparent disabled:text-disabled dark:disabled:border-zinc-600 dark:disabled:text-zinc-500',
 	[ButtonTheme.Danger]:
-		'border border-transparent bg-red-600 text-white hover:bg-red-700 disabled:bg-zinc-100 disabled:text-disabled dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500',
+		'border border-transparent bg-error text-light hover:bg-error disabled:bg-zinc-100 disabled:text-disabled dark:disabled:bg-zinc-800',
 	[ButtonTheme.DangerOutline]:
-		'border border-red-500 bg-white text-red-600 hover:bg-red-600 hover:text-white dark:border-red-500 dark:bg-zinc-900 dark:text-red-400 dark:hover:bg-red-600 disabled:border-zinc-300 disabled:bg-white disabled:text-disabled dark:disabled:border-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-500',
+		'border border-error bg-surface-default text-error-text hover:bg-error hover:text-light dark:border-error dark:bg-zinc-900 dark:hover:bg-error disabled:border-zinc-200 disabled:bg-surface-default disabled:text-disabled dark:disabled:border-zinc-700 dark:disabled:bg-zinc-900',
 	[ButtonTheme.DangerSubtle]:
-		'border border-red-300 bg-white text-red-600 hover:bg-red-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-400 dark:hover:bg-red-950/30 disabled:border-zinc-300 disabled:bg-white disabled:text-disabled dark:disabled:border-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-500',
+		'border border-error bg-surface-default text-error-text hover:bg-error-bg dark:border-error-bg dark:bg-zinc-900 dark:hover:bg-error-bg disabled:border-zinc-200 disabled:bg-surface-default disabled:text-disabled dark:disabled:border-zinc-700 dark:disabled:bg-zinc-900',
 	[ButtonTheme.Minimal]:
 		'border border-transparent bg-transparent text-body hover:bg-brand/10 hover:text-brand-hover dark:text-zinc-300 dark:hover:bg-brand-light/20 dark:hover:text-brand-light disabled:text-disabled disabled:hover:bg-transparent dark:disabled:text-zinc-500',
 	[ButtonTheme.Icon]:
 		'border border-transparent bg-transparent text-secondary hover:bg-brand/10 hover:text-brand-hover dark:hover:bg-brand-light/20 dark:hover:text-brand-light disabled:text-disabled disabled:hover:bg-transparent dark:disabled:text-zinc-600',
 	[ButtonTheme.IconNeutral]:
-		'border border-transparent bg-transparent text-secondary hover:bg-zinc-100 hover:text-body dark:hover:bg-zinc-700 dark:hover:text-zinc-200 disabled:text-disabled disabled:hover:bg-transparent dark:disabled:text-zinc-600',
+		'border border-transparent bg-transparent text-secondary hover:bg-zinc-100 hover:text-body dark:hover:bg-zinc-700 disabled:text-disabled disabled:hover:bg-transparent',
 	[ButtonTheme.IconDanger]:
-		'border border-transparent bg-transparent text-secondary hover:text-red-600 dark:text-zinc-400 dark:hover:text-red-400 disabled:text-disabled disabled:hover:bg-transparent dark:disabled:text-zinc-600',
+		'border border-transparent bg-transparent text-secondary hover:text-error disabled:text-disabled disabled:hover:bg-transparent',
 	[ButtonTheme.Soft]:
 		'border border-brand/40 bg-white text-brand hover:bg-brand/10 dark:border-brand-light/40 dark:bg-zinc-900 dark:text-brand-light dark:hover:bg-brand-light/15 disabled:border-zinc-300 disabled:bg-white disabled:text-disabled dark:disabled:border-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-500',
 };
@@ -99,7 +99,7 @@ export const Button = forwardRef<
 			disabled={disabled || loading}
 			aria-busy={loading || undefined}
 			className={[
-				'inline-flex cursor-pointer items-center justify-center whitespace-nowrap font-medium transition-colors disabled:cursor-default disabled:opacity-100',
+				'inline-flex cursor-pointer items-center justify-center whitespace-nowrap font-semibold transition-colors disabled:cursor-default disabled:opacity-100',
 				themeClasses[theme],
 				sizeClasses[size],
 				rounded ? 'rounded-full' : radiusClasses[size],

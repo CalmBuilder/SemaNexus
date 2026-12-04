@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 PERMISSION_RESOURCE = "semanexus/server/users/access.json"
+FLAG_REGISTRY = "semanexus/infra/feature_flags.json"
 
 
 def test_wheel_contains_the_permission_resource(tmp_path: Path) -> None:
@@ -30,6 +31,8 @@ def test_wheel_contains_the_permission_resource(tmp_path: Path) -> None:
 
     with ZipFile(wheels[0]) as wheel:
         packaged = wheel.read(PERMISSION_RESOURCE)
+        packaged_flags = wheel.read(FLAG_REGISTRY)
 
+    assert packaged_flags == (ROOT / FLAG_REGISTRY).read_bytes()
     source = (ROOT / "frontend" / "auth" / "access.json").read_bytes()
     assert packaged == source

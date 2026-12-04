@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from semanexus.infra import feature_flags
 from semanexus.retrieval.text_to_sql.react import config
 
 
@@ -36,9 +37,14 @@ class EpisodeMode(StrEnum):
 
 def episode_mode(prediction_override: bool | None) -> EpisodeMode:
     """``True`` forces a prediction, ``False`` forbids one, and ``None`` offers
-    both when KumoRFM is configured."""
+    both when prediction is enabled and the Kumo endpoint is configured.
+    """
     if prediction_override is True:
         return EpisodeMode.PREDICT
-    if prediction_override is None and config.prediction_enabled():
+    if (
+        prediction_override is None
+        and config.prediction_enabled()
+        and feature_flags.is_flag_enabled("kumo_prediction_enabled")
+    ):
         return EpisodeMode.AUTO
     return EpisodeMode.SQL

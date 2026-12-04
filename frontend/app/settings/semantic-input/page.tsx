@@ -256,7 +256,7 @@ const AcronymsSection = () => {
 	const hasAcronyms = acronyms.length > 0;
 
 	return (
-		<div className="rounded-lg border border-zinc-200/90 bg-white/90 p-5 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06]">
+		<div className="rounded-lg border border-zinc-200/90 bg-surface-default/90 p-5 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]">
 			<div className="flex items-center justify-between">
 				<div className="flex items-baseline gap-2">
 					<h2 className="text-sm font-semibold text-heading dark:text-zinc-100">
@@ -315,7 +315,7 @@ const AcronymsSection = () => {
 						icon: IconName.ChatBubble,
 						onClick: openAddModal,
 					}}
-					className="mt-4 rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
+					className="mt-4 rounded-lg border border-dashed border-zinc-200 bg-surface-default/70 dark:border-zinc-700 dark:bg-zinc-900/30"
 				/>
 			)}
 
@@ -412,13 +412,11 @@ const SettingsSection = ({
 	};
 
 	return (
-		<div className="rounded-lg border border-zinc-200/90 bg-white/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06]">
+		<div className="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]">
 			<div className="flex items-center justify-between border-b border-zinc-200/90 px-5 py-3.5 dark:border-zinc-700/90">
-				<div className="flex items-baseline gap-2">
-					<h2 className="text-sm font-semibold text-heading dark:text-zinc-100">
-						{title}
-					</h2>
-					<span className="text-sm text-secondary dark:text-zinc-400">{subtitle}</span>
+				<div className="flex items-center gap-2">
+					<h2 className="text-sm font-semibold text-heading">{title}</h2>
+					<span className="text-sm text-secondary">{subtitle}</span>
 				</div>
 				<Button
 					theme={ButtonTheme.Outline}
@@ -444,7 +442,7 @@ const SettingsSection = ({
 						<span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-secondary">
 							{t('Prompt')}
 						</span>
-						<p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-body dark:text-zinc-300">
+						<p className="whitespace-pre-wrap wrap-anywhere text-sm text-body">
 							{prompts[0].content}
 						</p>
 					</div>

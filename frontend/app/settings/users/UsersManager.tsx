@@ -200,7 +200,7 @@ export const UsersManager = () => {
 			header: t('User'),
 			cell: (user) => (
 				<div>
-					<div className="font-medium">{user.name || '—'}</div>
+					<div className="font-semibold">{user.name || '—'}</div>
 					<div className="text-xs text-secondary">{user.email}</div>
 				</div>
 			),
@@ -320,7 +320,7 @@ export const UsersManager = () => {
 				invitation.url ? (
 					<div className="group flex min-w-0 items-center gap-1">
 						<code
-							className="min-w-0 truncate font-mono text-xs text-body dark:text-zinc-300"
+							className="min-w-0 truncate font-mono text-xs text-body"
 							title={invitation.url}
 						>
 							{invitation.url}

@@ -41,7 +41,7 @@ const DEFAULT_GROUP_COLOR = GROUP_COLORS[0].value;
 const inputClassName =
 	'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-heading outline-none focus:border-brand dark:focus:border-brand-light focus:ring-1 focus:ring-brand dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
 
-const labelClassName = 'mb-1.5 block text-sm font-semibold text-heading dark:text-zinc-100';
+const labelClassName = 'mb-1.5 block text-sm font-semibold text-heading';
 
 type Draft = {
 	id: string | null;
@@ -62,7 +62,7 @@ const emptyDraft = (): Draft => ({
 });
 
 const colorClassFor = (value: string): string =>
-	GROUP_COLORS.find((color) => color.value === value)?.colorClass ?? 'bg-zinc-400';
+	GROUP_COLORS.find((color) => color.value === value)?.colorClass ?? 'bg-disabled';
 
 const asRole = (role: string): Role => (role === Role.Admin ? Role.Admin : Role.Viewer);
 
@@ -229,7 +229,7 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 						title={group.color}
 					/>
 					<div className="min-w-0">
-						<div className="font-medium">{group.name}</div>
+						<div className="font-semibold">{group.name}</div>
 						{group.description ? (
 							<div className="truncate text-xs text-secondary">
 								{group.description}
@@ -433,7 +433,7 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 														checked={checked}
 														onChange={() => toggleMember(user.id)}
 													/>
-													<span className="min-w-0 truncate text-heading dark:text-zinc-100">
+													<span className="min-w-0 truncate text-heading">
 														{label}
 													</span>
 													{showEmail ? (
@@ -450,7 +450,7 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 						</div>
 						{submitError ? (
 							<div
-								className="rounded-lg border border-red-200/90 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
+								className="rounded-lg border border-error-bg bg-error-bg px-3 py-2 text-xs text-error-text dark:border-error-bg dark:bg-error-bg"
 								role="alert"
 							>
 								{translateSettingsError(submitError, t)}

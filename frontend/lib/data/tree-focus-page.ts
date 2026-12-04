@@ -92,7 +92,7 @@ export function resolveTreeNode(focusId: string | null, databases: Database[]): 
 
 function baseCardsForEntity(
 	description: string,
-	items: { label: string; value: string }[],
+	items: { label: string; value: string; icon?: IconName }[],
 	certification?: ComposerCertification,
 	t: Translate = (key, params) => translate('en', key, params),
 ): ComposerSection[] {
@@ -300,13 +300,14 @@ export function buildTreeFocusPageFormat(
 						type: ComposerColumnType.CERTIFICATION,
 						align: 'center',
 					},
+					{ key: 'tags', label: 'Tags', type: ComposerColumnType.TAGS },
 				],
 				rows: table.columns.map((column) => ({
 					id: column.id,
-					ordinal_position: String(column.ordinal_position),
 					name: column.column_name,
 					data_type: column.data_type?.trim() ? column.data_type : '—',
 					certification: fieldStatus(column.description_certified === true),
+					tags: (column.tags ?? []).map((tag) => tag.name),
 				})),
 			});
 			return {
@@ -316,10 +317,17 @@ export function buildTreeFocusPageFormat(
 						title: table.name,
 						icon: tableInfo.icon,
 						entityId: table.id,
+						status: fieldStatus(table.description_certified === true),
 					},
 				},
 				rightPanel: entitySidePanel({
-					owner: entityOwnerSection(table.owner_id, owners, OwnerPermission.catalog),
+					owner: entityOwnerSection(
+						table.owner_id,
+						owners,
+						OwnerPermission.catalog,
+						undefined,
+						'Table Owner',
+					),
 					tags: entityTagsSection(table.tags, tagOptions),
 				}),
 			};
@@ -334,7 +342,10 @@ export function buildTreeFocusPageFormat(
 					title: t('Description'),
 					body: column.description ?? '',
 					editable: true,
-					certification: { certified: column.description_certified === true },
+					certification: {
+						certified: column.description_certified === true,
+						entity: { label: 'Column', icon: IconName.Column },
+					},
 				},
 				{
 					type: ComposerSectionKind.TAG_LIST,
@@ -362,6 +373,13 @@ export function buildTreeFocusPageFormat(
 						{
 							label: t('Data Type'),
 							value: column.data_type?.trim() ? column.data_type : '—',
+							icon: IconName.Info,
+						},
+						{ label: 'Table', value: column.table_name, icon: IconName.Table },
+						{
+							label: 'Position',
+							value: String(column.ordinal_position),
+							icon: IconName.Description,
 						},
 						{ label: t('Table'), value: column.table_name },
 						{ label: t('Position'), value: String(column.ordinal_position) },
@@ -375,6 +393,7 @@ export function buildTreeFocusPageFormat(
 						title: column.column_name,
 						icon: catalogNodeInfo[DataModels.COLUMN].icon,
 						entityId: column.id,
+						status: fieldStatus(column.description_certified === true),
 					},
 				},
 				rightPanel: entitySidePanel({
