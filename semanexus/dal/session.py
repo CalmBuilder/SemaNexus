@@ -210,7 +210,7 @@ def store() -> StoreConn:
 
 
 @contextmanager
-def write_transaction() -> Iterator[None]:
+def write_transaction(*, rollback_only: bool = False) -> Iterator[None]:
     """Run every :func:`store` query in the block in one transaction.
 
     Commits on clean exit, rolls back on any exception. Nesting reuses the
@@ -218,6 +218,8 @@ def write_transaction() -> Iterator[None]:
     ``model_interchange``'s import depends on this.
     """
     if _active.get() is not None:
+        if rollback_only:
+            raise RuntimeError("A rollback-only transaction must own its connection")
         yield
         return
 
@@ -230,6 +232,9 @@ def write_transaction() -> Iterator[None]:
             transaction.rollback()
             raise
         else:
-            transaction.commit()
+            if rollback_only:
+                transaction.rollback()
+            else:
+                transaction.commit()
         finally:
             _active.reset(token)

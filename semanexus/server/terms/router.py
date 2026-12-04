@@ -62,7 +62,7 @@ def _csv(value: str | None) -> list[str]:
 def list_terms(
     query: str | None = Query(
         default=None,
-        description="Case-insensitive substring filter on the term name.",
+        description="Find terms by name, alias, or represented physical table name.",
     ),
     sort_by: Literal[
         "name",
@@ -71,9 +71,10 @@ def list_terms(
         "column_attributes",
         "sql_attributes",
         "related_terms",
-    ] = Query(
-        default="name",
-        description="What to order the terms by.",
+    ]
+    | None = Query(
+        default=None,
+        description="Explicit sort; by default search results are ordered by relevance.",
     ),
     descending: bool = Query(default=False, description="Reverse the order."),
     filter_zone_ids: str | None = Query(
@@ -99,7 +100,7 @@ def list_terms(
     *query*, when given, filters to terms whose name contains it
     (case-insensitive).
 
-    Terms come back ordered by *sort_by* (name by default, reversed with
+    Terms come back ordered by *sort_by* (search relevance or name by default, reversed with
     *descending*; ties fall back to name), and *skip*/*limit* select one page
     of that order. The ``filter_*`` parameters narrow the list: a term must
     match one value of every group given. ``total`` reports how many match in full, so a caller knows

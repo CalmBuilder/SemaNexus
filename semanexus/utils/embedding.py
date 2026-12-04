@@ -568,7 +568,13 @@ def embed_docs_into_vdb(
     """
     if not docs:
         return 0
+    rows = docs_to_embedding_rows(docs, database_name)
+    label = str(docs[0].get("label") or "document")
+    return embed_rows_into_vdb(rows, embed_params, vdb, what=label)
 
+
+def docs_to_embedding_rows(docs: list[dict], database_name: str | None) -> list[dict]:
+    """Build the vector documents for SQL attributes and other named SQL."""
     rows = []
     for item in docs:
         node_id = item.get("id")
@@ -592,5 +598,4 @@ def embed_docs_into_vdb(
                 },
             }
         )
-    label = str(docs[0].get("label") or "document")
-    return embed_rows_into_vdb(rows, embed_params, vdb, what=label)
+    return rows

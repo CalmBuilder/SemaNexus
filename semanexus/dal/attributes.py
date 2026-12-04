@@ -1268,6 +1268,8 @@ def _find_table_join_hops(
     anchor_table_id: str,
     dest_table_id: str,
     database_id: str,
+    *,
+    table_scope: set[str] | None = None,
 ) -> list[tuple[str, str]]:
     """Find table-to-table joins, oriented from anchor table to destination.
 
@@ -1298,6 +1300,10 @@ def _find_table_join_hops(
         fk_table_id = row["fk_table_id"]
         owner_table_id = row["owner_table_id"]
         if fk_table_id == owner_table_id:
+            continue
+        if table_scope is not None and not {fk_table_id, owner_table_id}.issubset(
+            table_scope
+        ):
             continue
         adjacency[fk_table_id].append(
             (owner_table_id, row["fk_column_id"], row["owner_column_id"])
@@ -1543,12 +1549,15 @@ def find_connected_junction_tables(
     return list(junctions.values()), paths
 
 
-def find_join_path(anchor_col_id: str, dest_col_id: str) -> list[dict]:
+def find_join_path(
+    anchor_col_id: str, dest_col_id: str, *, table_scope: set[str] | None = None
+) -> list[dict]:
     """The shortest semantic join route between the columns' tables.
 
     The endpoint columns identify the tables to connect; they do not have to be
     the join columns. Returned hops contain the actual columns for each
     adjacent table crossing.
+    A table scope applies to endpoints and intermediate tables.
 
     ``[]`` when both columns belong to the same table, no semantic route exists,
     either endpoint is missing, or the endpoints belong to different databases.
@@ -1576,6 +1585,7 @@ def find_join_path(anchor_col_id: str, dest_col_id: str) -> list[dict]:
             anchor_context["table_id"],
             dest_context["table_id"],
             anchor_context["database_id"],
+            table_scope=table_scope,
         )
     except Exception:
         logger.warning(

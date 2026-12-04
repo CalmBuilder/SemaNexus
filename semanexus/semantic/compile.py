@@ -19,8 +19,16 @@ from semanexus.semantic.attribute_descriptions import describe_column_attributes
 from semanexus.semantic.bridge_tables import build_bridge_tables_sql_attributes
 from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.domain import DomainSummary, load_domain_summary
-from semanexus.semantic.embed import build_semantic_embedder
+from semanexus.semantic.embed import (
+    build_semantic_embedder,
+    refresh_term_alias_embeddings,
+)
 from semanexus.semantic.extension_tables import resolve_extension_tables
+from semanexus.semantic.language import (
+    PROMPT_REVISION,
+    compilation_language,
+    content_language,
+)
 from semanexus.semantic.semantic_fk import resolve_semantic_fks
 from semanexus.semantic.term_families import resolve_term_families
 from semanexus.semantic.unmatched_fks import attach_unmatched_fk_columns
@@ -74,7 +82,7 @@ def run_semantic_compilation(
     table failed, after the later stages have run over the tables that did
     compile.
     """
-    with limit_inflight(SEMANTIC_LLM_MAX_INFLIGHT):
+    with compilation_language(), limit_inflight(SEMANTIC_LLM_MAX_INFLIGHT):
         return _run_semantic_compilation(database_name, domain_summary=domain_summary)
 
 
@@ -91,8 +99,10 @@ def _run_semantic_compilation(
 
     logger.info("=" * 60)
     logger.info(
-        "Semantic compilation (database=%r)",
+        "Semantic compilation (database=%r, language=%s, prompt_revision=%d)",
         database_name,
+        content_language(),
+        PROMPT_REVISION,
     )
     logger.info("=" * 60)
 
@@ -230,6 +240,16 @@ def _run_semantic_compilation(
         # unmatched-FK can create a fallback Term after the table-by-table pass.
         # Read the database at the end of the complete Term-producing sequence.
         _report_fallback_terms(database_name)
+
+    if embedder is not None and not is_cancelled():
+        try:
+            refreshed = refresh_term_alias_embeddings(embedder)
+            if refreshed:
+                logger.info("Refreshed %d Term vector(s) with aliases", refreshed)
+        except Exception:
+            logger.warning(
+                "Could not refresh alias vectors for %r", database_name, exc_info=True
+            )
 
     # One line carrying every stage's result. Until now the last thing a
     # completed compilation logged was the bridge-table count, which is a stage

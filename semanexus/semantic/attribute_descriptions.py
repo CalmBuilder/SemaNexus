@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import Any
 
 from semanexus.dal.attributes import (
@@ -32,6 +33,7 @@ from semanexus.dal.attributes import (
 from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.date_format import is_date_type
 from semanexus.semantic.deterministic import describe_columns
+from semanexus.semantic.language import localized_prompt
 from semanexus.utils.sample_values import stringify_sample_values
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,12 @@ placed the order"), not as a table and column name.
 - When a value format is given, state it.
 - Only what the evidence supports — no speculation.
 - Return exactly one entry per column, using the physical column name."""
+
+_SYSTEM_ZH = """\
+为业务词汇表里的每个列属性写一句简体中文描述。结合术语、所属表、物理列描述、\
+数据类型、格式和已给出的关系来说明业务含义。用业务用语解释引用关系，\
+例如「标识提交订单的客户」。有格式和单位时应说明。按证据写，避免照抄其他描述。\
+每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 
 def describe_column_attributes(database_name: str) -> int:
@@ -102,7 +110,10 @@ def describe_column_attributes(database_name: str) -> int:
             return 0
 
     with ThreadPoolExecutor(max_workers=min(_MAX_WORKERS, len(batches))) as pool:
-        written = sum(pool.map(describe, batches))
+        futures = [
+            pool.submit(copy_context().run, describe, batch) for batch in batches
+        ]
+        written = sum(future.result() for future in futures)
     if is_cancelled():
         logger.info("describe_column_attributes: cancelled")
     return written
@@ -113,12 +124,27 @@ def _describe_batch(
     references: dict[str, list[str]],
     referrers: dict[str, list[str]],
 ) -> int:
-    by_column = {row["column_name"]: row for row in batch}
+    column_names = list(dict.fromkeys(row["column_name"] for row in batch))
     generated = describe_columns(
-        _SYSTEM, _prompt(batch, references, referrers), list(by_column)
+        localized_prompt(_SYSTEM, _SYSTEM_ZH),
+        _prompt(batch, references, referrers),
+        column_names,
     )
+    missing = [name for name in column_names if name not in generated]
+    if missing:
+        logger.warning(
+            "Table %s (%s), term %r has attributes without descriptions: %s",
+            batch[0]["table_name"],
+            batch[0]["table_id"],
+            batch[0]["term_name"],
+            missing,
+        )
     return store_attribute_descriptions(
-        {by_column[name]["attribute_id"]: text for name, text in generated.items()}
+        {
+            row["attribute_id"]: generated[row["column_name"]]
+            for row in batch
+            if row["column_name"] in generated
+        }
     )
 
 

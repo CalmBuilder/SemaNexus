@@ -1066,6 +1066,28 @@ sql_attribute__sql = Table(
     ),
 )
 
+semantic_localization_batch = Table(
+    "semantic_localization_batch",
+    METADATA,
+    _id(),
+    Column(
+        "table_id",
+        Text,
+        ForeignKey(catalog_table.c.id, ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("created_by", Text, nullable=False),
+    Column(
+        "created", DateTime(timezone=True), nullable=False, server_default=func.now()
+    ),
+    Column("status", Text, nullable=False, server_default=text("'preview'")),
+    Column("receipt", JSONB, nullable=False),
+    CheckConstraint(
+        "status IN ('preview', 'applied', 'rolled_back')", name="status_value"
+    ),
+    Index("ix_semantic_localization_batch_table_created", "table_id", "created"),
+)
+
 custom_analysis = Table(
     "custom_analysis",
     METADATA,

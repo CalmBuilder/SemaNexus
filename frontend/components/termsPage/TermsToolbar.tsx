@@ -233,6 +233,9 @@ export const TermsToolbar = ({
 	sortBy,
 	direction,
 	onSortChange,
+	searchActive,
+	relevanceSelected,
+	onSelectRelevance,
 	viewMode,
 	onViewModeChange,
 	onEdit,
@@ -251,14 +254,24 @@ export const TermsToolbar = ({
 			/>
 			<div className="flex items-center gap-2">
 				<FilterMenu filters={filters} onChange={onFiltersChange} options={filterOptions} />
-				<SortMenu
+				<SortMenu<TermSortKey | 'relevance'>
 					bordered
-					options={SORT_OPTIONS}
-					sortBy={sortBy}
-					direction={direction}
-					onChange={(nextSortBy, nextDirection) =>
-						onSortChange(nextSortBy, nextDirection)
+					options={
+						searchActive
+							? [{ key: 'relevance', label: 'Relevance' }, ...SORT_OPTIONS]
+							: SORT_OPTIONS
 					}
+					sortBy={searchActive && relevanceSelected ? 'relevance' : sortBy}
+					direction={searchActive && relevanceSelected ? 'asc' : direction}
+					onChange={(nextSortBy, nextDirection) => {
+						if (nextSortBy !== 'relevance') {
+							onSortChange(nextSortBy, nextDirection);
+						} else if (relevanceSelected && nextDirection === 'desc') {
+							onSortChange(sortBy, nextDirection);
+						} else {
+							onSelectRelevance();
+						}
+					}}
 				/>
 				<button
 					type="button"

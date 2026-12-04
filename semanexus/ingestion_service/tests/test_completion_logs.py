@@ -435,6 +435,41 @@ def test_semantic_scheduler_reports_success_and_table_total(
     assert "no table needed compiling" not in text
 
 
+def test_semantic_scheduler_keeps_the_starting_language_for_each_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from semanexus.ingestion_service import semantic_scheduler
+    from semanexus.semantic.language import content_language
+
+    saved_language = "zh-CN"
+    language_reads = 0
+    seen: list[tuple[str, str]] = []
+
+    def read_language() -> str:
+        nonlocal language_reads
+        language_reads += 1
+        return saved_language
+
+    def run(database: str) -> int:
+        nonlocal saved_language
+        seen.append((database, content_language()))
+        saved_language = "en"
+        return 1
+
+    _patch_semantic_scheduler(monkeypatch, ["pagila", "chinook"], run)
+    monkeypatch.setattr(
+        semantic_scheduler, "read_semantic_content_language", read_language
+    )
+
+    asyncio.run(SemanticScheduler()._run_once())
+    assert seen == [("pagila", "zh-CN"), ("chinook", "zh-CN")]
+    assert language_reads == 1
+
+    asyncio.run(SemanticScheduler()._run_once())
+    assert seen[-2:] == [("pagila", "en"), ("chinook", "en")]
+    assert language_reads == 2
+
+
 def test_semantic_scheduler_explains_a_zero_table_pass(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

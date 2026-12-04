@@ -536,7 +536,7 @@ def test_synonym_only_term_survives_list_cap(fetch: MagicMock) -> None:
     ids = [item["id"] for item in result["data"]]
     assert "term-syn" in ids
     assert len(result["data"]) == 3
-    assert result["data"][0]["id"] != "term-syn"
+    assert result["data"][0]["id"] == "term-syn"
 
 
 def _synonym_only_term(index: int) -> dict[str, Any]:
@@ -625,7 +625,7 @@ def test_synonym_rescue_claims_only_its_share_of_the_page(fetch: MagicMock) -> N
         include_synonyms=True,
     )
     assert len(result["data"]) == 20
-    assert result["data"][0]["id"] == "col-0"
+    assert result["data"][0]["id"] == "term-0"
     assert sum(1 for item in result["data"] if item["synonyms"]) == 2
 
 

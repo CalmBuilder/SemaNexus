@@ -34,6 +34,22 @@ const messages: Record<string, string> = {
 	'No Term fields to update': '没有要更新的术语字段。',
 	'Term name cannot be blank': '术语名称不能为空。',
 	'Term not found': '未找到术语。',
+	'Semantic compilation administrator required': '需要语义编译管理员权限。',
+	'Localization batch not found': '未找到转换批次。',
+	'The selected table changed': '所选表已变化，请重新预览。',
+	'The catalog changed. Review a new preview before applying, or inspect later edits before rollback.':
+		'目录内容已变化。应用前请重新生成预览，回退前请核对后续编辑。',
+	'The indexed catalog content changed since this preview was prepared':
+		'检索内容已变化，请重新预览。',
+	'A conflicting catalog or search index edit occurred':
+		'目录或检索索引存在并发修改，请重新检查。',
+	'Unable to prepare or restore the search index': '无法准备或恢复检索索引。',
+	'The search index changed after this batch': '本批次之后检索索引已变化，请先核对。',
+	'A localized object no longer exists': '本批次涉及的对象已不存在，无法安全回退。',
+	'An indexed object no longer exists': '本批次涉及的检索对象已不存在，请先核对。',
+	'The indexed catalog content changed during apply': '应用时检索内容发生变化，请重新预览。',
+	'A localized field or its indexed dependencies changed after this batch':
+		'本批次的内容、认证状态或相关检索内容已被修改，请先核对，避免覆盖后续编辑。',
 	'Connection not found': '未找到连接。',
 	'Database name is required': '请输入数据库名称。',
 	"A connection's database name cannot be changed": '连接的数据库名称无法更改。',

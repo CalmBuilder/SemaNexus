@@ -80,7 +80,22 @@ _TENS_WORDS = {
     )
 }
 _SCALE_WORDS = {"hundred": 100, "thousand": 1_000}
-_SCALES = {"thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000}
+_SCALES = {
+    "thousand": 1_000,
+    "ten thousand": 10_000,
+    "million": 1_000_000,
+    "billion": 1_000_000_000,
+    "千": 1_000,
+    "万": 10_000,
+    "十万": 100_000,
+    "百万": 1_000_000,
+    "千万": 10_000_000,
+    "亿": 100_000_000,
+    "万亿": 1_000_000_000_000,
+}
+_SCALE_PHRASE = re.compile(
+    r"\b(?:ten thousand|thousand|million|billion)s?\b|万亿|千万|百万|十万|[千万亿]"
+)
 _MIN_PATTERN_CHARS = 3
 _QUANTIFIED = (exp.Exists, exp.Having, exp.Except, exp.Intersect, exp.All, exp.Any)
 # Node classes whose name says they compute with dates: DateAdd, DateTrunc,
@@ -116,7 +131,8 @@ class Requirement(StrictLLMOutputModel):
         description=(
             "value: the value as the question writes it. time: the year or date "
             "as YYYY, YYYY-MM or YYYY-MM-DD. top_n: N as digits. scale: "
-            "thousand, million or billion. population: the number in the "
+            "the scale as written, e.g. thousand, ten thousand, million, 万 or 亿元. "
+            "population: the number in the "
             "condition as digits, if it has one. Otherwise null."
         ),
     )
@@ -159,7 +175,8 @@ revenue", "in descending order"). Not a top-N alone.
 email and city of ..."); items lists them.
 - ratio: the question asks for a share, proportion, percentage, rate or ratio \
 rather than a quantity.
-- scale: the question asks for the figure in thousands, millions or billions.
+- scale: the question asks for the figure in a scaled unit ("in thousands", \
+"in ten thousands of yuan", "以万元为单位", "按亿元显示").
 - population: a quantified condition on which entities count: every or all \
 ("customers whose every order shipped"), none or without ("groups with no \
 orders"), at least, at most or exactly N ("items measured at least 3 times").
@@ -251,7 +268,10 @@ def _grounded(requirement: Requirement, question: str) -> bool:
             return _stated_numbers(without_years) <= {1}
         return number is not None and _says_number(phrase, number)
     if kind == "scale":
-        return value in _SCALES and value in phrase
+        factor = _scale_factor(value)
+        return factor is not None and any(
+            _scale_factor(unit) == factor for unit in _SCALE_PHRASE.findall(phrase)
+        )
     if kind == "columns":
         items = [_normalized(item) for item in requirement.items]
         return len(items) >= 2 and all(
@@ -269,6 +289,11 @@ def _grounded(requirement: Requirement, question: str) -> bool:
 
 def _says_number(phrase: str, number: int) -> bool:
     return number in _stated_numbers(phrase)
+
+
+def _scale_factor(value: str) -> int | None:
+    unit = _normalized(value).removesuffix("元").removesuffix("s")
+    return _SCALES.get(unit)
 
 
 def _stated_numbers(phrase: str) -> set[int]:
@@ -411,7 +436,7 @@ def unmet(requirement: Requirement, statement: exp.Expression) -> str | None:
             "no proportion, so it returns a quantity, not a share."
         )
     if kind == "scale":
-        factor = _SCALES.get(value.lower())
+        factor = _scale_factor(value)
         if factor is None or factor in numbers or statement.find(exp.Pow) is not None:
             return None
         return f'"{phrase}": the query has no {factor:,} to scale the figure by.'

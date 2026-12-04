@@ -35,7 +35,7 @@ def list_terms_page(
     skip: int = 0,
     limit: int | None = None,
     filters: terms_dal.TermFilters | None = None,
-    sort_by: str = "name",
+    sort_by: str | None = None,
     descending: bool = False,
 ) -> dict[str, Any]:
     """Assemble one page of the Terms list with its per-card count breakdowns.

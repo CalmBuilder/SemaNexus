@@ -1315,3 +1315,91 @@ def test_a_query_that_matches_nothing_builds_no_statements() -> None:
     a legitimate state for a standing rule."""
     assert search.matching_id_selects([], ALL_TYPES, include_description=False) == {}
     assert search.matching_id_selects(["x"], set(), include_description=False) == {}
+
+
+def test_qualified_table_resolves_only_its_database_and_schema(
+    data_world: DataWorld,
+) -> None:
+    p = data_world.prefix
+    duplicate = _add(s.catalog_table, schema_id=data_world.finance, name=f"{p}_orders")
+    try:
+        hits = search.fetch_qualified_table_hits(
+            f"{p}_left", f"{p}_sales", f"{p}_orders"
+        )
+        assert [hit["id"] for hit in hits] == [data_world.orders]
+        assert not search.fetch_qualified_table_hits(
+            f"{p}_right", f"{p}_sales", f"{p}_orders"
+        )
+    finally:
+        store().query_write(
+            s.catalog_table.delete().where(s.catalog_table.c.id == duplicate)
+        )
+
+
+def test_custom_analysis_is_scoped_via_its_sql_tables(data_world: DataWorld) -> None:
+    p = data_world.prefix
+    analyses = []
+    queries = []
+    try:
+        for suffix, table_id in (
+            ("sales", data_world.orders),
+            ("archive", data_world.old_orders),
+        ):
+            analysis = _add(s.custom_analysis, name=f"{p}_{suffix}")
+            sql = _add(s.sql_query, sql_full_query=f"SELECT 1 -- {p}_{suffix}")
+            analyses.append(analysis)
+            queries.append(sql)
+            store().query_write(
+                s.custom_analysis__sql.insert().values(
+                    analysis_id=analysis, sql_query_id=sql
+                )
+            )
+            store().query_write(
+                s.sql_query__table.insert().values(sql_query_id=sql, table_id=table_id)
+            )
+        mixed = _add(s.custom_analysis, name=f"{p}_mixed")
+        mixed_sql = _add(s.sql_query, sql_full_query=f"SELECT 1 -- {p}_mixed")
+        analyses.append(mixed)
+        queries.append(mixed_sql)
+        store().query_write(
+            s.custom_analysis__sql.insert().values(
+                analysis_id=mixed, sql_query_id=mixed_sql
+            )
+        )
+        for table_id in (data_world.orders, data_world.old_orders):
+            store().query_write(
+                s.sql_query__table.insert().values(
+                    sql_query_id=mixed_sql, table_id=table_id
+                )
+            )
+        hits = search.fetch_global_search(
+            search.search_tokens(p),
+            {Labels.CUSTOM_ANALYSIS},
+            include_description=False,
+            semantic_schema_ids=[data_world.sales],
+        )
+        assert [row["id"] for row in hits] == [analyses[0]]
+        ids = search.fetch_vector_scope_ids([data_world.sales])
+        assert analyses[0] in ids[Labels.CUSTOM_ANALYSIS]
+        assert analyses[1] not in ids[Labels.CUSTOM_ANALYSIS]
+        assert analyses[2] not in ids[Labels.CUSTOM_ANALYSIS]
+    finally:
+        store().query_write(
+            s.custom_analysis.delete().where(s.custom_analysis.c.id.in_(analyses))
+        )
+        store().query_write(s.sql_query.delete().where(s.sql_query.c.id.in_(queries)))
+
+
+def test_vector_scope_uses_schema_relations_for_each_object_kind(
+    data_world: DataWorld,
+) -> None:
+    ids = search.fetch_vector_scope_ids([data_world.sales])
+    assert data_world.orders in ids[Labels.TABLE]
+    assert data_world.ledger not in ids[Labels.TABLE]
+    assert data_world.old_orders not in ids[Labels.TABLE]
+    assert data_world.amount in ids[Labels.COLUMN]
+    assert data_world.term in ids[LABEL_TERM]
+    combined = search.fetch_vector_scope_ids([data_world.sales, data_world.finance])
+    assert {data_world.orders, data_world.ledger} <= set(combined[Labels.TABLE])
+    assert data_world.old_orders not in combined[Labels.TABLE]
+    assert all(not rows for rows in search.fetch_vector_scope_ids([]).values())

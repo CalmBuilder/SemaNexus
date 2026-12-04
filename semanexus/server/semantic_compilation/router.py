@@ -30,10 +30,14 @@ from semanexus.server.ingestion.proxy import (
     trigger_semantic_reset,
 )
 from semanexus.server.responses import SemanticStatusResponse, StatusResponse
+from semanexus.server.semantic_compilation.localization_router import (
+    router as localization_router,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+router.include_router(localization_router)
 
 
 @router.post(

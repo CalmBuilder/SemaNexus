@@ -29,6 +29,7 @@ from typing import Any, Protocol
 
 import sqlglot
 from sqlglot import exp
+from sqlglot.optimizer.scope import traverse_scope
 
 from semanexus.connectors.base import SQLDatabase
 from semanexus.dal.datasources import (
@@ -208,7 +209,14 @@ def find_unknown_names(statement: exp.Expression, catalog: CatalogNames) -> list
         tables[table.alias_or_name.lower()] = columns
         tables.setdefault(name.lower(), columns)
         if columns is None:
-            problems.append(f"Unknown table: {table.sql()}")
+            problem = f"Unknown table: {table.sql()}"
+            schema, dot, leaf = name.partition(".")
+            if not table.db and dot and catalog.columns(leaf, schema) is not None:
+                problem += (
+                    f" The catalog has {schema}.{leaf}. Quote the schema and table "
+                    "as separate identifiers, with the dot between them."
+                )
+            problems.append(problem)
 
     known_columns = {
         c.lower() for columns in tables.values() if columns for c in columns
@@ -391,7 +399,72 @@ def check_query(ctx: ToolContext, connector: SQLDatabase, sql: str) -> CheckResu
     if bound := bound_catalog(connector):
         if problems := foreign_catalogs(check.statement, bound):
             return CheckResult(problems, check.statement)
-    return CheckResult(tables_not_shown(check.statement, ctx, catalog), check.statement)
+    if problems := tables_not_shown(check.statement, ctx, catalog):
+        return CheckResult(problems, check.statement)
+    problems = (
+        _double_timezone_problems(check.statement, list(ctx.seen_tables.values()))
+        if getattr(connector, "dialect", None) in {"postgres", "postgresql"}
+        else []
+    )
+    return CheckResult(problems, check.statement)
+
+
+def _double_timezone_problems(
+    statement: exp.Expression, tables: list[dict]
+) -> list[str]:
+    """Catch the UTC-first conversion on known timezone-aware PostgreSQL columns."""
+    if not statement.find(exp.AtTimeZone):
+        return []
+    problems = []
+    for scope in traverse_scope(statement):
+        for conversion in scope.find_all(exp.AtTimeZone):
+            inner = conversion.this
+            target = conversion.args.get("zone")
+            if (
+                not isinstance(inner, exp.AtTimeZone)
+                or not isinstance(inner.this, exp.Column)
+                or not isinstance(inner.args.get("zone"), exp.Literal)
+                or inner.args["zone"].name.upper() != "UTC"
+                or not isinstance(target, exp.Literal)
+                or not target.is_string
+                or target.name.upper() == "UTC"
+            ):
+                continue
+            column = inner.this
+            types = _shown_column_types(scope.selected_sources, column, tables)
+            if types not in ({"timestamp with time zone"}, {"timestamptz"}):
+                continue
+            problems.append(
+                f"{column.sql()} already carries a time zone. Use one AT TIME ZONE "
+                f"{target.sql()} on that column for local calendar dates. "
+                "The UTC conversion first would change its meaning."
+            )
+    return list(dict.fromkeys(problems))
+
+
+def _shown_column_types(
+    sources: dict, column: exp.Column, tables: list[dict]
+) -> set[str]:
+    """The declared types we know for a column's physical sources in this scope."""
+    types = set()
+    for alias, (_, source) in sources.items():
+        if column.table and alias.lower() != column.table.lower():
+            continue
+        if not isinstance(source, exp.Table):
+            return set()
+        for table in tables:
+            if (
+                str(table.get("name") or "").lower() != source.name.lower()
+                or source.db
+                and str(table.get("schema_name") or "").lower() != source.db.lower()
+            ):
+                continue
+            types.update(
+                str(item.get("data_type") or "").lower()
+                for item in table.get("columns", [])
+                if str(item.get("name") or "").lower() == column.name.lower()
+            )
+    return types
 
 
 def join_fanouts(

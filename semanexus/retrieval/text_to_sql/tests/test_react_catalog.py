@@ -136,6 +136,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         include_description: bool,
         data_ids: list[str] | None,
         limit: int,
+        semantic_schema_ids: list[str] | None = None,
+        synonym_tokens: list[str] | None = None,
+        synonym_limit: int | None = None,
     ) -> list[dict]:
         seen["names"].append((tokens, include_description, object_types))
         seen["name_scopes"].append((set(object_types), data_ids))
@@ -144,7 +147,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         return []
 
     def term_tables(
-        *, term_ids: list[str] | None, database_name: str | None
+        *, term_ids: list[str] | None, database_name: str | None, table_ids=None
     ) -> list[dict]:
         return [
             {"term_id": "term-customer", "table_id": "t-orders", "path": "SEMANTIC_FK"},
@@ -160,7 +163,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
             "c-cust-ref": {"name": "cust_ref", "relevant_tables": [{"id": "t-orders"}]}
         }
 
-    def join_path(anchor: str, dest: str) -> list[dict]:
+    def join_path(anchor: str, dest: str, *, table_scope=None) -> list[dict]:
         seen["join"].append((anchor, dest))
         return [
             {
@@ -175,7 +178,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
 
     monkeypatch.setattr(tool, "_get_candidates_information", meaning)
     monkeypatch.setattr(tool, "fetch_global_search", names)
-    monkeypatch.setattr(tool, "fetch_schema_ids_for_database", lambda _db: [])
+    monkeypatch.setattr(tool, "fetch_schema_ids_for_database", lambda _db: ["s-shop"])
+    monkeypatch.setattr(tool, "fetch_semantic_coverage", lambda *_: (set(), set()))
+    monkeypatch.setattr(tool, "is_flag_enabled", lambda _: True)
     monkeypatch.setattr(tool, "expand_info", expand)
     monkeypatch.setattr(
         tool, "fetch_tables_by_ids", lambda ids: [TABLES[i] for i in ids if i in TABLES]
@@ -525,8 +530,14 @@ def test_names_the_evidence_quotes_are_searched_on_the_first_call_only(
         for tokens, _, types in calls["names"]
         if tokens in (["status"], ["active"], ["cust_ref"])
     ]
-    assert [tokens for tokens, _ in quoted] == [["status"], ["active"], ["cust_ref"]]
-    assert all({"Column", "ColumnAttribute"} <= types for _, types in quoted)
+    assert list(dict.fromkeys(tuple(tokens) for tokens, _ in quoted)) == [
+        ("status",),
+        ("active",),
+        ("cust_ref",),
+    ]
+    for name in ("status", "active", "cust_ref"):
+        types = set().union(*(types for tokens, types in quoted if tokens == [name]))
+        assert {"Column", "ColumnAttribute"} <= types
 
 
 def test_a_word_inside_a_quoted_name_is_not_searched_alone_in_that_call(
@@ -653,6 +664,152 @@ def test_names_are_searched_everywhere_without_a_target_database(
 
     assert calls["name_scopes"]
     assert all(data_ids is None for _types, data_ids in calls["name_scopes"])
+
+
+def test_missing_selected_database_never_falls_back_to_global_name_search(
+    calls: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tool, "fetch_schema_ids_for_database", lambda _: [])
+    assert tool._name_hits(_ctx(), "orders", [tool.LABEL_TERM]) == []
+    assert calls["names"] == []
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("public.etl_import_files", ("public", "etl_import_files", False, False)),
+        ('"Public"."ImportFiles"', ("Public", "ImportFiles", True, True)),
+        ("`public`.`etl_import_files`", ("public", "etl_import_files", True, True)),
+        ("查询 销售.订单 中的金额", ("销售", "订单", False, False)),
+        ("统计 public.导入批次", ("public", "导入批次", False, False)),
+    ],
+)
+def test_qualified_table_is_resolved_with_schema_and_original_case(
+    calls: dict, monkeypatch: pytest.MonkeyPatch, question: str, expected: tuple
+) -> None:
+    seen = []
+
+    def qualified(db, schema, table, *, schema_quoted, table_quoted):
+        seen.append((db, schema, table, schema_quoted, table_quoted))
+        return [
+            {"id": "target", "name": table, "label": "Table", "schema_id": "s-shop"}
+        ]
+
+    monkeypatch.setattr(tool, "fetch_qualified_table_hits", qualified)
+    hits = tool._name_hits(_ctx(), question, [tool.LABEL_TERM])
+    assert seen == [("shop", *expected)]
+    assert [(hit["id"], hit["label"]) for hit in hits] == [("target", "Table")]
+    assert hits[0]["exact_name"] is True
+
+
+def test_exact_name_precedes_vector_candidates_before_the_table_limit(
+    calls: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tool.config, "max_tables_per_retrieve", lambda: 1)
+    monkeypatch.setattr(
+        tool,
+        "_name_hits",
+        lambda *args, **kwargs: [
+            {"id": "t-orders", "label": "Table", "name": "orders", "exact_name": True}
+        ],
+    )
+    monkeypatch.setattr(
+        tool,
+        "_meaning_hits",
+        lambda *args: [{"id": "t-customers", "label": "Table", "name": "customers"}],
+    )
+    monkeypatch.setattr(tool, "_uncovered_physical_hits", lambda *args: [])
+    text = tool.retrieve(_ctx(), "orders")
+    assert "TABLE sales.orders" in text
+    assert "TABLE crm.customers" not in text
+
+
+def test_qualified_schemas_restrict_both_vector_paths_before_top_k(
+    calls: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    qualified = [
+        {"id": "one", "label": "Table", "name": "orders", "schema_id": "sales"},
+        {"id": "two", "label": "Table", "name": "orders", "schema_id": "finance"},
+    ]
+    scope = {"Term": ["term-one"], "ColumnAttribute": []}
+    seen = []
+    monkeypatch.setattr(tool, "_lookup_qualified_tables", lambda *args: qualified)
+    monkeypatch.setattr(
+        tool,
+        "fetch_vector_scope_ids",
+        lambda ids: scope if ids == ["sales", "finance"] else {},
+    )
+    monkeypatch.setattr(tool, "_name_hits", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        tool,
+        "_meaning_hits",
+        lambda ctx, query, labels, selected: seen.append(("semantic", selected)) or [],
+    )
+    monkeypatch.setattr(
+        tool,
+        "_uncovered_physical_hits",
+        lambda ctx, query, labels, selected: seen.append(("physical", selected)) or [],
+    )
+    tool.retrieve(
+        _ctx(), 'compare "sales"."orders" with "finance"."orders"', kinds=["attribute"]
+    )
+    assert seen == [("semantic", scope), ("physical", scope)]
+
+
+def test_qualified_lookup_keeps_shared_terms_and_siblings_in_scope(
+    calls: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archived_orders = {**ORDERS, "id": "t-archived", "schema_name": "archive"}
+    ctx = _ctx()
+    ctx.catalog_tables = [archived_orders, ORDERS]
+    ctx.seen_tables["t-customers"] = CUSTOMERS
+    monkeypatch.setattr(tool.config, "siblings_enabled", lambda: True)
+    monkeypatch.setattr(
+        tool,
+        "_lookup_qualified_tables",
+        lambda *args: [{"id": "t-orders", "schema_id": "sales"}],
+    )
+    monkeypatch.setattr(
+        tool, "fetch_vector_scope_ids", lambda ids: {"Table": ["t-orders"]}
+    )
+    monkeypatch.setattr(tool, "_name_hits", lambda *args, **kwargs: [])
+    monkeypatch.setattr(tool, "_meaning_hits", lambda *args: [CUSTOMER_TERM])
+    monkeypatch.setattr(tool, "_uncovered_physical_hits", lambda *args: [])
+
+    def term_tables(*, term_ids, database_name, table_ids):
+        assert term_ids == ["term-customer"]
+        assert database_name == "shop"
+        assert table_ids == ["t-orders"]
+        return [
+            {"term_id": "term-customer", "table_id": "t-orders", "path": "REPRESENTS"}
+        ]
+
+    monkeypatch.setattr(tool, "fetch_term_table_pairs", term_tables)
+    result = tool.retrieve(ctx, "sales.orders")
+    assert "TABLE sales.orders" in result
+    assert "archive.orders" not in result
+    assert "JOIN" not in result
+    assert calls["join"] == []
+
+
+def test_natural_language_without_qualified_tables_keeps_all_schemas(
+    calls: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = []
+    monkeypatch.setattr(tool, "_lookup_qualified_tables", lambda *args: [])
+    monkeypatch.setattr(tool, "_name_hits", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        tool,
+        "_meaning_hits",
+        lambda ctx, query, labels, scope: seen.append(scope) or [],
+    )
+    monkeypatch.setattr(
+        tool,
+        "_uncovered_physical_hits",
+        lambda ctx, query, labels, scope: seen.append(scope) or [],
+    )
+    tool.retrieve(_ctx(), "按月统计导入文件数量")
+    assert seen == [None, None]
 
 
 def test_kinds_narrow_the_search(calls: dict) -> None:
@@ -818,7 +975,7 @@ def test_tables_past_the_table_limit_are_named(
 ) -> None:
     monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_TABLES_PER_RETRIEVE", "1")
     monkeypatch.setattr(
-        tool, "_resolve_tables", lambda ctx, hits: (["t-orders", "t-customers"], {})
+        tool, "_resolve_tables", lambda *_: (["t-orders", "t-customers"], {})
     )
     text = tool.retrieve(_ctx(), "customers")
 
@@ -832,7 +989,7 @@ def test_a_table_shown_shortened_is_not_named_again_past_the_limit(
 ) -> None:
     monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_TABLES_PER_RETRIEVE", "1")
     monkeypatch.setattr(
-        tool, "_resolve_tables", lambda ctx, hits: (["t-orders", "t-customers"], {})
+        tool, "_resolve_tables", lambda *_: (["t-orders", "t-customers"], {})
     )
     ctx = _ctx()
     # What an earlier, cramped result leaves behind: the table was named in a
@@ -994,7 +1151,7 @@ def test_a_bridge_on_a_join_route_is_in_view(
     monkeypatch.setattr(
         tool,
         "find_join_path",
-        lambda _a, _d: [
+        lambda _a, _d, **_: [
             {**hop, "source_schema": "sales", "source_table": "orders"}
             | {"target_schema": "sales", "target_table": "order_links"},
             {**hop, "source_schema": "sales", "source_table": "order_links"}
@@ -1351,8 +1508,8 @@ def test_a_clipped_pair_does_not_starve_another_join_route(
     monkeypatch.setattr(tool, "_resolve_tables", lambda *_: (["t-customers"], {}))
     find_path = tool.find_join_path
 
-    def path_with_one_oversized_route(anchor: str, dest: str) -> list[dict]:
-        hops = find_path(anchor, dest)
+    def path_with_one_oversized_route(anchor: str, dest: str, **kwargs) -> list[dict]:
+        hops = find_path(anchor, dest, **kwargs)
         if dest == "c-order-id":
             return [{**hops[0], "source_column": "x" * 500}]
         return hops

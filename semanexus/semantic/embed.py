@@ -13,10 +13,13 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from semanexus.utils.embedding import EmbedParams, batch_embed
+from semanexus.dal.session import write_transaction
+from semanexus.dal.terms import fetch_terms_with_aliases_for_database
+from semanexus.utils.embedding import EmbedParams, batch_embed, embed_rows
 from semanexus.utils.model_config import resolve
 from semanexus.utils.sample_values import stringify_sample_values
-from semanexus.vdb import get_semantic_vdb
+from semanexus.vdb import SEMANTIC_VDB_COLLECTION, get_semantic_vdb
+from semanexus.vdb import transactional as vectors
 from semanexus.vdb.postgres import PostgresVDB
 from semanexus.vdb.records import write_embedded_rows
 
@@ -131,6 +134,51 @@ def build_semantic_embedder(
     )
 
 
+def refresh_term_alias_embeddings(embedder: SemanticEmbedder) -> int:
+    """Refresh older alias-bearing Term rows only when their indexed text differs."""
+    database = embedder.database_name
+    terms = fetch_terms_with_aliases_for_database(database)
+    if not terms:
+        return 0
+    collection = SEMANTIC_VDB_COLLECTION
+    embedder.vdb.create_index()
+    completed = 0
+    for start in range(0, len(terms), 32):
+        batch = terms[start : start + 32]
+        ids = [term["id"] for term in batch]
+        existing: dict[str, list[str]] = {}
+        for row in vectors.snapshot_rows(
+            collection, database, ids, include_embedding=False
+        ):
+            existing.setdefault(row["metadata"]["id"], []).append(row["content"])
+        docs = [
+            row
+            for term in batch
+            for row in _build_rows(database, term, [])
+            if existing.get(term["id"]) != [row["text"]]
+        ]
+        if not docs:
+            continue
+        embedded = embed_rows(docs, embedder.embed_params, what="term aliases")
+        if len(embedded) != len(docs):
+            raise RuntimeError(
+                "Embedding did not return a vector for every changed term"
+            )
+        rows = vectors.prepare_rows(collection, embedded)
+        targets = {row["metadata"]["id"]: row["label"] for row in rows}
+        with write_transaction():
+            vectors.lock_collections([collection])
+            current = {
+                term["id"]: term
+                for term in fetch_terms_with_aliases_for_database(database)
+            }
+            if any(current.get(term["id"]) != term for term in batch):
+                continue
+            vectors.replace_rows(collection, database, targets, rows)
+        completed += len(rows)
+    return completed
+
+
 def embed_all_semantic_nodes(
     embedder: SemanticEmbedder,
 ) -> int:
@@ -227,8 +275,10 @@ def _build_rows(
     rows: list[dict[str, Any]] = []
 
     term_name = term.get("name")
+    term_synonyms: list[str] = term.get("synonyms") or []
     if term_name:
-        text = f"Term: {term_name}. {term.get('description') or ''}".strip()
+        aliases = f" Aliases: {', '.join(term_synonyms)}." if term_synonyms else ""
+        text = f"Term: {term_name}. {term.get('description') or ''}{aliases}".strip()
         path = f"semantic:term:{term_name}"
         fields: dict[str, Any] = {
             "label": "Term",
@@ -250,7 +300,6 @@ def _build_rows(
             }
         )
 
-    term_synonyms: list[str] = term.get("synonyms") or []
     synonym_suffix = f" ({', '.join(term_synonyms)})" if term_synonyms else ""
 
     for a in attrs:

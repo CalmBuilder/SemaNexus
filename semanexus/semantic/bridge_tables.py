@@ -20,6 +20,8 @@ import logging
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
+from semanexus.semantic.language import sql_attribute_language
+from semanexus.semantic.sql_attribute_language import retry_sql_attribute_labels
 from pydantic import BaseModel, ConfigDict
 
 from semanexus.dal.datasources import (
@@ -208,12 +210,21 @@ def _generate_bridge_sql_attribute(
                 "  • name — user-friendly Title Case label (e.g. 'Order Products', "
                 "'Also Buy')\n"
                 "  • description — what relationship the junction represents\n"
+                + sql_attribute_language()
             )
         ),
     ]
 
     result = invoke_with_structured_output(llm, messages, _BridgeSqlAttributeProposal)
-    return result
+    if not result:
+        return None
+    proposals = retry_sql_attribute_labels(
+        [result],
+        client=llm,
+        invoke=invoke_with_structured_output,
+        context=f"bridge table {qualified_bridge}",
+    )
+    return proposals[0] if proposals else None
 
 
 def build_bridge_tables_sql_attributes(database_name: str) -> int:

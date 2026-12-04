@@ -45,6 +45,7 @@ from semanexus.dal.terms import (
 from semanexus.semantic.deterministic import (
     column_attribute_specs,
     fill_missing_column_descriptions,
+    fill_missing_table_description,
     lacks_description,
 )
 from semanexus.semantic.domain import DomainSummary
@@ -1125,7 +1126,13 @@ def process_table(
 
     # --- LLM: propose Term(s) and display names ---
     with _step(table_name, f"Generating terms ({len(specs)} columns)"):
-        term_result = extract_term(table, ctx, specs, domain_summary=domain_summary)
+        term_result = extract_term(
+            table,
+            ctx,
+            specs,
+            domain_summary=domain_summary,
+            generate_table_description=generate_descriptions,
+        )
     apply_display_names_to_specs(term_result, specs)
     fallback_reason = term_result.fallback_reason
     spec_by_column = {spec.source_column: spec for spec in specs}
@@ -1138,6 +1145,9 @@ def process_table(
             len(specs),
         )
         return ProcessTableResult()
+
+    if generate_descriptions:
+        fill_missing_table_description(table, term_result.table_description)
 
     # Serialize collision-safe name allocation, store writes, and VDB embedding.
     result_term_names: list[str] = []

@@ -24,8 +24,8 @@ from semanexus.vdb.records import write_embedded_rows
 logger = logging.getLogger(__name__)
 
 
-def refresh_catalog_embeddings(node_ids: list[str]) -> None:
-    """Delete stale VDB rows, re-embed, and append Table/Column rows."""
+def catalog_embedding_rows(node_ids: list[str]) -> list[dict[str, Any]]:
+    """Build the current Table/Column documents for a set of catalog ids."""
     unique_ids = set(dict.fromkeys(node_ids))
 
     # CatalogEmbeddingRowsOp builds a column's row only under its table, so a
@@ -43,21 +43,29 @@ def refresh_catalog_embeddings(node_ids: list[str]) -> None:
             "No Table/Column rows found for node_ids=%r; skipping VDB upsert.",
             node_ids,
         )
-        return
+        return []
 
     embed_df = CatalogEmbeddingRowsOp(database_name=database_name).process(
         (tables_df, columns_df),
     )
     if embed_df.empty:
-        return
+        return []
 
     def _row_id(row: dict[str, Any]) -> str | None:
         meta = row.get("metadata") or {}
         node_id = meta.get("id")
         return str(node_id) if node_id is not None else None
 
-    records = embed_df.to_dict(orient="records")
-    records = [r for r in records if _row_id(r) in unique_ids]
+    return [
+        record
+        for record in embed_df.to_dict(orient="records")
+        if _row_id(record) in unique_ids
+    ]
+
+
+def refresh_catalog_embeddings(node_ids: list[str]) -> None:
+    """Delete stale VDB rows, re-embed, and append Table/Column rows."""
+    records = catalog_embedding_rows(node_ids)
     if not records:
         return
 
@@ -65,6 +73,6 @@ def refresh_catalog_embeddings(node_ids: list[str]) -> None:
     rows = embed_rows(records, get_embed_params(), what="tabular")
 
     vdb = get_data_vdb()
-    for nid in unique_ids:
+    for nid in dict.fromkeys(node_ids):
         vdb.delete_by_id(nid)
     write_embedded_rows(vdb, rows)

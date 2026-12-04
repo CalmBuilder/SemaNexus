@@ -17,7 +17,7 @@ SPDX-License-Identifier: Apache-2.0
 1. 在项目根目录构建后端和前端镜像。以下命令使用本机架构；发布和镜像仓库登录选项可通过 `make help` 查看。
 
    ```bash
-   make build TAG=0.2.0
+   make build TAG=0.2.1
    ```
 
    将构建的后端镜像和前端镜像推送到集群可以拉取的仓库。数据接入服务与后端使用同一镜像。
@@ -72,7 +72,7 @@ registry accessible to the cluster. The ingestion service uses the backend
 image. For a local build with the chart's default image tag:
 
 ```bash
-make build TAG=0.2.0
+make build TAG=0.2.1
 ```
 
 Create a private values file as shown above, setting `appUrl`, the administrator

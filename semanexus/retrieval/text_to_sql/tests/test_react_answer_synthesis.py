@@ -180,6 +180,61 @@ def _scripted(monkeypatch: pytest.MonkeyPatch, *answers: str | None) -> list[lis
     return calls
 
 
+def test_chinese_synthesis_checks_wrong_figures_and_keeps_fallback_localized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _scripted(monkeypatch, "净收入为8万元。", None)
+    response = answer_synthesis.synthesize_answer(
+        StructuredLLM(),
+        question="本月净收入是多少？",
+        sql="SELECT SUM(net) AS net FROM orders",
+        draft="按订单计算净收入。",
+        assumptions="",
+        result=['[{"net":50000}]'],
+        locale="zh-CN",
+    )
+    assert "Simplified Chinese" in calls[0][0].content
+    assert "8万" in calls[1][-1].content
+    assert response == "查询结果为 net = 50000。"
+
+
+def test_grouped_amounts_keep_their_literal_labels_when_answers_switch_language(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    corrected = "North 为 10 万元，South 为 5 万元。"
+    calls = _scripted(monkeypatch, "华北为10万元，华南为5万元。", corrected)
+    answer = answer_synthesis.synthesize_answer(
+        StructuredLLM(),
+        question="各地区净收入是多少万元？",
+        sql="SELECT region, SUM(net) / 10000 AS revenue FROM orders GROUP BY region",
+        draft="按地区统计。",
+        assumptions="",
+        result=['[{"region":"North","revenue":10},{"region":"South","revenue":5}]'],
+        locale="zh-CN",
+    )
+    assert answer == corrected
+    assert '"North", "South"' in calls[1][-1].content
+
+
+def test_a_combined_total_does_not_have_to_name_every_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    total = "The combined amount is 150,000 yuan."
+    calls = _scripted(monkeypatch, total)
+    answer = answer_synthesis.synthesize_answer(
+        StructuredLLM(),
+        question="What is the combined amount?",
+        sql="SELECT region, SUM(net) AS revenue FROM orders GROUP BY region",
+        draft="Summing the groups.",
+        assumptions="",
+        result=[
+            '[{"region":"North","revenue":100000},{"region":"South","revenue":50000}]'
+        ],
+    )
+    assert answer == total
+    assert len(calls) == 1
+
+
 def _backorders() -> list[str]:
     rows = [
         {"year": 2013, "customers": 583},

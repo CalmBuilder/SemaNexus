@@ -136,12 +136,12 @@ backend:
   # wait-for-catalog-schema init container blocks until public.alembic_version
   # matches it, so new Pods never serve against a schema the migration Job has
   # not finished applying. Bump this with the migration, in the same commit.
-  alembicRevision: 93ba8e1ed7a0
+  alembicRevision: 2b9a047a21c3
   # Local build names. Override all three image repositories and tags with
   # images built from this checkout and accessible to the target cluster.
   image:
     repository: semanexus/server
-    tag: "0.2.0"
+    tag: "0.2.1"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3001
@@ -158,7 +158,7 @@ ingestion:
   image:
     # Reuses the backend image with a different entrypoint arg.
     repository: semanexus/server
-    tag: "0.2.0"
+    tag: "0.2.1"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3002
@@ -174,7 +174,7 @@ ingestion:
 frontend:
   image:
     repository: semanexus/web
-    tag: "0.2.0"
+    tag: "0.2.1"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3000

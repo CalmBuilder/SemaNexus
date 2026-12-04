@@ -48,6 +48,7 @@ def _get_candidates_information(
     list_of_semantic: list | None = None,
     database_name: str | None = None,
     per_label_k: "int | dict[str, int]" = PER_LABEL_LIMIT,
+    candidate_ids_by_label: dict[str, list[str]] | None = None,
 ):
     """Vector search, then merge graph properties from :func:`expand_info`.
 
@@ -62,6 +63,11 @@ def _get_candidates_information(
             label_filter=list_of_semantic,
             database_name=database_name,
             per_label_k=per_label_k,
+            **(
+                {"candidate_ids_by_label": candidate_ids_by_label}
+                if candidate_ids_by_label is not None
+                else {}
+            ),
         )
     )
 

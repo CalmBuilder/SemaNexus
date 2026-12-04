@@ -34,13 +34,16 @@ from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.deterministic import (
     column_attribute_specs,
     fill_missing_column_descriptions,
+    fill_missing_table_description,
 )
 from semanexus.semantic.domain import DomainSummary
 from semanexus.semantic.embed import SemanticEmbedder
+from semanexus.semantic.language import content_language
 from semanexus.semantic.models import ColumnAttributeSpec
 from semanexus.semantic.term_extractor import (
     apply_display_names_to_specs,
     extract_term,
+    generate_column_display_names,
 )
 from semanexus.semantic.visit_enter import (
     commit_terms,
@@ -130,7 +133,9 @@ def _attach_table(
         if terms:
             written = _attach_to_term(table, terms, specs)
         else:
-            written = _attach_to_new_term(table, ctx, specs, domain_summary)
+            written = _attach_to_new_term(
+                table, ctx, specs, domain_summary, generate_descriptions
+            )
         if written and embedder is not None:
             _embed_table_terms(table, embedder)
     return written
@@ -150,12 +155,33 @@ def _attach_to_term(
             term["name"],
         )
     written = 0
+    display_names = (
+        generate_column_display_names(table["name"], term["name"], specs, attempts=2)
+        if content_language() == "zh-CN"
+        else {}
+    )
+    if content_language() == "zh-CN":
+        missing = [
+            spec.source_column
+            for spec in specs
+            if spec.source_column not in display_names
+        ]
+        if missing:
+            logger.warning(
+                "Table %s (%s), term %r has unmatched FK columns without generated labels: %s",
+                table["name"],
+                table["id"],
+                term["name"],
+                missing,
+            )
     for spec in specs:
         if merge_column_attribute(
             term_name=term["name"],
             table_id=table["id"],
             source_column=spec.source_column,
-            attr_name=spec.display_name or spec.name,
+            attr_name=display_names.get(spec.source_column)
+            or spec.display_name
+            or spec.name,
             datatype=spec.datatype,
         ):
             written += 1
@@ -173,8 +199,17 @@ def _attach_to_new_term(
     ctx: dict[str, Any],
     specs: list[ColumnAttributeSpec],
     domain_summary: DomainSummary | None,
+    generate_descriptions: bool,
 ) -> int:
-    term_result = extract_term(table, ctx, specs, domain_summary=domain_summary)
+    term_result = extract_term(
+        table,
+        ctx,
+        specs,
+        domain_summary=domain_summary,
+        generate_table_description=generate_descriptions,
+    )
+    if generate_descriptions:
+        fill_missing_table_description(table, term_result.table_description)
     apply_display_names_to_specs(term_result, specs)
     fallback_reason = term_result.fallback_reason
     spec_by_column = {spec.source_column: spec for spec in specs}

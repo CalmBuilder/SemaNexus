@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from types import TracebackType
 
 from semanexus.dal.datasources import (
@@ -303,7 +304,9 @@ def compile_semantic_layer(
 
     with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
         futures = {
-            pool.submit(_process, table, position, position + 1): table
+            pool.submit(
+                copy_context().run, _process, table, position, position + 1
+            ): table
             for position, table in enumerate(tables)
         }
         for future in as_completed(futures):

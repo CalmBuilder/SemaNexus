@@ -56,7 +56,9 @@ def _stubbed(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(
         visit_enter,
         "extract_term",
-        lambda *_a, **_k: SimpleNamespace(terms=[term], fallback_reason=None),
+        lambda *_a, **_k: SimpleNamespace(
+            terms=[term], fallback_reason=None, table_description=""
+        ),
     )
     monkeypatch.setattr(visit_enter, "apply_display_names_to_specs", lambda *_a: None)
     monkeypatch.setattr(

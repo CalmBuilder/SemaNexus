@@ -176,6 +176,98 @@ def test_written_rows_come_back_from_a_search(
     )
 
 
+def test_scoped_ids_are_applied_before_top_k_for_legacy_vector_rows(
+    vdb: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanexus.utils import retriever as retriever_mod
+
+    # The store's row ids are random; filter the original metadata id, even
+    # when older vector records have no schema metadata.
+    rows = [_row("in_scope", _unit(0)), _row("closer_but_outside", _unit(1))]
+    for row in rows:
+        row["metadata"].pop("schema_name", None)
+    assert write_embedded_rows(vdb, rows) == 2
+    monkeypatch.setattr(retriever_mod.Retriever, "_embed_query", lambda *_: _unit(1))
+    retriever = retriever_mod.Retriever(vdb, EmbedParams("m", "http://unused"))
+    hits = retriever.query(
+        "question",
+        top_k=1,
+        vdb_kwargs={
+            "where": {"database_name": "shop", "label": "Table"},
+            "metadata_ids": ["in_scope"],
+        },
+    )
+    assert [hit["metadata"]["id"] for hit in hits] == ["in_scope"]
+    assert hits[0]["metadata"]["label"] == "Table"
+    assert (
+        retriever.query(
+            "question",
+            top_k=1,
+            vdb_kwargs={
+                "where": {"database_name": "other", "label": "Table"},
+                "metadata_ids": ["in_scope"],
+            },
+        )
+        == []
+    )
+
+
+def test_catalog_schema_scope_controls_real_vector_top_k(
+    vdb: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanexus.dal import schema as catalog
+    from semanexus.dal.search import fetch_vector_scope_ids
+    from semanexus.dal.session import store
+    from semanexus.retrieval.data_access.semantic_search import search_semantic_index
+    from semanexus.utils import retriever as retriever_mod
+
+    def add(table, **values):
+        return store().query_write(
+            table.insert().values(**values).returning(table.c.id)
+        )[0]["id"]
+
+    database_name = f"scope_{uuid.uuid4().hex[:8]}"
+    database = add(catalog.catalog_database, name=database_name)
+    try:
+        sales = add(catalog.catalog_schema, database_id=database, name="sales")
+        finance = add(catalog.catalog_schema, database_id=database, name="finance")
+        target = add(catalog.catalog_table, schema_id=sales, name="etl_import_files")
+        outside = add(catalog.catalog_table, schema_id=finance, name="etl_import_files")
+        rows = [_row(target, _unit(0)), _row(outside, _unit(1))]
+        for row in rows:
+            row["metadata"]["database_name"] = database_name
+            row["metadata"].pop("schema_name", None)
+        assert write_embedded_rows(vdb, rows) == 2
+        monkeypatch.setattr(
+            retriever_mod.Retriever, "_embed_query", lambda *_: _unit(1)
+        )
+        retriever = retriever_mod.Retriever(vdb, EmbedParams("m", "http://unused"))
+        result = search_semantic_index(
+            retriever,
+            "导入文件",
+            label_filter=["Table"],
+            database_name=database_name,
+            per_label_k=1,
+            candidate_ids_by_label=fetch_vector_scope_ids([sales]),
+        )
+        assert [row["id"] for row in result] == [target]
+        combined = search_semantic_index(
+            retriever,
+            "导入文件",
+            label_filter=["Table"],
+            database_name=database_name,
+            per_label_k=2,
+            candidate_ids_by_label=fetch_vector_scope_ids([sales, finance]),
+        )
+        assert [row["id"] for row in combined] == [outside, target]
+    finally:
+        store().query_write(
+            catalog.catalog_database.delete().where(
+                catalog.catalog_database.c.id == database
+            )
+        )
+
+
 def _turn(node_id: str, conversation_id: str, axis: int) -> dict:
     row = build_embed_row(
         text=f"turn {node_id}",

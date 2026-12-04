@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 
 """
 
+from types import SimpleNamespace
+
 import pandas as pd
 import pytest
 
@@ -40,6 +42,62 @@ def test_known_names_pass() -> None:
 
 def test_unknown_table_is_reported() -> None:
     assert _problems("SELECT id FROM clients") == ["Unknown table: clients"]
+
+
+def test_an_entire_quoted_path_gets_a_qualification_hint() -> None:
+    catalog = FakeCatalog({"导入批次": ["created_at"]}, {"导入批次": ["operations"]})
+    incorrect = tool.check_sql(
+        'SELECT * FROM "operations.导入批次"', "postgres", catalog
+    )
+    correct = tool.check_sql('SELECT * FROM operations."导入批次"', "postgres", catalog)
+    assert "Quote the schema and table as separate identifiers" in incorrect.problems[0]
+    assert correct.problems == []
+
+
+@pytest.mark.parametrize(
+    ("data_type", "expression", "rejected"),
+    [
+        (
+            "timestamp with time zone",
+            "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai'",
+            True,
+        ),
+        (
+            "timestamptz",
+            "created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai'",
+            True,
+        ),
+        (
+            "timestamp without time zone",
+            "o.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai'",
+            False,
+        ),
+        (
+            "timestamp with time zone",
+            "o.created_at AT TIME ZONE 'Asia/Shanghai'",
+            False,
+        ),
+    ],
+)
+def test_the_utc_conversion_is_needed_only_for_an_unzoned_column(
+    data_type: str, expression: str, rejected: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connector = SimpleNamespace(dialect="postgres", database_name="shop")
+    context = ToolContext(connectors=[connector], database_name="shop")
+    context.seen_tables["orders"] = {
+        "schema_name": "sales",
+        "name": "orders",
+        "columns": [{"name": "created_at", "data_type": data_type}],
+    }
+    context.show_table("sales", "orders")
+    catalog = FakeCatalog({"orders": ["created_at"]}, {"orders": ["sales"]})
+    monkeypatch.setattr(tool, "catalog_for", lambda *_args: catalog)
+    problems = tool.check_query(
+        context, connector, f"SELECT {expression} FROM sales.orders o"
+    ).problems
+    assert bool(problems) == rejected
+    if rejected:
+        assert "already carries a time zone" in problems[0]
 
 
 def test_unknown_qualified_column_names_the_closest_real_one() -> None:

@@ -245,6 +245,7 @@ def search_semantic_index(
     per_label_k: "int | dict[str, int]" = PER_LABEL_LIMIT,
     database_name: str | None = None,
     schema_name: str | None = None,
+    candidate_ids_by_label: dict[str, list[str]] | None = None,
 ) -> list[dict]:
     """Vector search via the injected :class:`~semanexus.utils.retriever.Retriever`.
 
@@ -265,6 +266,11 @@ def search_semantic_index(
 
     all_hits: list[dict] = []
     for label in labels_to_query:
+        candidate_ids = None
+        if candidate_ids_by_label is not None:
+            candidate_ids = candidate_ids_by_label.get(label or "", [])
+            if not candidate_ids:
+                continue
         where_clause = _build_metadata_where_clause(
             labels=[label] if label else None,
             database_name=database_name,
@@ -272,6 +278,8 @@ def search_semantic_index(
             fmt=fmt,
         )
         vdb_kwargs = {"where": where_clause} if where_clause else None
+        if candidate_ids is not None:
+            vdb_kwargs = {**(vdb_kwargs or {}), "metadata_ids": candidate_ids}
         top_k = (
             _resolve_label_k(per_label_k, label)
             if where_clause

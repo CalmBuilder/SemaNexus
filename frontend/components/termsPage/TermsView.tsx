@@ -169,6 +169,7 @@ export const TermsView = () => {
 	const [filters, setFilters] = useState<TermFilters>(EMPTY_TERM_FILTERS);
 	const [sortBy, setSortBy] = useState<TermSortKey>(TermSortKey.Name);
 	const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+	const [sortChosen, setSortChosen] = useState(false);
 	const [listEditing, setListEditing] = useState(false);
 	const [drafts, setDrafts] = useState<Record<string, TermDraft>>({});
 	const [savingDrafts, setSavingDrafts] = useState(false);
@@ -179,7 +180,13 @@ export const TermsView = () => {
 	// screen — `useInfiniteList` already discards a stale `items`/`total`
 	// response by its own request id, but the badge counts below are a side
 	// effect of that same callback and need the same guard applied by hand.
-	const listingKey = JSON.stringify([debouncedSearchQuery, filters, sortBy, sortDirection]);
+	const listingKey = JSON.stringify([
+		debouncedSearchQuery,
+		filters,
+		sortBy,
+		sortDirection,
+		sortChosen,
+	]);
 	// The table view is paged. Another search, filter or order starts it over at page one.
 	const [tablePageState, setTablePageState] = useState({ key: listingKey, page: 1 });
 	const tablePage = tablePageState.key === listingKey ? tablePageState.page : 1;
@@ -267,7 +274,7 @@ export const TermsView = () => {
 		async (skip: number, limit: number) => {
 			const query = debouncedSearchQuery;
 			const requestKey = JSON.stringify([
-				JSON.stringify([query, filters, sortBy, sortDirection]),
+				JSON.stringify([query, filters, sortBy, sortDirection, sortChosen]),
 				viewMode,
 				tablePage,
 			]);
@@ -275,7 +282,7 @@ export const TermsView = () => {
 			const offset = viewMode === TermsViewMode.Table ? (tablePage - 1) * TABLE_PAGE_SIZE : 0;
 			const res = await termsApi.list({
 				...(query ? { query } : {}),
-				sortBy: sortBy,
+				...(query && !sortChosen ? {} : { sortBy }),
 				descending: sortDirection === 'desc',
 				filterOwnerIds: filters.ownerIds,
 				filterCertifications: filters.certifications,
@@ -306,7 +313,7 @@ export const TermsView = () => {
 			setHasLoadedTerms(true);
 			return { items: res.terms ?? [], total: res.total ?? 0 };
 		},
-		[debouncedSearchQuery, filters, sortBy, sortDirection, viewMode, tablePage, t],
+		[debouncedSearchQuery, filters, sortBy, sortDirection, sortChosen, viewMode, tablePage, t],
 	);
 
 	const {
@@ -1712,7 +1719,11 @@ export const TermsView = () => {
 						filterOptions={filterOptions}
 						sortBy={sortBy}
 						direction={sortDirection}
+						searchActive={Boolean(debouncedSearchQuery)}
+						relevanceSelected={!sortChosen}
+						onSelectRelevance={() => setSortChosen(false)}
 						onSortChange={(nextSortBy, nextDirection) => {
+							setSortChosen(true);
 							setSortBy(nextSortBy);
 							setSortDirection(nextDirection);
 						}}

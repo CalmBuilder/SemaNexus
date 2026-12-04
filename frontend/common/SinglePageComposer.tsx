@@ -1109,26 +1109,25 @@ function renderComposerSection(
 							col.type == null || col.type === ComposerColumnType.TEXT
 								? col
 								: undefined;
-						// On a catalog page every column but Name hugs its content, and Name
-						// takes the rest.
-						// A table with tags gives the rest to them, so the tags are the ones that
-						// give way; any other table gives it to Name.
-						const tagsTakeRest = section.columns.some(
-							(c) => c.type === ComposerColumnType.TAGS,
-						);
-						const takesRest = tagsTakeRest
-							? col.type === ComposerColumnType.TAGS
-							: col.key === 'name';
-						const hugs = catalog && !takesRest;
+						const isTagColumn = col.type === ComposerColumnType.TAGS;
+						// Keep short columns compact. Name takes the remaining room and
+						// tags share a bounded column whether or not this table has tags.
+						const width = catalog
+							? isTagColumn
+								? 'w-1/4'
+								: col.key === 'name'
+									? undefined
+									: 'w-px'
+							: col.width;
 						return {
 							key: col.key,
 							header: col.label,
-							// Name takes the width the others leave and is always shown in full.
-							width: hugs ? 'w-px' : catalog && takesRest ? 'w-full' : col.width,
+							width,
 							nowrap: catalog ? true : undefined,
-							headerClassName: alignClass,
-							className:
-								catalog && takesRest && tagsTakeRest ? 'max-w-0' : alignClass,
+							headerClassName: catalog
+								? ['whitespace-nowrap', alignClass].filter(Boolean).join(' ')
+								: alignClass,
+							className: catalog && isTagColumn ? 'max-w-0' : alignClass,
 							truncate: textColumn?.truncate,
 							maxWidthClass: textColumn?.maxWidthClass,
 							cell: (row: Record<string, string | string[]>) => {
@@ -1141,7 +1140,7 @@ function renderComposerSection(
 										// The design's disabled text colour: there is nothing to show.
 										return (
 											<span className="text-[#8d9096] dark:text-[#8a8a94]">
-												None
+												{t('None')}
 											</span>
 										);
 									}

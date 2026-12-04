@@ -77,7 +77,9 @@ CURATED: tuple[ToolSpec, ...] = (
             "Search the business glossary. Terms are the human-meaningful "
             "concepts SemaNexus has compiled over the connected databases — "
             '"Customer", "Open Order", "Net Revenue" — each mapped to real '
-            "columns and SQL expressions. Use this first to learn what a "
+            "columns and SQL expressions. Search by Chinese or English name, alias, "
+            "or represented physical table name. "
+            "Use this first to learn what a "
             "business word actually means in this deployment before asking a "
             "question that depends on it."
         ),

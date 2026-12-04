@@ -5,6 +5,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { FeatureFlagKey } from '@/lib/featureFlags';
+import type { SemanticContentLanguage } from '@/types/semanticContentLanguage';
+import type {
+	LocalizationBatch,
+	LocalizationBatchSummary,
+	LocalizationTable,
+} from '@/types/semanticLocalization';
 import { requests } from './requests';
 import type { ResponseWithError } from './types';
 
@@ -88,6 +94,36 @@ export const semanticCompilationApi = {
 		}),
 
 	reset: () => json<{ status: string }>('/api/semantic-compilation/reset', { method: 'POST' }),
+};
+
+export const semanticContentLanguageApi = {
+	set: (
+		language: SemanticContentLanguage,
+	): Promise<ResponseWithError<{ language: SemanticContentLanguage }>> =>
+		requests.put('configurations/semantic-content-language', { language }),
+};
+
+const LOCALIZATION_PATH = 'semantic-compilation/localization';
+
+export const semanticLocalizationApi = {
+	options: (tableId?: string) =>
+		requests.get<{ tables: LocalizationTable[]; batches: LocalizationBatchSummary[] }>(
+			LOCALIZATION_PATH,
+			{ table_id: tableId },
+		),
+	preview: (tableId: string) =>
+		requests.post<LocalizationBatch>(LOCALIZATION_PATH, { table_id: tableId }),
+	read: (batchId: string) =>
+		requests.get<LocalizationBatch>(`${LOCALIZATION_PATH}/${encodeURIComponent(batchId)}`),
+	apply: (batchId: string, selection: string[]) =>
+		requests.post<LocalizationBatch>(`${LOCALIZATION_PATH}/${encodeURIComponent(batchId)}`, {
+			action: 'apply',
+			selection,
+		}),
+	rollback: (batchId: string) =>
+		requests.post<LocalizationBatch>(`${LOCALIZATION_PATH}/${encodeURIComponent(batchId)}`, {
+			action: 'rollback',
+		}),
 };
 
 export const distinctValueProbingApi = {

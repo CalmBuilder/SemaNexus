@@ -26,6 +26,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import psycopg
 
@@ -190,6 +191,25 @@ def read_configuration_flag(key: str, *, default: bool) -> bool:
     """Return the boolean value of *key*, or *default* when it cannot be read."""
     stored = _read_stored_flag(key)
     return default if stored is None else stored
+
+
+SemanticContentLanguage = Literal["zh-CN", "en"]
+
+
+def read_semantic_content_language() -> SemanticContentLanguage:
+    """Read the instance-wide language for newly generated semantic content."""
+    key = "semantic_content_language"
+    try:
+        row = _read_configuration_row(key)
+    except Exception:
+        logger.warning("Could not read %s; using zh-CN", key, exc_info=True)
+        return "zh-CN"
+    if row:
+        if row[0] == "en":
+            return "en"
+        if row[0] != "zh-CN":
+            logger.warning("Invalid stored %s; using zh-CN", key)
+    return "zh-CN"
 
 
 def _read_stored_flag(key: str) -> bool | None:

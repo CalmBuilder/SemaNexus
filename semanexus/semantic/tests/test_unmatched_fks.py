@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from semanexus.semantic import unmatched_fks
+from semanexus.semantic.language import compilation_language
 from semanexus.semantic.models import (
     TableTermsResult,
     TermAttributeAssignment,
@@ -130,6 +131,18 @@ def test_self_reference_joins_the_tables_term(store) -> None:
     )
     embedder.vdb.delete_by_id.assert_called_once_with("t1")
     write.assert_called_once_with(embedder.vdb, [{"metadata": {"id": "t1"}}])
+
+
+def test_unmatched_fk_missing_chinese_label_is_recorded_with_source(store, caplog):
+    store["unlinked"].return_value = [_unlinked("employees", "manager_id")]
+    with (
+        compilation_language("zh-CN"),
+        patch(f"{_MODULE}.generate_column_display_names", return_value={}),
+    ):
+        assert unmatched_fks.attach_unmatched_fk_columns("hr") == 1
+    assert store["merge"].call_args.kwargs["attr_name"] == "managerId"
+    assert "employees" in caplog.text
+    assert "manager_id" in caplog.text
 
 
 def _embed_with(rows_or_error: list | Exception) -> tuple[MagicMock, MagicMock]:

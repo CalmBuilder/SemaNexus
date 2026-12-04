@@ -15,7 +15,7 @@
     "find_anchor_hub_siblings": "(anchor_table_id: 'str', max_siblings: 'int | None' = 6) -> 'tuple[list[dict], int]'",
     "find_column_attribute_by_column_id": "(column_id: 'str') -> 'str | None'",
     "find_connected_junction_tables": "(table_ids: 'list[str]') -> 'tuple[list[dict], list[list[dict]]]'",
-    "find_join_path": "(anchor_col_id: 'str', dest_col_id: 'str') -> 'list[dict]'",
+    "find_join_path": "(anchor_col_id: 'str', dest_col_id: 'str', *, table_scope: 'set[str] | None' = None) -> 'list[dict]'",
     "find_kept_table_bridges": "(table_ids: 'list[str]', allowed_table_ids: 'set[str] | None' = None, max_bridge_tables: 'int' = 5) -> 'tuple[list[dict], list[list[dict]], int]'",
     "find_shared_hub_bridge": "(col_a_id: 'str', col_b_id: 'str') -> 'dict'",
     "find_table_bridge": "(table_a_id: 'str', table_b_id: 'str', allowed_table_ids: 'set[str] | None' = None) -> 'tuple[list[dict], list[dict]]'",
@@ -91,7 +91,8 @@
     "store_column_distinct_ratios": "(table_id: 'str', ratios: 'dict[str, float]') -> 'None'",
     "store_column_distinct_values": "(table_id: 'str', values: 'dict[str, list]') -> 'None'",
     "store_column_sample_values": "(table_id: 'str', samples: 'dict[str, list]') -> 'None'",
-    "store_column_uniqueness": "(table_id: 'str', uniqueness: 'dict[str, bool]') -> 'None'"
+    "store_column_uniqueness": "(table_id: 'str', uniqueness: 'dict[str, bool]') -> 'None'",
+    "store_missing_table_description": "(table_id: 'str', description: 'str') -> 'bool'"
   },
   "exploration": {
     "fetch_column_attribute_exploration_details": "(attr_id: 'str', zone_ids: 'list[str] | None' = None, *, skip: 'int' = 0, limit: 'int | None' = None) -> 'dict[str, Any]'",
@@ -186,14 +187,30 @@
   },
   "search": {
     "count_global_search": "(tokens: 'list[str]', object_types: 'set[str]', *, include_description: 'bool', synonym_tokens: 'list[str] | None' = None, tag_ids: 'list[str] | None' = None, include_untagged: 'bool' = False, data_ids: 'list[str] | None' = None) -> 'dict[str, int]'",
-    "fetch_global_search": "(tokens: 'list[str]', object_types: 'set[str]', *, include_description: 'bool', synonym_tokens: 'list[str] | None' = None, tag_ids: 'list[str] | None' = None, include_untagged: 'bool' = False, data_ids: 'list[str] | None' = None, limit: 'int' = 200, synonym_limit: 'int | None' = None) -> 'list[dict[str, Any]]'",
+    "fetch_global_search": "(tokens: 'list[str]', object_types: 'set[str]', *, include_description: 'bool', synonym_tokens: 'list[str] | None' = None, tag_ids: 'list[str] | None' = None, include_untagged: 'bool' = False, data_ids: 'list[str] | None' = None, limit: 'int' = 200, synonym_limit: 'int | None' = None, semantic_schema_ids: 'list[str] | None' = None) -> 'list[dict[str, Any]]'",
+    "fetch_qualified_table_hits": "(database_name: 'str | None', schema_name: 'str', table_name: 'str', *, schema_quoted: 'bool' = False, table_quoted: 'bool' = False) -> 'list[dict[str, Any]]'",
+    "fetch_vector_scope_ids": "(schema_ids: 'list[str]') -> 'dict[str, list[str]]'",
     "filter_special_characters": "(input_string: 'str') -> 'str'",
     "is_view_table_type": "(table_type: 'str | None') -> 'bool'",
     "matching_id_selects": "(tokens: 'list[str]', object_types: 'set[str]', *, include_description: 'bool', synonym_tokens: 'list[str] | None' = None, tag_ids: 'list[str] | None' = None, include_untagged: 'bool' = False, data_ids: 'list[str] | None' = None) -> 'dict[str, Select]'",
+    "normalized_search_text": "(value: 'str') -> 'str'",
+    "search_hit_rank": "(name: 'str', matching_aliases: 'list[str]', tokens: 'list[str]', synonym_tokens: 'list[str]') -> 'tuple[int, int, str]'",
     "search_object_type": "(label: 'str | None', table_type: 'str | None' = None) -> 'str | None'",
     "search_tokens": "(search_term: 'str') -> 'list[str]'",
     "synonym_matches_tokens": "(synonym: 'str', tokens: 'list[str]') -> 'bool'",
-    "synonym_word_tokens": "(search_term: 'str') -> 'list[str]'"
+    "synonym_word_tokens": "(search_term: 'str') -> 'list[str]'",
+    "term_search_match": "(search: 'str') -> 'Any'",
+    "term_search_order": "(search: 'str') -> 'list[Any]'"
+  },
+  "semantic_localization": {
+    "get_batch": "(batch_id: 'str', *, lock: 'bool' = False) -> 'dict[str, Any] | None'",
+    "list_batches": "(table_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_tables": "() -> 'list[dict[str, Any]]'",
+    "load_scope": "(table_id: 'str', *, lock: 'bool' = False) -> 'dict[str, Any] | None'",
+    "name_taken": "(kind: 'str', object_id: 'str', name: 'str', current: 'dict[str, Any]') -> 'bool'",
+    "save_preview": "(table_id: 'str', user_id: 'str', receipt: 'dict[str, Any]') -> 'dict[str, Any]'",
+    "save_receipt": "(batch_id: 'str', status: 'str', receipt: 'dict[str, Any]') -> 'dict[str, Any]'",
+    "write_fields": "(kind: 'str', object_id: 'str', fields: 'dict[str, Any]') -> 'None'"
   },
   "session": {
     "StoreConn": "class(object)",
@@ -201,7 +218,7 @@
     "get_engine": "() -> 'Engine'",
     "sqlalchemy_url": "() -> 'str'",
     "store": "() -> 'StoreConn'",
-    "write_transaction": "() -> 'Iterator[None]'"
+    "write_transaction": "(*, rollback_only: 'bool' = False) -> 'Iterator[None]'"
   },
   "sql_attributes": {
     "SqlAttributeExpressionConflict": "class(Exception)",
@@ -266,7 +283,7 @@
     "build_term_table_maps": "(pairs: 'list[dict[str, Any]]') -> 'tuple[dict[str, set[str]], dict[str, set[str]]]'",
     "count_column_attributes_by_term_id": "(term_id: 'str', zone_ids: 'list[str] | None' = None) -> 'int'",
     "count_terms": "(zone_ids: 'list[str] | None' = None, search: 'str | None' = None, data_ids_by_zone: 'dict[str, set[str]] | None' = None, *, filters: 'TermFilters | None' = None) -> 'int'",
-    "fetch_all_terms": "(zone_ids: 'list[str] | None' = None, search: 'str | None' = None, data_ids_by_zone: 'dict[str, set[str]] | None' = None, *, skip: 'int' = 0, limit: 'int | None' = None, filters: 'TermFilters | None' = None, sort_by: 'str' = 'name', descending: 'bool' = False) -> 'list[dict[str, Any]]'",
+    "fetch_all_terms": "(zone_ids: 'list[str] | None' = None, search: 'str | None' = None, data_ids_by_zone: 'dict[str, set[str]] | None' = None, *, skip: 'int' = 0, limit: 'int | None' = None, filters: 'TermFilters | None' = None, sort_by: 'str | None' = None, descending: 'bool' = False) -> 'list[dict[str, Any]]'",
     "fetch_all_terms_and_attributes": "(zone_ids: 'list[str] | None' = None) -> 'tuple[list[dict[str, Any]], list[dict[str, Any]]]'",
     "fetch_column_attribute_counts": "(zone_ids: 'list[str] | None' = None, data_ids_by_zone: 'dict[str, set[str]] | None' = None, term_ids: 'list[str] | None' = None) -> 'list[dict[str, Any]]'",
     "fetch_column_attribute_embedding_contexts_by_column_id": "(column_id: 'str') -> 'list[tuple[dict[str, Any], list[dict[str, Any]]]]'",
@@ -284,6 +301,7 @@
     "fetch_term_zones_map": "(zone_ids: 'list[str] | None' = None, term_ids: 'list[str] | None' = None) -> 'dict[str, list[dict[str, Any]]]'",
     "fetch_terms_and_attributes_for_table": "(table_id: 'str') -> 'tuple[list[dict[str, Any]], list[dict[str, Any]]]'",
     "fetch_terms_by_ids": "(term_ids: 'list[str]', *, skip: 'int' = 0, limit: 'int | None' = None) -> 'list[dict[str, Any]]'",
+    "fetch_terms_with_aliases_for_database": "(database_name: 'str') -> 'list[dict[str, Any]]'",
     "fetch_terms_with_sqls": "(source: 'str' = 'semantic', database_name: 'str | None' = None) -> 'list[dict[str, Any]]'",
     "find_column_attribute_by_column_id": "(column_id: 'str') -> 'str | None'",
     "find_term_link_path": "(term_a_id: 'str', term_b_id: 'str') -> 'list[dict[str, Any]]'",

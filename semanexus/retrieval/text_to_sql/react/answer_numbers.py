@@ -44,10 +44,14 @@ a question or in ``balance < -100`` covers ``-100``, while ``LIMIT 100`` and
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations, permutations
 from typing import Any
+
+import sqlglot
+from sqlglot import exp
 
 _SMALL = 12
 _RELATIVE = 0.011
@@ -61,20 +65,33 @@ _PAIR_COLUMNS = 10
 _SCALES = {
     "k": 1e3,
     "thousand": 1e3,
+    "ten thousand": 1e4,
     "m": 1e6,
     "million": 1e6,
     "b": 1e9,
     "bn": 1e9,
     "billion": 1e9,
     "trillion": 1e12,
+    "百": 1e2,
+    "千": 1e3,
+    "万": 1e4,
+    "十万": 1e5,
+    "百万": 1e6,
+    "千万": 1e7,
+    "亿": 1e8,
+    "万亿": 1e12,
 }
 
+# Han prose normally touches its numbers. Keep the identifier boundary for
+# other word characters, so neither Q500 nor an order code becomes a measure.
+_HAN = r"\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af"
 _NUMBER = re.compile(
-    r"(?<![\w.\-/#])(?<!\d:)"
-    r"(?P<sign>-?)[$€£]?(?P<digits>\d[\d,]*(?:\.\d+)?)"
+    rf"(?<![^\W{_HAN}])(?<![.\-/#])(?<!\d:)"
+    r"(?P<sign>[-负]?)(?P<percent_prefix>百分之\s*)?[$€£¥]?(?P<digits>\d[\d,]*(?:\.\d+)?)"
     r"(?:(?P<percent>\s?%|\s(?:percent|pct)\b)"
-    r"|(?P<scale>\s?(?:[kmb]|bn)\b|\s(?:thousand|million|billion|trillion)\b))?"
-    r"(?![\w\-/%]|[.:]\d)",
+    r"|(?P<scale>\s?(?:万亿|千万|百万|十万|[百千万亿])"
+    r"|\s?(?:[kmb]|bn)\b|\s(?:ten thousand|thousand|million|billion|trillion)\b))?"
+    rf"(?![^\W{_HAN}]|[\-/%]|[.:]\d)",
     re.IGNORECASE,
 )
 _MONTH = (
@@ -87,9 +104,14 @@ _DAY_OF_MONTH = re.compile(
     rf"|\b{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b)",
     re.IGNORECASE,
 )
+_CHINESE_DATE = re.compile(
+    r"(?<![\d.])(?:\d{4}\s*年\s*)?\d{1,2}\s*月(?:\s*\d{1,2}\s*[日号])?"
+)
 # Quoted SQL and identifiers: fenced blocks and inline code spans.
 _CODE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 _RANK_WORD = re.compile(r"\b(?:top|bottom|first|last|best|worst)\s+$", re.IGNORECASE)
+_CHINESE_RANK_PREFIX = re.compile(r"[前后第]\s*$")
+_CHINESE_RANK_SUFFIX = re.compile(r"\s*[名位]")
 # A number in SQL, and what before a ``-`` says whether it is a sign.
 _SQL_NUMBER = re.compile(r"(?<![A-Za-z_\d.])(-?)\s*(\d+(?:\.\d+)?)(?![\w.])")
 _SQL_UNARY_AFTER = re.compile(
@@ -110,10 +132,12 @@ class Quantity:
     bare_integer: bool
     year: bool
     after_rank_word: bool
+    scale: float
 
 
 def numbers_in(text: str) -> list[Quantity]:
     """Every number *text* states."""
+    text = unicodedata.normalize("NFKC", text).replace("−", "-")
     found = []
     for match in _NUMBER.finditer(text):
         digits = match.group("digits").rstrip(",")
@@ -132,12 +156,17 @@ def numbers_in(text: str) -> list[Quantity]:
         ambiguous = suffix == "m" or (
             raw_suffix[:1].isspace() and suffix.lower() in {"k", "m", "b", "bn"}
         )
-        percent = bool(match.group("percent"))
+        percent = bool(match.group("percent") or match.group("percent_prefix"))
         bare = not decimals and not percent and (scale == 1.0 or ambiguous)
         half_unit = 0.5 * 10.0**-decimals
         readings = [(number * scale, half_unit * scale)]
         if ambiguous:
             readings.append((number, half_unit))
+        prefix = text[: match.start()]
+        rank = bool(_RANK_WORD.search(prefix)) or (
+            _CHINESE_RANK_PREFIX.search(prefix) is not None
+            and _CHINESE_RANK_SUFFIX.match(text, match.end()) is not None
+        )
         found.append(
             Quantity(
                 text=match.group(0).strip().rstrip(","),
@@ -147,7 +176,8 @@ def numbers_in(text: str) -> list[Quantity]:
                 year=bare
                 and re.fullmatch(r"\d{4}", digits) is not None
                 and 1900 <= number <= 2100,
-                after_rank_word=_RANK_WORD.search(text[: match.start()]) is not None,
+                after_rank_word=rank,
+                scale=scale,
             )
         )
     return found
@@ -155,7 +185,8 @@ def numbers_in(text: str) -> list[Quantity]:
 
 def _prose(response: str) -> str:
     """The response without code spans and days of the month."""
-    return _DAY_OF_MONTH.sub(" ", _CODE.sub(" ", response or ""))
+    text = _CODE.sub(" ", response or "")
+    return _CHINESE_DATE.sub(" ", _DAY_OF_MONTH.sub(" ", text))
 
 
 def _sql_numbers(sql: str) -> set[float]:
@@ -260,6 +291,38 @@ def _near(cited: Quantity, target: float, relative: float = _RELATIVE) -> bool:
     )
 
 
+def _scaled_output_values(
+    rows: list[dict[str, Any]], sql: str
+) -> dict[float, list[float]]:
+    """Base-unit equivalents of named columns whose SELECT explicitly scales them."""
+    try:
+        statement = sqlglot.parse_one(sql)
+    except sqlglot.errors.SqlglotError:
+        return {}
+    if not isinstance(statement, exp.Select):
+        return {}
+    scaled: dict[float, list[float]] = {}
+    for projection in statement.expressions:
+        column = projection.alias
+        expression = projection.unalias()
+        while isinstance(expression, (exp.Paren, exp.Round, exp.Cast)):
+            expression = expression.this
+        if not column or not isinstance(expression, exp.Div):
+            continue
+        denominator = expression.expression
+        if not isinstance(denominator, exp.Literal) or denominator.is_string:
+            continue
+        divisor = _cell_number(denominator.this)
+        if divisor not in _SCALES.values():
+            continue
+        scaled.setdefault(divisor, []).extend(
+            numeric * divisor
+            for row in rows
+            if (numeric := _cell_number(row.get(column))) is not None
+        )
+    return scaled
+
+
 def _supported(
     cited: Quantity,
     cells: list[float],
@@ -324,6 +387,14 @@ def contradicted_numbers(
         return []
     cells = _cell_values(rows)
     derived = _derived_values(rows)
+    scaled = (
+        _scaled_output_values(rows, sql) if any(q.scale != 1 for q in checked) else {}
+    )
+
+    def supported(q: Quantity, relative: float = _RELATIVE) -> bool:
+        return _supported(q, cells, derived, relative) or any(
+            _near(q, value, relative) for value in scaled.get(q.scale, ())
+        )
 
     if unverified:
         stale = [n for q in numbers_in(_prose(unverified)) for n, _ in q.readings]
@@ -333,14 +404,14 @@ def contradicted_numbers(
             if any(_near(q, n, 0) for n in stale)
             # Exact here: 640 is not backed by a 634 in the rows, although the
             # 1% that forgives rounding elsewhere would say so.
-            and not _supported(q, cells, derived, 0)
+            and not supported(q, 0)
         ]
         if leaked:
             return [q.text for q in leaked]
 
     if not cells:
         return []
-    if any(_supported(q, cells, derived) for q in checked):
+    if any(supported(q) for q in checked):
         return []
     plain = _Derived([], [], [])
     if any(

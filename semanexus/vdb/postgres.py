@@ -618,6 +618,14 @@ class PostgresVDB:
 
         Requires an ``embeddings`` instance from the constructor.
         """
+        metadata_ids = kwargs.get("metadata_ids")
+        if metadata_ids is not None:
+            if not metadata_ids:
+                return [[] for _ in queries]
+            return self._retrieval_by_metadata_ids(
+                queries, top_k, metadata_ids, kwargs.get("where")
+            )
+
         store = self._get_store()
         if store is None:
             return [[] for _ in queries]
@@ -657,6 +665,55 @@ class PostgresVDB:
             len(queries),
             _pool_status(self._get_engine()),
         )
+        return results
+
+    def _retrieval_by_metadata_ids(
+        self,
+        queries: list[list[float]],
+        top_k: int,
+        metadata_ids: list[str],
+        where: dict[str, Any] | None,
+    ) -> list[list[dict]]:
+        """Filter original JSON ids before k-NN, including legacy random row ids."""
+        if not self._table_exists():
+            return [[] for _ in queries]
+        conditions = [sql.SQL("langchain_metadata ->> 'id' = ANY(%s)")]
+        params: list[Any] = [list(metadata_ids)]
+        for field, value in (where or {}).items():
+            if field not in {_DATABASE_METADATA_COLUMN, _LABEL_METADATA_COLUMN}:
+                raise ValueError(f"Unsupported scoped vector filter: {field}")
+            conditions.append(sql.SQL("{} = %s").format(sql.Identifier(field)))
+            params.append(value)
+        statement = sql.SQL(
+            "SELECT content, langchain_metadata, database_name, label, "
+            "embedding <=> %s AS distance FROM {} WHERE {} "
+            "ORDER BY embedding <=> %s, langchain_metadata ->> 'id' LIMIT %s"
+        ).format(
+            sql.Identifier(self.schema_name, self.collection_name),
+            sql.SQL(" AND ").join(conditions),
+        )
+        results = []
+        with psycopg.connect(self.connection_string) as conn:
+            with conn.cursor() as cur:
+                # An approximate HNSW scan may discard out-of-scope rows only
+                # after its own candidate cap. Scoped queries need the nearest
+                # rows *within* the allowed ids, so use an exact vector sort.
+                cur.execute("SET LOCAL enable_indexscan = off")
+                for query in queries:
+                    vector = str([float(value) for value in query])
+                    cur.execute(statement, [vector, *params, vector, top_k])
+                    hits = []
+                    for content, metadata, database, label, distance in cur.fetchall():
+                        metadata = dict(metadata or {})
+                        metadata.update(database_name=database, label=label)
+                        hits.append(
+                            {
+                                "text": content,
+                                "metadata": metadata,
+                                "_distance": float(distance),
+                            }
+                        )
+                    results.append(hits)
         return results
 
     def run(self, records: list, *, upsert: bool = False) -> int:

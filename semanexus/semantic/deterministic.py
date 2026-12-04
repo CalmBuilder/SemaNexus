@@ -10,15 +10,21 @@ Deterministic column mapping — exclude FK columns."""
 from __future__ import annotations
 
 import logging
+import json
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from semanexus.dal.datasources import store_column_descriptions
+from semanexus.dal.datasources import (
+    store_column_descriptions,
+    store_missing_table_description,
+)
 from semanexus.semantic.date_format import is_date_type
+from semanexus.semantic.language import localized_prompt, valid_generated_text
 from semanexus.semantic.models import ColumnAttributeSpec, ColumnDescriptionResult
 from semanexus.utils.catalog_reembed import refresh_catalog_embeddings
 from semanexus.utils.llm_invoke import (
@@ -44,6 +50,11 @@ Rules:
 - Use the column name, data type, and sample values as evidence.
 - Keep each description to a single, factual sentence — no speculation.
 - Return exactly one entry per column provided, using the physical column name."""
+
+_DESCRIPTION_SYSTEM_ZH = """\
+为语义层中的每个字段写一句简体中文的业务描述。依据字段名、类型及给出的样例，\
+只说明能确认的含义，保留业务单位、技术缩写以及给出的数据格式。\
+每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 
 def _is_word_char(char: str) -> bool:
@@ -126,7 +137,7 @@ def _describe_column_batch(
         lines.append(line)
 
     return describe_columns(
-        _DESCRIPTION_SYSTEM,
+        localized_prompt(_DESCRIPTION_SYSTEM, _DESCRIPTION_SYSTEM_ZH),
         "Columns:\n" + "\n".join(lines),
         [c.get("name", "") for c in columns if c.get("name")],
     )
@@ -137,47 +148,60 @@ def describe_columns(
     prompt: str,
     requested_names: list[str],
 ) -> dict[str, str]:
-    """Run one column-description prompt and key its answers by column name.
-
-    Returns a ``{column_name: description}`` map; empty when the call fails.
-    """
+    """Describe the requested columns and retry any missing or invalid fields once."""
+    pending = dict.fromkeys(requested_names)
+    if not pending:
+        return {}
     try:
-        result = invoke_with_structured_output(
-            get_llm_client(temperature=0.0),
-            [
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=prompt),
-            ],
-            ColumnDescriptionResult,
-        )
+        client = get_llm_client(temperature=0.0)
     except Exception:
         logger.warning(
             "column description batch errored — proceeding without them",
             exc_info=True,
         )
         return {}
-    if result is None:
-        logger.warning("column description batch failed — proceeding without them")
-        return {}
-
-    # The prompt annotates each column as "<name> (<dtype>)". When a column name
-    # contains spaces or parentheses, the model sometimes echoes the annotation back as
-    # the column_name (e.g. "Academic Year (TEXT)"). Resolve each returned name
-    # to the requested physical name: exact match first, then the longest
-    # requested name the returned string starts with.
-    requested_set = set(requested_names)
     out: dict[str, str] = {}
-    for d in result.descriptions:
-        raw = d.column_name or ""
-        desc = (d.description or "").strip()
-        if not desc:
+    for attempt in range(2):
+        if not pending:
+            break
+        request = prompt
+        if attempt:
+            retry = localized_prompt(
+                "Return descriptions only for these physical column names: ",
+                "仅返回以下物理列的描述：",
+            )
+            request = (
+                f"{prompt}\n\n{retry}{json.dumps(list(pending), ensure_ascii=False)}"
+            )
+        try:
+            result = invoke_with_structured_output(
+                client,
+                [SystemMessage(content=system_prompt), HumanMessage(content=request)],
+                ColumnDescriptionResult,
+            )
+        except Exception:
+            logger.warning("Column description request failed", exc_info=True)
             continue
-        if raw in requested_set:
-            out.setdefault(raw, desc)
+        if not result:
             continue
-        prefixes = [n for n in requested_names if n and raw.startswith(n)]
-        if prefixes:
-            out.setdefault(max(prefixes, key=len), desc)
+        for item in result.descriptions:
+            name = item.column_name
+            description = item.description.strip()
+            if not valid_generated_text(description, description=True):
+                continue
+            if name not in pending:
+                # Some models repeat the prompt's “column_name (TYPE)” annotation.
+                prefixes = [key for key in pending if name.startswith(key + " (")]
+                name = max(prefixes, key=len, default="")
+            if name in pending:
+                out[name] = description
+                del pending[name]
+    if pending:
+        logger.warning(
+            "Descriptions unavailable for %d/%d columns",
+            len(pending),
+            len(requested_names),
+        )
     return out
 
 
@@ -209,7 +233,8 @@ def _generate_column_descriptions(
     max_workers = min(len(batches), _DESCRIPTION_MAX_WORKERS)
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = [
-            pool.submit(_describe_column_batch, batch, profiling) for batch in batches
+            pool.submit(copy_context().run, _describe_column_batch, batch, profiling)
+            for batch in batches
         ]
         for future in as_completed(futures):
             descriptions.update(future.result())
@@ -245,6 +270,11 @@ def fill_missing_column_descriptions(
         col for col in columns if col.get("name") and lacks_description(col)
     ]
     generated = _generate_column_descriptions(undocumented, columns_profiling_samples)
+    missing = [col["name"] for col in undocumented if col["name"] not in generated]
+    if missing:
+        logger.warning(
+            "Table %s has columns without generated descriptions: %s", table_id, missing
+        )
     if not generated:
         return []
     written_ids = store_column_descriptions(table_id, generated)
@@ -263,6 +293,18 @@ def fill_missing_column_descriptions(
                 exc_info=True,
             )
     return written
+
+
+def fill_missing_table_description(table: dict[str, Any], description: str) -> None:
+    if not description or not store_missing_table_description(table["id"], description):
+        return
+    table["description"] = description
+    try:
+        refresh_catalog_embeddings([table["id"]])
+    except Exception:
+        logger.warning(
+            "Could not refresh catalog vector for table %s", table["id"], exc_info=True
+        )
 
 
 def column_attribute_specs(

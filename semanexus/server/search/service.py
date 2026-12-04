@@ -61,32 +61,14 @@ def resolve_object_types(objects: list[str] | None) -> set[str]:
 
 
 def rank_key(search_term: str) -> Any:
-    """Sort key: name contains every token, then synonym whole-word, then shorter names.
-
-    Matching is per-token (``created-at`` → ``created`` and ``at``), so the
-    name bucket must be too: the raw query as one needle would never be a
-    substring of ``created_at`` and every hit would sort by length alone.
-
-    The middle bucket reads as "has any alias" and is not one. By the time a row
-    reaches here :func:`_normalize_item` has replaced ``synonyms`` with
-    :func:`_matching_synonyms` of it, so a non-empty list means an alias matched
-    *this* query. That is what makes this agree with ``search._list_rank``,
-    which asks Postgres for ``synonym_hit`` and not for the presence of aliases:
-    ranking a Term by aliases it merely has would put every aliased Term above
-    every description hit, and the cap would then drop rows the count tab still
-    reports.
-    """
+    """Rank exact names and aliases first using the matching aliases for this query."""
     tokens = search_dal.search_tokens(search_term)
+    synonym_tokens = search_dal.synonym_word_tokens(search_term)
 
     def _key(item: dict[str, Any]) -> tuple[int, int, str]:
-        name = (item.get("name") or "").lower()
-        if tokens and all(token in name for token in tokens):
-            bucket = 0
-        elif item.get("synonyms"):
-            bucket = 1
-        else:
-            bucket = 2
-        return (bucket, len(name), name)
+        return search_dal.search_hit_rank(
+            item.get("name") or "", item.get("synonyms") or [], tokens, synonym_tokens
+        )
 
     return _key
 
@@ -115,7 +97,7 @@ def _synonym_rescue_budget(limit: int) -> int:
 
 
 def _fit_list_limit(
-    items: list[dict[str, Any]], *, search_term: str
+    items: list[dict[str, Any]], *, search_term: str, include_description: bool
 ) -> list[dict[str, Any]]:
     """Cap the ranked list at ``LIST_LIMIT`` without dropping synonym-only Terms.
 
@@ -134,20 +116,25 @@ def _fit_list_limit(
     limit = search_dal.LIST_LIMIT
     if len(items) <= limit:
         return items
-    kept = items[:limit]
-    kept_ids = {item["id"] for item in kept}
-    extras = [
-        item
-        for item in items[limit:]
-        if item.get("synonyms") and item["id"] not in kept_ids
-    ]
-    if not extras:
-        return kept
-    replaceable = [index for index, item in enumerate(kept) if not item.get("synonyms")]
-    for extra in extras[: _synonym_rescue_budget(limit)]:
-        if not replaceable:
-            break
-        kept[replaceable.pop()] = extra
+    tokens = search_dal.search_tokens(search_term)
+
+    def matches(value: str | None) -> bool:
+        text = search_dal.normalized_search_text(value or "")
+        return all(token in text for token in tokens)
+
+    aliases = []
+    text_hits = []
+    for item in items:
+        if item.get("synonyms") and not (
+            matches(item.get("name"))
+            or (include_description and matches(item.get("description")))
+        ):
+            aliases.append(item)
+        else:
+            text_hits.append(item)
+    budget = max(_synonym_rescue_budget(limit), limit - len(text_hits))
+    selected_aliases = aliases[:budget]
+    kept = text_hits[: limit - len(selected_aliases)] + selected_aliases
     kept.sort(key=key)
     return kept
 
@@ -328,7 +315,9 @@ def global_search(
         synonym_limit=_synonym_rescue_budget(search_dal.LIST_LIMIT),
     )
     items = [_normalize_item(row, synonym_tokens=synonym_tokens) for row in rows]
-    items = _fit_list_limit(items, search_term=prepared.stripped)
+    items = _fit_list_limit(
+        items, search_term=prepared.stripped, include_description=include_description
+    )
     return {"data": items, "count": len(items)}
 
 

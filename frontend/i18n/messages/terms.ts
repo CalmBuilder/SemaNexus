@@ -62,6 +62,7 @@ export default {
 	'Add Description': '添加描述',
 	'Business Glossary': '业务术语',
 	'Search Terms…': '搜索术语…',
+	Relevance: '相关性',
 	'Search terms': '搜索术语',
 	"Couldn't load terms": '无法加载术语',
 	Retry: '重试',

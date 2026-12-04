@@ -219,6 +219,7 @@ class ReactSQLAgent(BaseAgent):
                 assumptions=submission.assumptions,
                 result=submission.db_response.result,
                 sliced=bool(getattr(submission.db_response, "sliced", False)),
+                locale=state.get("locale"),
                 semantic_metadata={
                     "relevant_tables": path_state["relevant_tables"],
                     "custom_analyses_used": analyses_used,

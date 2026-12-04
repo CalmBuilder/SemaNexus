@@ -597,6 +597,22 @@ def store_column_distinct_ratios(table_id: str, ratios: dict[str, float]) -> Non
     )
 
 
+def store_missing_table_description(table_id: str, description: str) -> bool:
+    """Fill an empty table description, including the concurrent-edit check."""
+    return bool(
+        store().query_write(
+            update(s.catalog_table)
+            .where(
+                s.catalog_table.c.id == table_id,
+                s.catalog_table.c.description_certified.is_(False),
+                func.trim(func.coalesce(s.catalog_table.c.description, "")) == "",
+            )
+            .values(description=description)
+            .returning(s.catalog_table.c.id)
+        )
+    )
+
+
 def store_column_descriptions(table_id: str, descriptions: dict[str, str]) -> list[str]:
     """Write generated descriptions onto columns that lack a real one.
 

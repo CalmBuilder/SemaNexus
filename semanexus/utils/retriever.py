@@ -83,7 +83,10 @@ class Retriever:
         if vector is None:
             raise ValueError("Cannot search for a blank query.")
         where = (vdb_kwargs or {}).get("where")
-        hits = self.vdb.retrieval([vector], top_k=top_k, where=where)[0]
+        options: dict[str, Any] = {"where": where}
+        if vdb_kwargs and "metadata_ids" in vdb_kwargs:
+            options["metadata_ids"] = vdb_kwargs["metadata_ids"]
+        hits = self.vdb.retrieval([vector], top_k=top_k, **options)[0]
         return [
             {
                 "text": (hit.get("text") or "").strip(),

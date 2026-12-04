@@ -230,6 +230,46 @@ def test_search_is_case_insensitive_and_narrows_the_total_too(world) -> None:
     assert t.count_terms(search=f"{world.prefix}-ORD") == 1
 
 
+def test_physical_table_name_finds_the_linked_term_and_agrees_with_count(world) -> None:
+    physical = f"{world.prefix.replace('-', '_')}_etl_import_files"
+    world.table(physical)
+    target = world.term("导入文件", represents=(physical,))
+    assert [row["id"] for row in t.fetch_all_terms(search=physical)] == [target]
+    assert t.count_terms(search=physical) == 1
+    assert [row["id"] for row in t.fetch_all_terms(search=f"public.{physical}")] == [
+        target
+    ]
+    assert not t.fetch_all_terms(search=f"other.{physical}")
+
+
+def test_search_ranks_exact_alias_before_partial_matches_and_honors_explicit_sort(
+    world,
+) -> None:
+    world.table("orders")
+    partial = world.term("A导入文件数量", represents=("orders",))
+    exact = world.term("Z文件", represents=("orders",))
+    query = f"{world.prefix}导入文件"
+    store().query_write(
+        s.term.update().where(s.term.c.id == exact).values(synonyms=[query])
+    )
+    assert t.count_terms(search=query) == 2
+    assert [row["id"] for row in t.fetch_all_terms(search=query, limit=1)] == [exact]
+    assert [row["id"] for row in t.fetch_all_terms(search=query, skip=1, limit=1)] == [
+        partial
+    ]
+    assert [row["id"] for row in t.fetch_all_terms(search=query, sort_by="name")] == [
+        partial,
+        exact,
+    ]
+
+
+def test_ascii_query_finds_full_width_stored_name(world) -> None:
+    world.table("orders")
+    target = world.term("ＥＴＬ", represents=("orders",))
+    assert target in {row["id"] for row in t.fetch_all_terms(search="ETL")}
+    assert target in {row["id"] for row in t.fetch_all_terms(search="ＥＴＬ")}
+
+
 def test_paging_is_stable_and_covers_every_row(world) -> None:
     world.table("orders")
     for i in range(5):

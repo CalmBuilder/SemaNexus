@@ -164,12 +164,16 @@ class SiblingLine(NamedTuple):
     tables: tuple[dict, dict]
 
 
-def sibling_lines(ctx: ToolContext, tables: list[dict]) -> list[SiblingLine]:
+def sibling_lines(
+    ctx: ToolContext, tables: list[dict], *, table_scope: set[str] | None = None
+) -> list[SiblingLine]:
     """Build warnings for pairs that have not appeared in an observation."""
     lines: list[SiblingLine] = []
     pending: set[frozenset[str]] = set()
     ctx.counts_left = config.max_sibling_counts()
     catalog = _catalog(ctx) if tables else []
+    if table_scope is not None:
+        catalog = [table for table in catalog if str(table["id"]) in table_scope]
     for table in tables:
         for sibling in find_siblings(table, catalog):
             pair = frozenset((str(table["id"]), str(sibling.table["id"])))

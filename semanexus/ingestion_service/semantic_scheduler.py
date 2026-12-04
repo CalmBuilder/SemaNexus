@@ -42,7 +42,10 @@ import logging
 import time
 from datetime import timedelta
 
-from semanexus.infra.feature_flags import is_flag_enabled
+from semanexus.infra.feature_flags import (
+    is_flag_enabled,
+    read_semantic_content_language,
+)
 from semanexus.ingestion_service.connections import resolve_database_names
 from semanexus.ingestion_service.history import (
     RUN_FAILED,
@@ -55,6 +58,7 @@ from semanexus.ingestion_service.rules import replay_rules_in_thread
 from semanexus.ingestion_service.scheduler import IntervalScheduler
 from semanexus.semantic.cancellation import clear_cancel, request_cancel
 from semanexus.semantic.compile import run_semantic_compilation
+from semanexus.semantic.language import compilation_language
 from semanexus.semantic.pipeline import TableCompilationError
 
 logger = logging.getLogger(__name__)
@@ -167,6 +171,7 @@ class SemanticScheduler(IntervalScheduler):
         started = time.monotonic()
         succeeded = failed = 0
         total_tables = 0
+        language = await asyncio.to_thread(read_semantic_content_language)
         run_id = record_run_start()
         # Starts optimistic; only ever downgraded, never upgraded back — a
         # stop/disable after a real failure must still be recorded as failed,
@@ -203,9 +208,10 @@ class SemanticScheduler(IntervalScheduler):
 
                 try:
                     database_started = time.monotonic()
-                    tables_processed = await asyncio.to_thread(
-                        run_semantic_compilation, database_name
-                    )
+                    with compilation_language(language):
+                        tables_processed = await asyncio.to_thread(
+                            run_semantic_compilation, database_name
+                        )
                     succeeded += 1
                     total_tables += tables_processed
                     # "compiled", not "processed": the count is tables that

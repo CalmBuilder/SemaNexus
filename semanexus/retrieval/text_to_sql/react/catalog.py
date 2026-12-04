@@ -65,7 +65,15 @@ from semanexus.dal.datasources import (
     fetch_schema_ids_for_database,
     fetch_tables_by_ids,
 )
-from semanexus.dal.search import fetch_global_search, search_tokens
+from semanexus.dal.search import (
+    fetch_global_search,
+    fetch_qualified_table_hits,
+    fetch_vector_scope_ids,
+    search_hit_rank,
+    search_tokens,
+    synonym_matches_tokens,
+    synonym_word_tokens,
+)
 from semanexus.dal.terms import fetch_semantic_coverage, fetch_term_table_pairs
 from semanexus.infra.feature_flags import is_flag_enabled
 from semanexus.retrieval.data_access.candidates import _get_candidates_information
@@ -129,6 +137,12 @@ _IDENTIFIER_RE = re.compile(r"^(?=.*[_\-\d]|.+[A-Z]).+$")
 # A name quoted the way SQL quotes an identifier, in backticks or double quotes.
 _QUOTED_RE = re.compile(r"`([^`]+)`|\"([^\"]+)\"")
 
+# SQL identifiers may begin with a Unicode letter or underscore, but not a digit.
+_SQL_NAME = r'(?:"(?:[^"]|"")+"|`(?:[^`]|``)+`|[^\W\d][\w$]*)'
+_QUALIFIED_RE = re.compile(
+    rf"(?<![\w.`\"])({_SQL_NAME})\s*\.\s*({_SQL_NAME})(?![\w.`\"])"
+)
+
 #: What a name quoted in the question or its evidence is searched against.
 _QUOTED_NAME_TYPES = {LABEL_TERM, LABEL_COLUMN_ATTRIBUTE, *_PHYSICAL_LABELS.values()}
 
@@ -174,6 +188,23 @@ def _identifier_words(query: str) -> list[str]:
     return list(dict.fromkeys(words))
 
 
+def _qualified_names(text: str) -> list[tuple[str, str, bool, bool]]:
+    """Extract SQL schema.table names, retaining identifier quoting and case."""
+    found: list[tuple[str, str, bool, bool]] = []
+    for match in _QUALIFIED_RE.finditer(text):
+        parts = match.groups()
+        values = []
+        quoted = []
+        for part in parts:
+            is_quoted = part[0] in ('"', "`")
+            quoted.append(is_quoted)
+            values.append(
+                part[1:-1].replace(part[0] * 2, part[0]) if is_quoted else part
+            )
+        found.append((values[0], values[1], quoted[0], quoted[1]))
+    return list(dict.fromkeys(found))
+
+
 def _word_token_lists(word: str) -> list[list[str]]:
     """Token lists to search *word* by, each tried only when the one before found nothing.
 
@@ -188,7 +219,12 @@ def _word_token_lists(word: str) -> list[list[str]]:
     return [whole, pieces]
 
 
-def _meaning_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]:
+def _meaning_hits(
+    ctx: ToolContext,
+    query: str,
+    labels: list[str],
+    scope: dict[str, list[str]] | None = None,
+) -> list[dict]:
     return list(
         _get_candidates_information(
             get_semantic_objects_retriever(),
@@ -196,12 +232,16 @@ def _meaning_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]
             list_of_semantic=labels,
             database_name=ctx.database_name,
             per_label_k={label: _PER_LABEL_K.get(label, 5) for label in labels},
+            **({"candidate_ids_by_label": scope} if scope is not None else {}),
         )
     )
 
 
 def _uncovered_physical_hits(
-    ctx: ToolContext, query: str, labels: list[str]
+    ctx: ToolContext,
+    query: str,
+    labels: list[str],
+    scope: dict[str, list[str]] | None = None,
 ) -> list[dict]:
     """Tables and columns by meaning that no Term or ColumnAttribute stands for.
 
@@ -218,6 +258,7 @@ def _uncovered_physical_hits(
             list_of_semantic=physical,
             database_name=ctx.database_name,
             per_label_k={label: _PHYSICAL_SEARCH_K[label] for label in physical},
+            **({"candidate_ids_by_label": scope} if scope is not None else {}),
         )
     )
     covered_columns, covered_tables = fetch_semantic_coverage(
@@ -259,20 +300,59 @@ def _names_found(
 ) -> list[dict]:
     if not tokens:
         return []
-    return [
-        row
-        for types, data_ids in _name_scopes(object_types, schema_ids)
-        for row in fetch_global_search(
+    found: list[dict] = []
+    alias_tokens = synonym_word_tokens(" ".join(tokens))
+    for types, data_ids in _name_scopes(object_types, schema_ids):
+        rows = fetch_global_search(
             tokens,
             types,
             include_description=include_description,
             data_ids=data_ids,
+            semantic_schema_ids=schema_ids or None,
+            synonym_tokens=alias_tokens if LABEL_TERM in types else None,
             limit=_NAME_SEARCH_LIMIT,
+            synonym_limit=_NAME_SEARCH_LIMIT,
         )
-    ]
+        rows.sort(
+            key=lambda row: search_hit_rank(
+                row.get("name") or "",
+                [
+                    alias
+                    for alias in row.get("synonyms") or []
+                    if synonym_matches_tokens(alias, alias_tokens)
+                ],
+                tokens,
+                alias_tokens,
+            )
+        )
+        found.extend(rows[:_NAME_SEARCH_LIMIT])
+    return found
 
 
-def _name_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]:
+def _lookup_qualified_tables(ctx: ToolContext, query: str) -> list[dict]:
+    """Only real schema.table pairs can narrow a question's candidate scope."""
+    qualified = _qualified_names(f"{query}\n{ctx.question}\n{ctx.evidence}")
+    rows: list[dict] = []
+    for schema, table, schema_quoted, table_quoted in qualified:
+        rows.extend(
+            fetch_qualified_table_hits(
+                ctx.database_name,
+                schema,
+                table,
+                schema_quoted=schema_quoted,
+                table_quoted=table_quoted,
+            )
+        )
+    return list({(row["label"], row["id"]): row for row in rows}.values())
+
+
+def _name_hits(
+    ctx: ToolContext,
+    query: str,
+    labels: list[str],
+    *,
+    qualified_tables: list[dict] | None = None,
+) -> list[dict]:
     """Substring hits on names: the whole query, then each name in it.
 
     The whole query has to match every token in one name or one description,
@@ -295,7 +375,8 @@ def _name_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]:
     }
     query_quoted = [name.lower() for name in _quoted_names(query)]
     episode_quoted: list[str] = []
-    if not ctx.quoted_names_searched:
+    search_episode = not ctx.quoted_names_searched
+    if search_episode:
         ctx.quoted_names_searched = True
         episode_quoted = [
             name.lower() for name in _quoted_names(f"{ctx.question}\n{ctx.evidence}")
@@ -313,7 +394,21 @@ def _name_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]:
         fetch_schema_ids_for_database(ctx.database_name) if ctx.database_name else []
     )
 
-    raw: list[dict] = []
+    # An explicitly selected database with no catalogued schema is empty; it
+    # must not silently turn into an unscoped search of all databases.
+    if ctx.database_name and not schema_ids:
+        return []
+
+    if qualified_tables is None:
+        qualified_tables = _lookup_qualified_tables(ctx, query)
+    exact_tables = qualified_tables if Labels.TABLE in physical else []
+    if qualified_tables:
+        # Keep other names from the question, but narrow their lookup to the
+        # explicitly named schemas before applying the search limit.
+        schema_ids = list(
+            dict.fromkeys(str(row["schema_id"]) for row in qualified_tables)
+        )
+    raw: list[dict] = [{**row, "exact_name": True} for row in exact_tables]
     for token_lists, include_description, object_types in searches:
         for tokens in token_lists:
             found = _names_found(
@@ -322,10 +417,31 @@ def _name_hits(ctx: ToolContext, query: str, labels: list[str]) -> list[dict]:
                 schema_ids,
                 include_description=include_description,
             )
+            alias_tokens = synonym_word_tokens(" ".join(tokens))
+            for row in found:
+                matching = [
+                    alias
+                    for alias in row.get("synonyms") or []
+                    if synonym_matches_tokens(alias, alias_tokens)
+                ]
+                row["exact_name"] = (
+                    search_hit_rank(
+                        row.get("name") or "", matching, tokens, alias_tokens
+                    )[0]
+                    <= 1
+                )
             raw += found
             if found:
                 break
-    hits = [{"id": h["id"], "label": h["label"], "name": h.get("name")} for h in raw]
+    hits = [
+        {
+            "id": h["id"],
+            "label": h["label"],
+            "name": h.get("name"),
+            "exact_name": h["exact_name"],
+        }
+        for h in raw
+    ]
     extra = expand_info([{"id": h["id"], "label": h["label"]} for h in hits])
     for hit in hits:
         hit.update(extra.get(hit["id"]) or extra.get(str(hit["id"])) or {})
@@ -356,7 +472,7 @@ def _hit_table_ids(hit: dict) -> list[str]:
 
 
 def _resolve_tables(
-    ctx: ToolContext, hits: list[dict]
+    ctx: ToolContext, hits: list[dict], table_scope: set[str] | None = None
 ) -> tuple[list[str], dict[str, set[str]]]:
     """Tables the hits live on, in hit order, plus which columns each matched.
 
@@ -373,7 +489,9 @@ def _resolve_tables(
     term_tables: dict[str, list[str]] = {}
     if term_ids:
         for pair in fetch_term_table_pairs(
-            term_ids=term_ids, database_name=ctx.database_name
+            term_ids=term_ids,
+            database_name=ctx.database_name,
+            table_ids=sorted(table_scope) if table_scope is not None else None,
         ):
             if pair.get("path") != REL_REPRESENTS:
                 continue
@@ -399,7 +517,11 @@ def _resolve_tables(
             ids = _hit_table_ids(hit)
             if label == Labels.COLUMN and ids and hit.get("name"):
                 matched.setdefault(ids[0], set()).add(str(hit["name"]))
-        table_ids += [tid for tid in ids if tid not in table_ids]
+        table_ids.extend(
+            tid
+            for tid in ids
+            if tid not in table_ids and (table_scope is None or tid in table_scope)
+        )
     return table_ids, matched
 
 
@@ -758,12 +880,19 @@ class _JoinRoute(NamedTuple):
 
 
 def _join_lines(
-    ctx: ToolContext, new_tables: list[dict], table_ids: list[str]
+    ctx: ToolContext,
+    new_tables: list[dict],
+    table_ids: list[str],
+    table_scope: set[str] | None = None,
 ) -> list[_JoinRoute]:
     """Find routes involving a result table and another visible or new table."""
     lines: list[_JoinRoute] = []
     candidates: dict[frozenset[str], tuple[dict, dict]] = {}
-    others = list(ctx.seen_tables.values()) + new_tables
+    others = [
+        table
+        for tid, table in ctx.seen_tables.items()
+        if table_scope is None or tid in table_scope
+    ] + new_tables
     # A later search can retry a clipped route by finding either endpoint.
     revisit = [ctx.seen_tables[tid] for tid in table_ids if tid in ctx.seen_tables]
     for table in new_tables + revisit:
@@ -778,10 +907,16 @@ def _join_lines(
         table, other = candidates[pair]
         anchor = _anchor_column_id(table)
         dest = _anchor_column_id(other)
-        hops = find_join_path(anchor, dest) if anchor and dest else []
+        hops = (
+            find_join_path(anchor, dest, table_scope=table_scope)
+            if anchor and dest
+            else []
+        )
         if not hops:
-            ctx.joined_pairs.add(pair)
-            ctx.deferred_join_pairs.pop(pair, None)
+            # A wider search can find a route through tables outside this scope.
+            if table_scope is None:
+                ctx.joined_pairs.add(pair)
+                ctx.deferred_join_pairs.pop(pair, None)
             continue
         dialect = _dialect(ctx, table.get("database_name") or ctx.database_name)
         line = f"JOIN {_qualified(table)} ↔ {_qualified(other)}: " + " → ".join(
@@ -886,13 +1021,24 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
     if not query:
         return "Error: query is empty. Say what you are looking for."
     labels = resolve_kinds(kinds)
+    qualified_tables = _lookup_qualified_tables(ctx, query)
+    scope = (
+        fetch_vector_scope_ids(
+            list(dict.fromkeys(str(row["schema_id"]) for row in qualified_tables))
+        )
+        if qualified_tables
+        else None
+    )
+    name_hits = _name_hits(ctx, query, labels, qualified_tables=qualified_tables)
     hits = _merge_hits(
-        _meaning_hits(ctx, query, labels),
-        _uncovered_physical_hits(ctx, query, labels),
-        _name_hits(ctx, query, labels),
+        [hit for hit in name_hits if hit.get("exact_name")],
+        _meaning_hits(ctx, query, labels, scope),
+        _uncovered_physical_hits(ctx, query, labels, scope),
+        name_hits,
     )
 
-    table_ids, matched = _resolve_tables(ctx, hits)
+    table_scope = set(scope.get(Labels.TABLE, [])) if scope is not None else None
+    table_ids, matched = _resolve_tables(ctx, hits, table_scope)
     new_ids = [tid for tid in table_ids if tid not in ctx.seen_tables]
     # Filtered before the limit, so a table from another database never takes
     # the place of one from this database.
@@ -946,13 +1092,14 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
             (certified if hit.get("certified") else definitions).append(entry)
     named: list[tuple[str, set[tuple[str | None, str | None]]]] = list(certified)
     named += [(new_blocks[str(t["id"])], own(t)) for t in new_tables]
-    join_routes = _join_lines(ctx, new_tables, table_ids)
+    join_routes = _join_lines(ctx, new_tables, table_ids, table_scope)
     named += [(route.line, _hop_tables(route.hops)) for route in join_routes]
     sibling_warnings = (
         sibling_lines(
             ctx,
             new_tables
             + [ctx.seen_tables[tid] for tid in table_ids if tid in ctx.seen_tables],
+            table_scope=table_scope,
         )
         if config.siblings_enabled()
         else []

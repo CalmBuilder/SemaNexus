@@ -92,6 +92,15 @@ def test_synonym_matches_nothing_when_there_are_no_tokens() -> None:
     assert synonym_matches_tokens("Business Unit", []) is False
 
 
+def test_mixed_chinese_aliases_keep_both_languages_and_word_boundaries() -> None:
+    tokens = synonym_word_tokens("ＥＴＬ导入文件")
+    assert tokens == ["etl", "导入文件"]
+    assert synonym_matches_tokens("ETL 导入文件", tokens)
+    assert synonym_matches_tokens("ＥＴＬ导入文件", tokens)
+    assert not synonym_matches_tokens("ETL 支付记录", tokens)
+    assert not synonym_matches_tokens("METL 导入文件", tokens)
+
+
 def test_search_object_type_uses_labels_and_the_view_table_type() -> None:
     assert search_object_type("Term") == "Term"
     assert search_object_type("ColumnAttribute") == "ColumnAttribute"

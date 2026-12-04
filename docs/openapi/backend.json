@@ -1,6 +1,113 @@
 {
   "components": {
     "schemas": {
+      "ApplyBody": {
+        "properties": {
+          "action": {
+            "const": "apply",
+            "title": "Action",
+            "type": "string"
+          },
+          "selection": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Selection",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "selection"
+        ],
+        "title": "ApplyBody",
+        "type": "object"
+      },
+      "Batch": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "selected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "preview",
+              "applied",
+              "rolled_back"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          },
+          "vectors": {
+            "title": "Vectors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created",
+          "table_id",
+          "candidates",
+          "selected",
+          "vectors"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
+      "BatchSummary": {
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "preview",
+              "applied",
+              "rolled_back"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created"
+        ],
+        "title": "BatchSummary",
+        "type": "object"
+      },
       "Body_import_model_api_model_import_post": {
         "properties": {
           "file": {
@@ -17,6 +124,128 @@
           }
         },
         "title": "Body_import_model_api_model_import_post",
+        "type": "object"
+      },
+      "Candidate": {
+        "properties": {
+          "affects_index": {
+            "title": "Affects Index",
+            "type": "boolean"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "certified": {
+            "title": "Certified",
+            "type": "boolean"
+          },
+          "field": {
+            "enum": [
+              "name",
+              "description"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "Table",
+              "Column",
+              "Term",
+              "ColumnAttribute",
+              "SqlAttribute"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "generated",
+              "manual",
+              "imported",
+              "fallback",
+              "unknown"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "sql_tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sql Tables",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "review",
+              "protected",
+              "fallback",
+              "already_chinese",
+              "cross_database",
+              "multiple_columns",
+              "name_conflict",
+              "missing_translation",
+              "missing_sql"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "kind",
+          "field",
+          "label",
+          "before",
+          "after",
+          "source",
+          "certified",
+          "status",
+          "tables",
+          "affects_index"
+        ],
+        "title": "Candidate",
         "type": "object"
       },
       "ChatCancelResponse": {
@@ -2886,6 +3115,30 @@
         "title": "ListResponse[Zone]",
         "type": "object"
       },
+      "LocalizationOptions": {
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/BatchSummary"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableChoice"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables",
+          "batches"
+        ],
+        "title": "LocalizationOptions",
+        "type": "object"
+      },
       "ModelFormat": {
         "description": "Serialisation dialect of an exchanged model document.",
         "enum": [
@@ -3463,6 +3716,20 @@
         "title": "PqlAnalysisCreate",
         "type": "object"
       },
+      "PreviewBody": {
+        "properties": {
+          "table_id": {
+            "minLength": 1,
+            "title": "Table Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_id"
+        ],
+        "title": "PreviewBody",
+        "type": "object"
+      },
       "PublicConnection": {
         "additionalProperties": true,
         "description": "A UI-managed connection with its credentials stripped.\n\n``connection`` is absent from the delete response, which echoes only the\ndatabase name it tore down; the list and create reads carry the full\ncredential-free config.",
@@ -3488,6 +3755,20 @@
           "database_name"
         ],
         "title": "PublicConnection",
+        "type": "object"
+      },
+      "RollbackBody": {
+        "properties": {
+          "action": {
+            "const": "rollback",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "RollbackBody",
         "type": "object"
       },
       "Rule": {
@@ -4782,6 +5063,34 @@
           "status"
         ],
         "title": "StatusResponse",
+        "type": "object"
+      },
+      "TableChoice": {
+        "properties": {
+          "database_name": {
+            "title": "Database Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema_name": {
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "schema_name",
+          "database_name"
+        ],
+        "title": "TableChoice",
         "type": "object"
       },
       "TableColumns": {
@@ -6428,7 +6737,7 @@
   },
   "info": {
     "title": "SemaNexus API",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8923,6 +9232,205 @@
         ]
       }
     },
+    "/api/semantic-compilation/localization": {
+      "get": {
+        "description": "List the catalog tables and the recent localization batches for a selected table.",
+        "operationId": "options_api_semantic_compilation_localization_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "table_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Table Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalizationOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Options",
+        "tags": [
+          "semantic-compilation"
+        ]
+      },
+      "post": {
+        "description": "Prepare a preview of Simplified Chinese translations from catalog metadata.",
+        "operationId": "preview_api_semantic_compilation_localization_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "semantic-compilation"
+        ]
+      }
+    },
+    "/api/semantic-compilation/localization/{batch_id}": {
+      "get": {
+        "description": "Read a saved localization preview or receipt.",
+        "operationId": "batch_detail_api_semantic_compilation_localization__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Detail",
+        "tags": [
+          "semantic-compilation"
+        ]
+      },
+      "post": {
+        "description": "Apply selected preview changes or restore the batch's prior text and vectors.",
+        "operationId": "apply_or_rollback_api_semantic_compilation_localization__batch_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "apply": "#/components/schemas/ApplyBody",
+                    "rollback": "#/components/schemas/RollbackBody"
+                  },
+                  "propertyName": "action"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ApplyBody"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RollbackBody"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Or Rollback",
+        "tags": [
+          "semantic-compilation"
+        ]
+      }
+    },
     "/api/semantic-compilation/reset": {
       "post": {
         "description": "Ask the ingestion service to rebuild the semantic layer.\n\nThe service deletes the semantic nodes and embeddings and compiles them\nagain, so the layer is rebuilt without waiting for the next scheduled run.\nWith ``database_name`` only that database's layer is deleted; without it,\nevery database's.",
@@ -9863,11 +10371,11 @@
     },
     "/api/terms": {
       "get": {
-        "description": "Return Term nodes.\n\n*query*, when given, filters to terms whose name contains it\n(case-insensitive).\n\nTerms come back ordered by *sort_by* (name by default, reversed with\n*descending*; ties fall back to name), and *skip*/*limit* select one page\nof that order. The ``filter_*`` parameters narrow the list: a term must\nmatch one value of every group given. ``total`` reports how many match in full, so a caller knows\nwhen to stop asking. Omitting *limit* returns every matching term.\n\nEach returned term carries its resolved ``zones``, so the Terms list\nand the Exploration graph can render Zone chips from this single\nresponse without a separate per-page zones request.\n\n``column_attribute_counts``, ``sql_attribute_counts`` and\n``related_counts`` are per-term breakdowns (``[{term_id, count}, ...]``)\nthat let the Terms list render per-card badges without an N+1 fetch, and\ncover the terms on this page (see ``service.list_terms_page``). The\nunderlying ColumnAttribute/SqlAttribute nodes are fetched separately, only\nfor the focused Term, via ``/terms/{term_id}/column-attributes`` and\n``/terms/{term_id}/sql-attributes`` below \u2014 this endpoint stays\ncounts-only so the Terms list never pulls attribute nodes it won't show.",
+        "description": "Return Term nodes.\n\n*query*, when given, filters to terms whose name contains it\n(case-insensitive).\n\nTerms come back ordered by *sort_by* (search relevance or name by default, reversed with\n*descending*; ties fall back to name), and *skip*/*limit* select one page\nof that order. The ``filter_*`` parameters narrow the list: a term must\nmatch one value of every group given. ``total`` reports how many match in full, so a caller knows\nwhen to stop asking. Omitting *limit* returns every matching term.\n\nEach returned term carries its resolved ``zones``, so the Terms list\nand the Exploration graph can render Zone chips from this single\nresponse without a separate per-page zones request.\n\n``column_attribute_counts``, ``sql_attribute_counts`` and\n``related_counts`` are per-term breakdowns (``[{term_id, count}, ...]``)\nthat let the Terms list render per-card badges without an N+1 fetch, and\ncover the terms on this page (see ``service.list_terms_page``). The\nunderlying ColumnAttribute/SqlAttribute nodes are fetched separately, only\nfor the focused Term, via ``/terms/{term_id}/column-attributes`` and\n``/terms/{term_id}/sql-attributes`` below \u2014 this endpoint stays\ncounts-only so the Terms list never pulls attribute nodes it won't show.",
         "operationId": "list_terms_api_terms_get",
         "parameters": [
           {
-            "description": "Case-insensitive substring filter on the term name.",
+            "description": "Find terms by name, alias, or represented physical table name.",
             "in": "query",
             "name": "query",
             "required": false,
@@ -9880,28 +10388,34 @@
                   "type": "null"
                 }
               ],
-              "description": "Case-insensitive substring filter on the term name.",
+              "description": "Find terms by name, alias, or represented physical table name.",
               "title": "Query"
             }
           },
           {
-            "description": "What to order the terms by.",
+            "description": "Explicit sort; by default search results are ordered by relevance.",
             "in": "query",
             "name": "sort_by",
             "required": false,
             "schema": {
-              "default": "name",
-              "description": "What to order the terms by.",
-              "enum": [
-                "name",
-                "certification",
-                "attributes",
-                "column_attributes",
-                "sql_attributes",
-                "related_terms"
+              "anyOf": [
+                {
+                  "enum": [
+                    "name",
+                    "certification",
+                    "attributes",
+                    "column_attributes",
+                    "sql_attributes",
+                    "related_terms"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "title": "Sort By",
-              "type": "string"
+              "description": "Explicit sort; by default search results are ordered by relevance.",
+              "title": "Sort By"
             }
           },
           {

@@ -36,8 +36,7 @@ class TermColumnRef(BaseModel):
     display_name: str = Field(
         ...,
         description=(
-            "User-friendly ColumnAttribute label with spaces between words "
-            "(e.g. Order Date, Total Amount)."
+            "User-friendly label in the requested language (e.g. Order Date or 订单日期)."
         ),
     )
 
@@ -57,11 +56,17 @@ class RawTermProposal(BaseModel):
     name: str = Field(
         ...,
         description=(
-            "User-friendly business Term name with spaces between words "
-            "(e.g. Purchase Order)."
+            "User-friendly business Term name (e.g. Purchase Order or 采购订单)."
         ),
     )
     description: str = Field(default="", description="Short business definition.")
+    synonyms: list[str] = Field(
+        default_factory=list, description="Evidence-based alternate names."
+    )
+    group_columns: list[str] = Field(
+        default_factory=list,
+        description="Exact physical columns belonging to a secondary Term in a wide table.",
+    )
     attributes: list[TermColumnRef] = Field(
         default_factory=list,
         description=(
@@ -74,6 +79,10 @@ class RawTableTermsResult(BaseModel):
     """LLM output: Terms and column assignments for a single physical table."""
 
     model_config = ConfigDict(extra="forbid")
+
+    table_description: str = Field(
+        default="", description="One sentence about the table's grain and purpose."
+    )
 
     terms: list[RawTermProposal] = Field(
         ...,
@@ -97,9 +106,16 @@ class TableTermsResult(BaseModel):
     """Sanitized Terms and column assignments for a single physical table."""
 
     terms: list[TermProposal] = Field(...)
+    table_description: str = ""
     # Why these Terms are a deterministic placeholder rather than the model's
     # proposal; ``None`` when the model produced them.
     fallback_reason: str | None = None
+
+
+class ColumnDisplayNamesResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    attributes: list[TermColumnRef] = Field(default_factory=list)
 
 
 class SeedSelectionResult(BaseModel):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -19,6 +20,7 @@ from pydantic import Field
 from semanexus.retrieval.text_to_sql.react import config
 from semanexus.retrieval.text_to_sql.react.answer_numbers import (
     contradicted_numbers,
+    numbers_in,
 )
 from semanexus.utils.llm_invoke import (
     StrictLLMOutputModel,
@@ -68,7 +70,9 @@ Rules:
   explain how the question was read. Never quote a figure from them: a number may
   appear in the answer only if the executed rows hold it or it follows from them.
 - Preserve row keys: for a multi-row comparison, pair every stated value with the
-  key from the same row. Do not move values between rows.
+  key from the same row. Keep category labels, names and codes exactly as returned,
+  even when the answer uses a different language. Do not translate, rename or
+  infer the geography of a category. Do not move values between rows.
 - Lead comparisons with the values, signed difference, and unit when those are
   available. Do not invent a unit.
 - Preserve distinctions present in the rows or reviewed metadata, including
@@ -116,34 +120,58 @@ def _row_text(row: dict[str, Any]) -> str:
     return ", ".join(f"{column} = {_format_value(v)}" for column, v in row.items())
 
 
-def deterministic_answer(rows: list[dict[str, Any]], *, complete: bool = True) -> str:
+def deterministic_answer(
+    rows: list[dict[str, Any]], *, complete: bool = True, locale: str | None = None
+) -> str:
     """A grounded answer built only from the rows.
 
     Used when synthesis is unavailable, fails, or cannot be verified. It states
     each value next to its column, one row per line, so a reader can check it
     against the attached result.
     """
+    chinese = locale == "zh-CN"
     if not rows:
-        return "The executed query returned no matching rows."
+        return (
+            "查询没有返回匹配的记录。"
+            if chinese
+            else "The executed query returned no matching rows."
+        )
     if len(rows) == 1 and complete:
-        return f"The executed result is: {_row_text(rows[0])}."
+        values = _row_text(rows[0])
+        return (
+            f"查询结果为 {values}。"
+            if chinese
+            else f"The executed result is: {values}."
+        )
 
     shown = rows[:_FALLBACK_ROW_LIMIT]
     if not complete:
-        head = f"Only part of the result is available. The first {len(shown)} rows are:"
+        head = (
+            f"当前只返回部分结果。以下是前 {len(shown)} 行。"
+            if chinese
+            else f"Only part of the result is available. The first {len(shown)} rows are:"
+        )
     elif len(shown) == len(rows):
-        head = f"The executed query returned {len(rows)} rows:"
+        head = (
+            f"查询共返回 {len(rows)} 行。"
+            if chinese
+            else f"The executed query returned {len(rows)} rows:"
+        )
     else:
         head = (
-            f"The executed query returned {len(rows)} rows. The first {len(shown)} are:"
+            f"查询共返回 {len(rows)} 行。以下是前 {len(shown)} 行。"
+            if chinese
+            else f"The executed query returned {len(rows)} rows. The first {len(shown)} are:"
         )
     lines = "\n".join(f"- {_row_text(row)}" for row in shown)
     if len(shown) == len(rows) and complete:
         return f"{head}\n{lines}"
-    return (
-        f"{head}\n{lines}\n\n"
-        "The attached result rows are the source of truth for the full set."
+    notice = (
+        "请以随附的查询结果为准。"
+        if chinese
+        else "The attached result rows are the source of truth for the full set."
     )
+    return f"{head}\n{lines}\n\n{notice}"
 
 
 def _result_payload(
@@ -234,18 +262,68 @@ def _write(llm: Any, messages: list[BaseMessage]) -> str | None:
     return answer.response.strip() or None
 
 
-def _correction(previous: str, contradicted: list[str]) -> list[BaseMessage]:
-    """Turns that send an answer back with the numbers its rows do not hold."""
+def _missing_group_labels(response: str, rows: list[dict[str, Any]]) -> list[str]:
+    """Literal labels omitted from a short answer that reports every group's figures."""
+    if not 2 <= len(rows) <= _FALLBACK_ROW_LIMIT:
+        return []
+    cited = {
+        round(value, 6)
+        for quantity in numbers_in(response)
+        if not quantity.year and not quantity.after_rank_word
+        for number, _ in quantity.readings
+        for value in (number, number / quantity.scale)
+    }
+    if not all(
+        any(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and round(value, 6) in cited
+            for value in row.values()
+        )
+        for row in rows
+    ):
+        return []
+    missing = []
+    for key in rows[0]:
+        labels = [row.get(key) for row in rows]
+        if not all(
+            isinstance(label, str)
+            and any(char.isalpha() for char in label)
+            and not re.match(r"^\d{4}[-/]", label)
+            for label in labels
+        ) or len(set(labels)) != len(rows):
+            continue
+        missing.extend(
+            label
+            for label in labels
+            if not re.search(
+                rf"(?<![a-zA-Z0-9_]){re.escape(label)}(?![a-zA-Z0-9_])",
+                response,
+            )
+        )
+    return list(dict.fromkeys(missing))
+
+
+def _correction(
+    previous: str, contradicted: list[str], missing_labels: list[str]
+) -> list[BaseMessage]:
+    """Send the model back to the returned values and literal row labels."""
+    instructions = []
+    if contradicted:
+        instructions.append(
+            f"Your answer cites {', '.join(contradicted)}, which the executed "
+            "rows neither contain nor add up to. Rewrite the answer from "
+            "executed_result: state the values the rows hold, and drop any "
+            "figure you cannot tie to a row."
+        )
+    if missing_labels:
+        instructions.append(
+            f"Use these exact row labels: {json.dumps(missing_labels, ensure_ascii=False)}. "
+            "Keep each figure paired with its own label and leave the labels untranslated."
+        )
     return [
         AIMessage(content=json.dumps({"response": previous}, ensure_ascii=False)),
-        HumanMessage(
-            content=(
-                f"Your answer cites {', '.join(contradicted)}, which the executed "
-                "rows neither contain nor add up to. Rewrite the answer from "
-                "executed_result: state the values the rows hold, and drop any "
-                "figure you cannot tie to a row."
-            )
-        ),
+        HumanMessage(content="\n".join(instructions)),
     ]
 
 
@@ -264,6 +342,7 @@ def synthesize_answer(
     result: list[Any] | None,
     sliced: bool = False,
     semantic_metadata: Any = None,
+    locale: str | None = None,
 ) -> str:
     """Return prose written from executed rows, with a deterministic fallback.
 
@@ -282,10 +361,11 @@ def synthesize_answer(
         # spent); a query that ran and matched nothing returns ``["[]"]``. There
         # are no rows to ground in, so claiming "no matching rows" would be false.
         _outcome("not_run", 0)
-        return draft.strip() or _NOT_RUN
+        not_run = "查询尚未执行，目前没有结果。" if locale == "zh-CN" else _NOT_RUN
+        return draft.strip() or not_run
     rows = rows_from_result(result)
     result_payload, complete = _result_payload(rows, sliced=sliced)
-    fallback = deterministic_answer(rows, complete=complete)
+    fallback = deterministic_answer(rows, complete=complete, locale=locale)
     if not config.answer_synthesis_enabled():
         _outcome("disabled", len(rows))
         return draft.strip() or fallback
@@ -300,7 +380,12 @@ def synthesize_answer(
         # A database-truncated result is partial for the reader too, so a total
         # the draft states may not cover every row. A result only too large for
         # the model's preview is whole in the attached rows and needs no notice.
-        return f"{kept}\n\n{_SLICED_NOTICE}" if sliced else kept
+        notice = (
+            "数据库仅返回了部分结果，上面的数字可能未覆盖全部记录。"
+            if locale == "zh-CN"
+            else _SLICED_NOTICE
+        )
+        return f"{kept}\n\n{notice}" if sliced else kept
 
     payload = {
         "question": question,
@@ -309,8 +394,14 @@ def synthesize_answer(
         "executed_result": result_payload,
         "reviewed_semantic_metadata": _semantic_context(semantic_metadata, sql),
     }
+    prompt = _SYSTEM_PROMPT
+    if locale == "zh-CN":
+        prompt += (
+            "\nWrite the prose in Simplified Chinese. Keep row labels, identifiers "
+            "and numerical values as returned by SQL.\n"
+        )
     messages: list[BaseMessage] = [
-        SystemMessage(content=_SYSTEM_PROMPT),
+        SystemMessage(content=prompt),
         HumanMessage(content=json.dumps(payload, ensure_ascii=False, default=str)),
     ]
 
@@ -322,14 +413,21 @@ def synthesize_answer(
         _outcome("model_failed_fallback", len(rows))
         return fallback
     contradicted = contradicted_numbers(response, rows, question, sql, assumptions)
-    if not contradicted:
+    missing_labels = _missing_group_labels(response, rows)
+    if not contradicted and not missing_labels:
         _outcome("synthesized", len(rows))
         return response
 
-    logger.warning("Synthesized answer contradicts its rows: %s", contradicted)
-    retry = _write(llm, messages + _correction(response, contradicted))
-    if retry is not None and not contradicted_numbers(
-        retry, rows, question, sql, assumptions
+    logger.warning(
+        "Synthesized answer has unsupported figures %s or missing row labels %s",
+        contradicted,
+        missing_labels,
+    )
+    retry = _write(llm, messages + _correction(response, contradicted, missing_labels))
+    if (
+        retry is not None
+        and not contradicted_numbers(retry, rows, question, sql, assumptions)
+        and not _missing_group_labels(retry, rows)
     ):
         _outcome("synthesized_after_retry", len(rows))
         return retry

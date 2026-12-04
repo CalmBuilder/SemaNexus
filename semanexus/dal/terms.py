@@ -47,6 +47,7 @@ from semanexus.catalog.constants import Edges, Labels
 from semanexus.dal import schema as s
 from semanexus.dal.attributes import fetch_column_attribute_columns_map
 from semanexus.dal.datasources import fetch_col_table_contexts
+from semanexus.dal.search import term_search_match, term_search_order
 from semanexus.dal.session import store, write_transaction
 from semanexus.dal.tags import TARGET_COLUMN_ATTRIBUTE, TARGET_TERM, fetch_tags_map
 from semanexus.dal.term_families import attribute_family_prefix
@@ -148,13 +149,7 @@ def _semantic_terms(
     if term_id is not None:
         conditions.append(s.term.c.id == term_id)
     if search:
-        # Escaped: the caller means a literal substring. Unescaped, `_`
-        # matches any character (so `customer_id` also finds `customerXid`)
-        # and a lone `%` returns the entire glossary.
-        needle = (
-            search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        )
-        conditions.append(s.term.c.name.ilike(f"%{needle}%", escape="\\"))
+        conditions.append(term_search_match(search))
     if filters is not None:
         conditions.extend(
             _filter_conditions(filters, _scope_table_ids(zone_ids, data_ids_by_zone))
@@ -686,6 +681,34 @@ def fetch_fallback_term_names(table_ids: list[str]) -> list[str]:
     return sorted(row["name"] for row in rows)
 
 
+def fetch_terms_with_aliases_for_database(database_name: str) -> list[dict[str, Any]]:
+    """Terms whose existing vectors might predate alias indexing."""
+    return store().query_read(
+        select(
+            s.term.c.id,
+            s.term.c.name,
+            s.term.c.description,
+            s.term.c.synonyms,
+            func.array_agg(func.distinct(s.catalog_schema.c.name)).label(
+                "schema_names"
+            ),
+        )
+        .select_from(
+            s.term.join(s.table__term)
+            .join(s.catalog_table)
+            .join(s.catalog_schema)
+            .join(s.catalog_database)
+        )
+        .where(
+            s.catalog_database.c.name == database_name,
+            s.term.c.source == SEMANTIC_SOURCE,
+            func.cardinality(s.term.c.synonyms) > 0,
+        )
+        .group_by(s.term.c.id)
+        .order_by(s.term.c.id)
+    )
+
+
 def fetch_fallback_term_names_for_database(database_name: str) -> list[str]:
     """Names of every placeholder Term currently stored for one database."""
     rows = store().query_read(
@@ -795,7 +818,7 @@ def fetch_all_terms(
     skip: int = 0,
     limit: int | None = None,
     filters: TermFilters | None = None,
-    sort_by: str = "name",
+    sort_by: str | None = None,
     descending: bool = False,
 ) -> list[dict[str, Any]]:
     """The glossary, paged.
@@ -816,6 +839,8 @@ def fetch_all_terms(
     and skip another. *filters* narrows by zone, owner, certification and tag.
     Pair with ``count_terms`` (same *filters*) for the total.
     """
+    relevance = bool(search and sort_by is None and not descending)
+    sort_by = sort_by or "name"
     table_ids = _scope_table_ids(zone_ids, data_ids_by_zone)
     schema_names = (
         select(func.array_agg(func.distinct(s.catalog_schema.c.name)))
@@ -855,8 +880,12 @@ def fetch_all_terms(
         )
         .where(*conditions)
         .order_by(
-            *_order_by(
-                "name" if page_order is not None else sort_by, descending, table_ids
+            *(
+                term_search_order(search)
+                if relevance and search
+                else _order_by(
+                    "name" if page_order is not None else sort_by, descending, table_ids
+                )
             )
         )
     )

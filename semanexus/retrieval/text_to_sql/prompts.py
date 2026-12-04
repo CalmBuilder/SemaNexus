@@ -75,7 +75,12 @@ _POSTGRES_DIALECT_RULES = (
     "- Postgres folds unquoted identifiers to lowercase. If a table or column name shown in "
     "AVAILABLE TABLES / KNOWN COLUMN MAPPINGS contains any uppercase letter, wrap it in double "
     "quotes using the EXACT case shown — leaving it unquoted silently resolves to the wrong "
-    "(lowercase) relation and errors as 'does not exist'. All-lowercase names need no quoting.\n\n"
+    "(lowercase) relation and errors as 'does not exist'. All-lowercase names need no quoting. "
+    'Quote each part separately, for example operations."导入批次", not "operations.导入批次".\n'
+    "- For a timestamp WITH time zone, use one `AT TIME ZONE 'target zone'` to get the "
+    "local clock time, or compare directly with explicit timestamptz boundaries. Do not "
+    "convert to UTC first. For a timestamp WITHOUT time zone, first attach its documented "
+    "source zone only when converting it to a different zone.\n\n"
 )
 
 

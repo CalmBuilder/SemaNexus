@@ -64,6 +64,21 @@ def test_nothing_to_describe_asks_nothing(dal) -> None:
     dal["describe"].assert_not_called()
 
 
+def test_same_source_column_describes_every_linked_attribute(dal) -> None:
+    dal["rows"].return_value = [
+        _row("orders", "amount", attribute_id="attr:one"),
+        _row("orders", "amount", attribute_id="attr:two"),
+    ]
+    dal["describe"].return_value = {"amount": "订单的金额。"}
+
+    assert stage.describe_column_attributes("shop") == 2
+    assert dal["describe"].call_args.args[2] == ["amount"]
+    assert dal["store"].call_args.args[0] == {
+        "attr:one": "订单的金额。",
+        "attr:two": "订单的金额。",
+    }
+
+
 def test_every_fact_reaches_the_prompt(dal) -> None:
     dal["rows"].return_value = [
         _row(

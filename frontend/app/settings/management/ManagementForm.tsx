@@ -5,14 +5,17 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Tooltip } from '@/common/Tooltip';
-import { featureFlagsApi } from '@/api/settings';
+import { featureFlagsApi, semanticContentLanguageApi } from '@/api/settings';
 import { Icon, IconName } from '@/common/icons';
 import { Toast } from '@/common/Toast';
 import { Toggle } from '@/common/Toggle';
 import { ToastVariant } from '@/enums/toast';
 import { FEATURE_FLAG_DETAILS, type FeatureFlagKey } from '@/lib/featureFlags';
+import { readSemanticContentLanguage } from '@/lib/semanticContentLanguage';
+import type { SemanticContentLanguage } from '@/types/semanticContentLanguage';
 import { useI18n } from '@/i18n';
 import { SemanticCompilationPanel } from './SemanticCompilationPanel';
+import { SemanticLocalizationPanel } from './SemanticLocalizationPanel';
 import { SqlQueryTimeoutCard } from './SqlQueryTimeoutCard';
 
 const PAGE_HINT =
@@ -49,10 +52,12 @@ const GROUPS_AFTER_COMPILATION = FLAG_GROUPS.filter((group) => group.name !== CA
 export const ManagementForm = ({
 	initialFlags,
 	initialTimeoutSeconds,
+	initialLanguage,
 	hasDatabases,
 }: {
 	initialFlags: Record<FeatureFlagKey, boolean>;
 	initialTimeoutSeconds: number;
+	initialLanguage: SemanticContentLanguage;
 	hasDatabases: boolean;
 }) => {
 	const { t } = useI18n();
@@ -60,6 +65,8 @@ export const ManagementForm = ({
 	// paint; updated optimistically and rolled back if the save fails.
 	const router = useRouter();
 	const [flags, setFlags] = useState(initialFlags);
+	const [language, setLanguage] = useState(initialLanguage);
+	const [savingLanguage, setSavingLanguage] = useState(false);
 	const [saving, setSaving] = useState<Set<FeatureFlagKey>>(() => new Set());
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
@@ -75,6 +82,22 @@ export const ManagementForm = ({
 	const showError = (text: string) => {
 		setMessage(null);
 		setError(text);
+	};
+
+	const updateLanguage = async (next: SemanticContentLanguage) => {
+		setSavingLanguage(true);
+		setLanguage(next);
+		try {
+			const result = await semanticContentLanguageApi.set(next);
+			if (result.error) throw new Error();
+			setLanguage(result.language);
+			showMessage(t('Language saved for the next compilation.'));
+		} catch {
+			setLanguage(language);
+			showError(t('Failed to update setting. Please try again.'));
+		} finally {
+			setSavingLanguage(false);
+		}
 	};
 
 	const setSavingKey = (key: FeatureFlagKey, isSaving: boolean) =>
@@ -179,6 +202,41 @@ export const ManagementForm = ({
 								'When enabled, the ingestion service compiles the semantic layer for every connected database on startup and once every 24 hours. Enabling it also triggers a compilation run immediately.',
 							)}
 						</p>
+						<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-700">
+							<div>
+								<label
+									htmlFor="semantic-content-language"
+									className="block text-sm font-medium text-heading dark:text-zinc-100"
+								>
+									{t('Semantic Content Language')}
+								</label>
+								<p
+									id="semantic-content-language-hint"
+									className="text-xs text-secondary"
+								>
+									{t(
+										'Language for new terms and descriptions from the next compilation.',
+									)}
+								</p>
+							</div>
+							<select
+								id="semantic-content-language"
+								aria-describedby="semantic-content-language-hint"
+								value={language}
+								disabled={savingLanguage}
+								onChange={(event) =>
+									updateLanguage(readSemanticContentLanguage(event.target.value))
+								}
+								className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+							>
+								<option value="zh-CN" lang="zh-CN">
+									简体中文
+								</option>
+								<option value="en" lang="en">
+									English
+								</option>
+							</select>
+						</div>
 						<SemanticCompilationPanel
 							enabled={flags[SEMANTIC_COMPILATION_KEY]}
 							statusNonce={compilationStatusNonce}
@@ -205,6 +263,7 @@ export const ManagementForm = ({
 								/>
 							</div>
 						</SemanticCompilationPanel>
+						<SemanticLocalizationPanel onError={showError} />
 					</section>
 
 					{GROUPS_AFTER_COMPILATION.map(renderFlagGroup)}

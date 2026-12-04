@@ -291,16 +291,20 @@ export function buildTreeFocusPageFormat(
 				title: t('Columns ({count})', { count: table.columns.length }),
 				rowIdKey: 'id',
 				columns: [
-					{ key: 'ordinal_position', label: '#' },
+					{
+						key: 'data_type',
+						label: t('Type'),
+						type: ComposerColumnType.DATA_TYPE,
+						align: 'center',
+					},
 					{ key: 'name', label: t('Name') },
-					{ key: 'data_type', label: t('Type') },
 					{
 						key: 'certification',
 						label: t('Certification'),
 						type: ComposerColumnType.CERTIFICATION,
 						align: 'center',
 					},
-					{ key: 'tags', label: 'Tags', type: ComposerColumnType.TAGS },
+					{ key: 'tags', label: t('Tags'), type: ComposerColumnType.TAGS },
 				],
 				rows: table.columns.map((column) => ({
 					id: column.id,

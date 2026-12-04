@@ -66,6 +66,9 @@ export type TermsToolbarProps = {
 	sortBy: TermSortKey;
 	direction: SortDirection;
 	onSortChange: (sortBy: TermSortKey, direction: SortDirection) => void;
+	searchActive: boolean;
+	relevanceSelected: boolean;
+	onSelectRelevance: () => void;
 	viewMode: TermsViewMode;
 	onViewModeChange: (mode: TermsViewMode) => void;
 	/** Shows the Edit button when given. */

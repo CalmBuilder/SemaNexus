@@ -723,6 +723,14 @@ def test_a_multi_hop_path_pairs_its_columns_correctly(world) -> None:
         ("customers", "id"),
         ("addresses", "id"),
     ]
+    assert (
+        a.find_join_path(
+            world.columns["orders.customer_id"],
+            world.columns["addresses.id"],
+            table_scope={world.tables["orders"], world.tables["addresses"]},
+        )
+        == []
+    )
 
 
 def test_a_cycle_terminates(world) -> None:

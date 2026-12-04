@@ -39,6 +39,7 @@ switched on, this is the module with nowhere to pass it.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from sqlalchemy import (
@@ -51,6 +52,7 @@ from sqlalchemy import (
     cast,
     func,
     literal,
+    literal_column,
     not_,
     null,
     or_,
@@ -210,6 +212,14 @@ _SEPARATORS = (
     "|",
     "+",
     ":",
+    "。",
+    "、",
+    "《",
+    "》",
+    "【",
+    "】",
+    "“",
+    "”",
     ";",
     "~",
     "(",
@@ -228,7 +238,9 @@ _SEPARATORS = (
 #: would also match ``orderXid``.
 _LIKE_ESCAPE = "\\"
 
-_WORD_RE = re.compile(r"[a-z0-9]+")
+_HAN_RANGE = "\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af"
+_HAN = re.compile(f"[{_HAN_RANGE}]+")
+_WORD_RE = re.compile(rf"[a-z0-9]+|[{_HAN_RANGE}]+")
 
 # Typed NULLs, so every arm of the UNION agrees on a column's type. Postgres
 # rejects a bare NULL in a union branch it cannot infer a type for, and these
@@ -272,18 +284,48 @@ def search_tokens(search_term: str) -> list[str]:
     searchable survives, which callers read as "match nothing" rather than
     "match everything" -- an empty token list ANDs to true.
     """
-    cleaned = filter_special_characters(search_term).lower()
+    cleaned = filter_special_characters(normalized_search_text(search_term))
+    cleaned = _HAN.sub(r" \g<0> ", cleaned)
     return cleaned.split()
 
 
 def synonym_word_tokens(search_term: str) -> list[str]:
-    """Alphanumeric tokens for whole-word ``Term.synonyms`` matching.
+    """English words and contiguous Han phrases for ``Term.synonyms`` matching.
 
     ``unit`` matches the synonym ``Business Unit``; ``uni`` does not. Unlike the
-    name and description match, synonyms are never matched on a substring.
+    name and description match, Latin aliases require word boundaries.
     """
-    cleaned = filter_special_characters(search_term).lower()
-    return _WORD_RE.findall(cleaned)
+    return _WORD_RE.findall(normalized_search_text(search_term))
+
+
+def normalized_search_text(value: str) -> str:
+    return unicodedata.normalize("NFKC", value).lower()
+
+
+def _normalized_text(column: Any) -> Any:
+    return func.lower(func.normalize(column, literal_column("NFKC")))
+
+
+def _synonym_pattern(token: str) -> str:
+    literal_text = re.escape(token)
+    if _HAN.search(token):
+        return literal_text
+    return rf"(^|[^a-z0-9]){literal_text}([^a-z0-9]|$)"
+
+
+def _exact_pattern(tokens: list[str]) -> str:
+    """Let spaces and punctuation vary at word boundaries, including mixed script."""
+    separator = f"[^a-z0-9{_HAN_RANGE}]"
+    parts = [f"^{separator}*", re.escape(tokens[0])]
+    for left, right in zip(tokens, tokens[1:]):
+        parts.extend(
+            (
+                separator + ("*" if _HAN.search(left) or _HAN.search(right) else "+"),
+                re.escape(right),
+            )
+        )
+    parts.append(f"{separator}*$")
+    return "".join(parts)
 
 
 def synonym_matches_tokens(synonym: str, tokens: list[str]) -> bool:
@@ -296,11 +338,29 @@ def synonym_matches_tokens(synonym: str, tokens: list[str]) -> bool:
     """
     if not tokens:
         return False
-    text = synonym.lower()
-    return all(
-        re.search(rf"(^|[^a-z0-9]){re.escape(tok)}([^a-z0-9]|$)", text) is not None
-        for tok in tokens
-    )
+    text = normalized_search_text(synonym)
+    return all(re.search(_synonym_pattern(token), text) for token in tokens)
+
+
+def search_hit_rank(
+    name: str, matching_aliases: list[str], tokens: list[str], synonym_tokens: list[str]
+) -> tuple[int, int, str]:
+    """The Python ordering of the SQL list rank, for merged search pages."""
+    text = normalized_search_text(name)
+    if tokens and re.search(_exact_pattern(tokens), text):
+        bucket = 0
+    elif synonym_tokens and any(
+        re.search(_exact_pattern(synonym_tokens), normalized_search_text(alias))
+        for alias in matching_aliases
+    ):
+        bucket = 1
+    elif tokens and all(token in text for token in tokens):
+        bucket = 2
+    elif matching_aliases:
+        bucket = 3
+    else:
+        bucket = 4
+    return bucket, len(text), text
 
 
 def _like_pattern(token: str) -> str:
@@ -313,8 +373,17 @@ def _like_pattern(token: str) -> str:
 
 def _contains_all(column, tokens: list[str]):
     """*column* contains every token, case-insensitively."""
-    return and_(
+    original = and_(
         *(column.ilike(_like_pattern(token), escape=_LIKE_ESCAPE) for token in tokens)
+    )
+    return or_(
+        original,
+        and_(
+            *(
+                _normalized_text(column).like(_like_pattern(token), escape=_LIKE_ESCAPE)
+                for token in tokens
+            )
+        ),
     )
 
 
@@ -534,6 +603,7 @@ def _hit_select(
     certified_flag=None,
     synonyms=None,
     synonym_hit=None,
+    exact_synonym_hit=None,
 ):
     """One branch of the union: id, name, description and six common columns.
 
@@ -558,6 +628,9 @@ def _hit_select(
         ),
         (_NULL_TEXT_ARRAY if synonyms is None else synonyms).label("synonyms"),
         (_NULL_BOOL if synonym_hit is None else synonym_hit).label("synonym_hit"),
+        (_NULL_BOOL if exact_synonym_hit is None else exact_synonym_hit).label(
+            "exact_synonym_hit"
+        ),
     )
 
 
@@ -603,6 +676,97 @@ def _attribute_is_visible(label: str):
     )
 
 
+def _sql_owner_schema_filter(table: Any, link: Any, owner: Any, schema_ids: list[str]):
+    """An SQL owner with at least one table, all in the requested schemas."""
+    links = link.join(
+        s.sql_query__table, s.sql_query__table.c.sql_query_id == link.c.sql_query_id
+    ).join(s.catalog_table, s.catalog_table.c.id == s.sql_query__table.c.table_id)
+    in_scope = (
+        select(literal(1))
+        .select_from(links)
+        .where(owner == table.c.id, s.catalog_table.c.schema_id.in_(schema_ids))
+        .correlate(table)
+        .exists()
+    )
+    outside_scope = (
+        select(literal(1))
+        .select_from(links)
+        .where(owner == table.c.id, s.catalog_table.c.schema_id.notin_(schema_ids))
+        .correlate(table)
+        .exists()
+    )
+    return and_(in_scope, not_(outside_scope))
+
+
+def _semantic_schema_filter(label: str, schema_ids: list[str] | None) -> Any:
+    """Reach the selected schemas through semantic objects' catalog links."""
+    if schema_ids is None:
+        return None
+    table = SEARCH_TABLES[label]
+    if label == Labels.CUSTOM_ANALYSIS:
+        return _sql_owner_schema_filter(
+            table,
+            s.custom_analysis__sql,
+            s.custom_analysis__sql.c.analysis_id,
+            schema_ids,
+        )
+    if label == LABEL_SQL_ATTRIBUTE:
+        return _sql_owner_schema_filter(
+            table, s.sql_attribute__sql, s.sql_attribute__sql.c.attribute_id, schema_ids
+        )
+    if label == LABEL_COLUMN_ATTRIBUTE:
+        return (
+            select(literal(1))
+            .where(
+                s.catalog_table.c.id == table.c.table_id,
+                s.catalog_table.c.schema_id.in_(schema_ids),
+            )
+            .correlate(table)
+            .exists()
+        )
+    if label != LABEL_TERM:
+        return None
+    links = s.table__term.join(
+        s.catalog_table, s.catalog_table.c.id == s.table__term.c.table_id
+    )
+    target = s.table__term.c.term_id
+    return (
+        select(literal(1))
+        .select_from(links)
+        .where(target == table.c.id, s.catalog_table.c.schema_id.in_(schema_ids))
+        .correlate(table)
+        .exists()
+    )
+
+
+def fetch_vector_scope_ids(schema_ids: list[str]) -> dict[str, list[str]]:
+    """Resolve candidate identities in schemas, even for older vector metadata."""
+    labels = (
+        LABEL_TERM,
+        LABEL_COLUMN_ATTRIBUTE,
+        LABEL_SQL_ATTRIBUTE,
+        Labels.CUSTOM_ANALYSIS,
+        Labels.TABLE,
+        Labels.COLUMN,
+    )
+    out: dict[str, list[str]] = {label: [] for label in labels}
+    if not schema_ids:
+        return out
+    for label in labels:
+        table = SEARCH_TABLES[label]
+        scope = (
+            _data_where(label, schema_ids)
+            if label in {Labels.TABLE, Labels.COLUMN}
+            else _semantic_schema_filter(label, schema_ids)
+        )
+        if scope is not None:
+            out[label] = [
+                str(row["id"])
+                for row in store().query_read(select(table.c.id).where(scope))
+            ]
+    return out
+
+
 def _term_select(synonym_tokens: list[str]):
     """The Term branch, before its WHERE clause.
 
@@ -619,18 +783,19 @@ def _term_select(synonym_tokens: list[str]):
         certified=_certified_text(),
         synonyms=s.term.c.synonyms,
         synonym_hit=_synonym_exists(synonym_tokens) if synonym_tokens else None,
+        exact_synonym_hit=_synonym_exists(synonym_tokens, exact=True)
+        if synonym_tokens
+        else None,
     )
 
 
-def _synonym_exists(synonym_tokens: list[str]):
-    """Whole-word match of every token against one of the Term's synonyms.
+def _synonym_exists(synonym_tokens: list[str], *, exact: bool = False):
+    """Match every token against one of the Term's synonyms.
 
     All tokens must land in the *same* synonym, which is what makes searching
     "business unit" find the alias ``Business Unit`` rather than any Term with
     one alias mentioning business and another mentioning units.
 
-    Tokens are ``[a-z0-9]+`` by construction, so they are safe to concatenate
-    into a pattern -- there is no regex metacharacter left to escape.
     """
     # ``render_derived`` and not ``alias``: the alias alone emits
     # ``AS syn``, which names the table but leaves its one column called ``syn``
@@ -639,22 +804,118 @@ def _synonym_exists(synonym_tokens: list[str]):
     synonym = (
         func.unnest(s.term.c.synonyms).table_valued("synonym").render_derived("syn")
     )
+    patterns = (
+        [_exact_pattern(synonym_tokens)]
+        if exact
+        else [_synonym_pattern(token) for token in synonym_tokens]
+    )
     return (
         select(literal(1))
         .select_from(synonym)
         .where(
             and_(
                 *(
-                    func.lower(synonym.c.synonym).op("~")(
-                        f"(^|[^a-z0-9]){token}([^a-z0-9]|$)"
-                    )
-                    for token in synonym_tokens
+                    _normalized_text(synonym.c.synonym).op("~")(pattern)
+                    for pattern in patterns
                 )
             )
         )
         .correlate(s.term)
         .exists()
     )
+
+
+def term_search_match(search: str) -> Any:
+    """Use the same name and alias rules in the glossary list and its count."""
+    clauses = [s.term.c.name.ilike(_like_pattern(search.strip()), escape=_LIKE_ESCAPE)]
+    if tokens := search_tokens(search):
+        clauses.append(_contains_all(s.term.c.name, tokens))
+    if aliases := synonym_word_tokens(search):
+        clauses.append(_synonym_exists(aliases))
+    physical = _term_physical_match(search)
+    if physical is not None:
+        clauses.append(physical)
+    return or_(*clauses)
+
+
+def _term_physical_match(search: str) -> Any:
+    """A term can also be found by the exact name of a represented table."""
+    parts = search.strip().split(".")
+    if not 1 <= len(parts) <= 2 or any(
+        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", part) for part in parts
+    ):
+        return None
+    links = s.table__term.join(
+        s.catalog_table, s.catalog_table.c.id == s.table__term.c.table_id
+    )
+    conditions = [
+        s.table__term.c.term_id == s.term.c.id,
+        func.lower(s.catalog_table.c.name) == parts[-1].lower(),
+    ]
+    if len(parts) == 2:
+        links = links.join(
+            s.catalog_schema, s.catalog_schema.c.id == s.catalog_table.c.schema_id
+        )
+        conditions.append(func.lower(s.catalog_schema.c.name) == parts[0].lower())
+    return (
+        select(literal(1))
+        .select_from(links)
+        .where(*conditions)
+        .correlate(s.term)
+        .exists()
+    )
+
+
+def term_search_order(search: str) -> list[Any]:
+    """Order matching terms by relevance before the glossary page is selected."""
+    tokens = search_tokens(search)
+    if not tokens:
+        return [func.lower(s.term.c.name), s.term.c.id]
+    aliases = synonym_word_tokens(search)
+    rank = _list_rank(
+        s.term.c.name,
+        _synonym_exists(aliases) if aliases else None,
+        _synonym_exists(aliases, exact=True) if aliases else None,
+        tokens,
+    )
+    physical = _term_physical_match(search)
+    bucket = case((physical, 0), else_=rank[0]) if physical is not None else rank[0]
+    return [bucket, *rank[1:], s.term.c.id]
+
+
+def fetch_qualified_table_hits(
+    database_name: str | None,
+    schema_name: str,
+    table_name: str,
+    *,
+    schema_quoted: bool = False,
+    table_quoted: bool = False,
+) -> list[dict[str, Any]]:
+    """Resolve schema.table as physical identifiers, not as one display name."""
+    schema = schema_name if schema_quoted else schema_name.lower()
+    table = table_name if table_quoted else table_name.lower()
+    statement = (
+        select(
+            s.catalog_table.c.id,
+            s.catalog_table.c.name,
+            s.catalog_table.c.schema_id,
+        )
+        .select_from(
+            s.catalog_table.join(
+                s.catalog_schema, s.catalog_schema.c.id == s.catalog_table.c.schema_id
+            ).join(
+                s.catalog_database,
+                s.catalog_database.c.id == s.catalog_schema.c.database_id,
+            )
+        )
+        .where(s.catalog_schema.c.name == schema, s.catalog_table.c.name == table)
+        .order_by(s.catalog_table.c.id)
+    )
+    if database_name:
+        statement = statement.where(s.catalog_database.c.name == database_name)
+    return [
+        {**dict(row), "label": Labels.TABLE} for row in store().query_read(statement)
+    ]
 
 
 def _synonym_term_select(
@@ -666,6 +927,7 @@ def _synonym_term_select(
     tag_ids: list[str],
     include_untagged: bool,
     data_ids: list[str],
+    semantic_schema_ids: list[str] | None = None,
 ):
     """Visible Terms reached *only* by their synonyms, or ``None``.
 
@@ -714,7 +976,8 @@ def _synonym_term_select(
         ),
     )
     tagged = _tag_where(LABEL_TERM, tag_ids, include_untagged=include_untagged)
-    return aliased if tagged is None else aliased.where(tagged)
+    scope = _semantic_schema_filter(LABEL_TERM, semantic_schema_ids)
+    return aliased.where(*(clause for clause in (tagged, scope) if clause is not None))
 
 
 def _table_where(
@@ -738,6 +1001,7 @@ def _hit_selects(
     tag_ids: list[str],
     include_untagged: bool,
     data_ids: list[str],
+    semantic_schema_ids: list[str] | None = None,
 ) -> list[Any]:
     """One select per requested entity, ready to be unioned."""
     selects: list[Any] = []
@@ -761,12 +1025,13 @@ def _hit_selects(
         tagged = _tag_where(label, tag_ids, include_untagged=include_untagged)
         located = _data_where(label, data_ids)
         match = _match_where(label, tokens, include_description=include_description)
+        semantic_scope = _semantic_schema_filter(label, semantic_schema_ids)
 
         if label == LABEL_TERM:
             selects.append(
                 _term_select(synonym_tokens).where(
                     _term_is_visible(),
-                    _all_of(match, tagged, located),
+                    _all_of(match, tagged, located, semantic_scope),
                 )
             )
             continue
@@ -775,12 +1040,16 @@ def _hit_selects(
             selects.append(
                 _hit_select(table, label, certified_flag=table.c.certified).where(
                     _attribute_is_visible(label),
-                    _all_of(match, tagged, located),
+                    _all_of(match, tagged, located, semantic_scope),
                 )
             )
             continue
 
-        selects.append(_hit_select(table, label).where(_all_of(match, tagged, located)))
+        selects.append(
+            _hit_select(table, label).where(
+                _all_of(match, tagged, located, semantic_scope)
+            )
+        )
 
     if Labels.TABLE in object_types or SEARCH_TYPE_VIEW in object_types:
         selects.append(
@@ -929,7 +1198,7 @@ def _attribute_breadcrumbs(ids_by_label: dict[str, list[str]]) -> dict[str, list
 
 
 def _list_rank(
-    name_col: Any, synonym_hit_col: Any, tokens: list[str]
+    name_col: Any, synonym_hit_col: Any, exact_synonym_hit_col: Any, tokens: list[str]
 ) -> tuple[Any, Any, Any]:
     """ORDER BY for the list cap: name hit, then synonym hit, then shorter name.
 
@@ -944,10 +1213,16 @@ def _list_rank(
     :func:`_term_select`), and ``C`` rather than the database collation, which
     orders equal-length names by locale rules Python's ``str`` does not share.
     """
-    name = func.lower(func.coalesce(name_col, ""))
+    name = _normalized_text(func.coalesce(name_col, ""))
     name_hit = _contains_all(name_col, tokens)
     return (
-        case((name_hit, 0), (func.coalesce(synonym_hit_col, False), 1), else_=2),
+        case(
+            (name.op("~")(_exact_pattern(tokens)), 0),
+            (func.coalesce(exact_synonym_hit_col, False), 1),
+            (name_hit, 2),
+            (func.coalesce(synonym_hit_col, False), 3),
+            else_=4,
+        ),
         func.length(name),
         name.collate("C"),
     )
@@ -997,6 +1272,7 @@ def fetch_global_search(
     data_ids: list[str] | None = None,
     limit: int = LIST_LIMIT,
     synonym_limit: int | None = None,
+    semantic_schema_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Enriched hits for *tokens*, plus the Terms reached only by its synonyms.
 
@@ -1030,6 +1306,7 @@ def fetch_global_search(
         tag_ids=tag_ids or [],
         include_untagged=include_untagged,
         data_ids=data_ids or [],
+        semantic_schema_ids=semantic_schema_ids,
     )
     # ``union_all``: each branch reads a different table, so no row can appear
     # in two of them, and paying for a DISTINCT over 200 rows with an array
@@ -1041,7 +1318,12 @@ def fetch_global_search(
         hits = union_all(*selects).subquery()
         rows = store().query_read(
             select(hits)
-            .order_by(*_list_rank(hits.c.name, hits.c.synonym_hit, tokens), hits.c.id)
+            .order_by(
+                *_list_rank(
+                    hits.c.name, hits.c.synonym_hit, hits.c.exact_synonym_hit, tokens
+                ),
+                hits.c.id,
+            )
             .limit(limit)
         )
 
@@ -1053,6 +1335,7 @@ def fetch_global_search(
         tag_ids=tag_ids or [],
         include_untagged=include_untagged,
         data_ids=data_ids or [],
+        semantic_schema_ids=semantic_schema_ids,
     )
     if synonym_select is not None:
         if synonym_limit is not None:
@@ -1065,15 +1348,19 @@ def fetch_global_search(
             synonym_select = (
                 select(aliases)
                 .order_by(
-                    *_list_rank(aliases.c.name, aliases.c.synonym_hit, tokens),
+                    *_list_rank(
+                        aliases.c.name,
+                        aliases.c.synonym_hit,
+                        aliases.c.exact_synonym_hit,
+                        tokens,
+                    ),
                     aliases.c.id,
                 )
                 .limit(synonym_limit)
             )
         rows += store().query_read(synonym_select)
 
-    seen: set[str] = set()
-    unique = [row for row in rows if not (row["id"] in seen or seen.add(row["id"]))]
+    unique = list({(row["label"], row["id"]): row for row in rows}.values())
     return _with_breadcrumbs(unique)
 
 

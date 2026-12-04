@@ -62,6 +62,39 @@ def test_rounding_and_percent_readings_pass() -> None:
     assert contradicted_numbers("The delta was -3.46.", rows) == []
 
 
+@pytest.mark.parametrize(
+    ("english", "chinese", "flagged_english", "flagged_chinese", "value"),
+    [
+        ("Total is 80,000 yuan.", "合计为８０，０００元。", "80,000", "80,000", 80_000),
+        ("Total is 80,000 yuan.", "合计为8万元。", "80,000", "8万", 80_000),
+        ("Share is 80%.", "占比为80％。", "80%", "80%", 80),
+        ("Share is 80%.", "占比为百分之80。", "80%", "百分之80", 80),
+        ("Balance is -800 yuan.", "余额为负800元。", "-800", "负800", -800),
+    ],
+)
+def test_numeric_grounding_agrees_for_english_and_chinese(
+    english: str, chinese: str, flagged_english: str, flagged_chinese: str, value: int
+) -> None:
+    unrelated = [{"value": 11_111}]
+    assert contradicted_numbers(english, unrelated) == [flagged_english]
+    assert contradicted_numbers(chinese, unrelated) == [flagged_chinese]
+    assert contradicted_numbers(english, [{"value": value}]) == []
+    assert contradicted_numbers(chinese, [{"value": value}]) == []
+
+
+@pytest.mark.parametrize(
+    "answer", ["Net revenue is 5.05 ten thousand yuan.", "净收入为5.05万元。"]
+)
+def test_a_scaled_answer_matches_sql_that_already_scaled_the_output(
+    answer: str,
+) -> None:
+    rows = [{"net_revenue": 5.05}]
+    scaled = "SELECT ROUND(SUM(amount) / 10000.0, 2) AS net_revenue FROM orders"
+    unscaled = "SELECT SUM(amount) AS net_revenue FROM orders WHERE id > 10000"
+    assert contradicted_numbers(answer, rows, sql=scaled) == []
+    assert contradicted_numbers(answer, rows, sql=unscaled)
+
+
 def test_sums_counts_and_short_result_differences_follow_from_rows() -> None:
     assert (
         contradicted_numbers("2,341 customers across the four years", BACKORDERS) == []
@@ -175,6 +208,8 @@ def test_numbers_in_the_question_and_sql_are_not_checked() -> None:
         ("On March 31, 2025 there were 8,888", ["8,888"]),
         ("At 10:30 there were 8,888", ["8,888"]),
         ("`SELECT 8888` returned 8,888", ["8,888"]),
+        ("2025年12月29日的前20名，合计为8,888元。", ["8,888"]),
+        ("订单编号Q500，最终金额为8,888元。", ["8,888"]),
     ],
 )
 def test_dates_identifiers_ordinals_code_and_rank_words_are_not_cited(

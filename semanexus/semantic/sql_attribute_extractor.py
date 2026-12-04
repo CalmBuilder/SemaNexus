@@ -22,6 +22,9 @@ from typing import Any
 
 import sqlglot
 from langchain_core.messages import HumanMessage, SystemMessage
+
+from semanexus.semantic.language import sql_attribute_language
+from semanexus.semantic.sql_attribute_language import retry_sql_attribute_labels
 from sqlglot import exp
 
 from semanexus.semantic.models import (
@@ -323,9 +326,13 @@ def extract_sql_attributes(
         f"and table={table_name} for qualified references."
     )
 
+    client = get_llm_client(temperature=0.0)
     result = invoke_with_structured_output(
-        get_llm_client(temperature=0.0),
-        [SystemMessage(content=_SYSTEM), HumanMessage(content=prompt)],
+        client,
+        [
+            SystemMessage(content=_SYSTEM + sql_attribute_language()),
+            HumanMessage(content=prompt),
+        ],
         SqlAttributeExtractionResult,
     )
     if result is None:
@@ -336,7 +343,13 @@ def extract_sql_attributes(
 
     accepted: list[SqlAttributeProposal] = []
     seen_expressions: set[str] = set()
-    for proposal in result.metrics:
+    proposals = retry_sql_attribute_labels(
+        result.metrics,
+        client=client,
+        invoke=invoke_with_structured_output,
+        context=f"table {qualified_table}, term {term.get('name', '')!r}",
+    )
+    for proposal in proposals:
         normalized = sql_equivalence_key(proposal.expression)
         if normalized in seen_expressions:
             logger.debug("Dropping duplicate proposal %r", proposal.name)

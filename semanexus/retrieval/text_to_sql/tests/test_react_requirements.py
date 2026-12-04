@@ -299,6 +299,39 @@ def test_named_outputs_and_scales_must_be_in_the_question(
 
 
 @pytest.mark.parametrize(
+    ("question", "phrase", "value", "factor"),
+    [
+        (
+            "Report revenue in ten thousands of yuan.",
+            "in ten thousands",
+            "ten thousand",
+            10_000,
+        ),
+        ("按万元统计净收入。", "按万元", "万元", 10_000),
+        ("净收入以亿元为单位。", "以亿元为单位", "亿", 100_000_000),
+    ],
+)
+def test_scaled_figures_require_the_same_sql_conversion(
+    question: str, phrase: str, value: str, factor: int
+) -> None:
+    requirement = Requirement(kind="scale", phrase=phrase, value=value)
+    assert requirements._grounded(requirement, question)
+    assert unmet(requirement, sqlglot.parse_one("SELECT SUM(amount) FROM orders"))
+    assert (
+        unmet(
+            requirement,
+            sqlglot.parse_one(f"SELECT SUM(amount) / {factor} FROM orders"),
+        )
+        is None
+    )
+
+
+def test_a_smaller_chinese_unit_is_not_grounded_by_its_suffix() -> None:
+    requirement = Requirement(kind="scale", phrase="按百万元统计", value="万")
+    assert not requirements._grounded(requirement, "净收入按百万元统计。")
+
+
+@pytest.mark.parametrize(
     ("phrase", "value", "kept"),
     [
         ("the highest", "1", True),

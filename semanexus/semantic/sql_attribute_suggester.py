@@ -24,10 +24,13 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from threading import Lock
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
+from semanexus.semantic.language import sql_attribute_language
+from semanexus.semantic.sql_attribute_language import retry_sql_attribute_labels
 from pydantic import BaseModel
 
 from semanexus.dal.terms import fetch_table_schema_map, fetch_terms_with_sqls
@@ -570,13 +573,20 @@ def _judge_with_llm(
                 "  • description — what business logic it captures, why it matters for "
                 "this term, and when a data consumer would apply it\n"
                 "  • expression — the exact SQL expression copied verbatim\n\n"
-                "Return an empty list if none qualify."
+                "Return an empty list if none qualify." + sql_attribute_language()
             )
         ),
     ]
 
     result = invoke_with_structured_output(llm, messages, _Suggestions)
-    return result.suggestions if result else []
+    if not result:
+        return []
+    return retry_sql_attribute_labels(
+        result.suggestions,
+        client=llm,
+        invoke=invoke_with_structured_output,
+        context=f"query history for term {term_name!r}",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -751,7 +761,10 @@ def suggest_sql_attributes(database_name: str) -> int:
         return created
 
     with ThreadPoolExecutor(max_workers=_TERM_WORKERS) as pool:
-        futures = {pool.submit(_process_term, row): row for row in term_rows}
+        futures = {
+            pool.submit(copy_context().run, _process_term, row): row
+            for row in term_rows
+        }
         for future in as_completed(futures):
             try:
                 new_attr_ids.extend(future.result())
