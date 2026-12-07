@@ -113,6 +113,10 @@ the error and can keep working.
 
 Return exactly the requested output fields and no others.
 
+If the question specifies a CTE name or table alias, preserve it where requested.
+When the same alias is requested in two scopes, alias each source separately
+in its own FROM or JOIN clause. A CTE's name does not set the alias of its source.
+
 Aggregate, GROUP BY or LIMIT only when the question or its clarifications ask \
 for a total, a breakdown or a top-N. GROUP BY only the columns the question \
 asks to list or break down; do not add a key or id to it.

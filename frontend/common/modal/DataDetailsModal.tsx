@@ -146,7 +146,7 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 						aria-label={t('Open {name} in Data', { name: row.column_name })}
 						title={t('Open {name} in Data', { name: row.column_name })}
 					>
-						<Icon name={IconName.ExternalLink} className="h-3.5 w-3.5" />
+						<Icon name={IconName.ExternalLink} className="h-6 w-6" />
 					</NextLink>
 				) : null,
 		},
@@ -172,7 +172,7 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 					aria-label={t('Open {name} term', { name: row.name })}
 					title={t('Open {name} term', { name: row.name })}
 				>
-					<Icon name={IconName.ExternalLink} className="h-3.5 w-3.5" />
+					<Icon name={IconName.ExternalLink} className="h-6 w-6" />
 				</NextLink>
 			),
 		},
@@ -247,7 +247,7 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 									? IconName.Terms
 									: IconName.Link
 						}
-						className="h-5 w-5 shrink-0 text-body"
+						className="h-6 w-6 shrink-0 text-body"
 					/>
 					<Text as="h2" variant={TextVariant.Heading}>
 						{target?.name} ({title})
@@ -261,7 +261,7 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 					onClick={onClose}
 					aria-label={t('Close {name}', { name: title })}
 				>
-					<Icon name={IconName.Close} className="h-4 w-4" />
+					<Icon name={IconName.Close} className="h-6 w-6" />
 				</Button>
 			</header>
 			<div className="max-h-[70dvh] overflow-y-auto p-5">

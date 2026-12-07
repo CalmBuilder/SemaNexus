@@ -82,7 +82,7 @@ export const OwnerLabel = ({
 				<span
 					className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-light ${groupColorClass(owner.color)}`}
 				>
-					<Icon name={IconName.Users} className="h-3.5 w-3.5" />
+					<Icon name={IconName.Users} className="h-6 w-6" />
 				</span>
 			) : (
 				<span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-deep dark:bg-brand-strong text-[10px] font-semibold text-white">

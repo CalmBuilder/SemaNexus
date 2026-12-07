@@ -28,6 +28,7 @@ export const SettingsPanelLayout = ({
 			expandAriaLabel={t('Expand settings menu')}
 			collapseAriaLabel={t('Collapse settings menu')}
 			panel={<SettingsNav connectionsEnvManaged={connectionsEnvManaged} />}
+			collapsedPanel={<SettingsNav collapsed connectionsEnvManaged={connectionsEnvManaged} />}
 		>
 			{children}
 		</BackPanelLayout>

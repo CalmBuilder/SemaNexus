@@ -8,6 +8,7 @@ import { pageQuery, requests } from './requests';
 import type { ApiPagedResponse, ApiResponse, PageParams, ResponseWithError } from './types';
 import { AUTHORS_PARAM, AUTHORS_PARAM_ON } from '@/constants/tags';
 import type { TagItemType } from '@/enums/tags';
+import type { SortDirection } from '@/types/sortMenu';
 import type {
 	Tag,
 	TagChip,
@@ -16,6 +17,8 @@ import type {
 	TagTarget,
 	TagUpdateInput,
 } from '@/types/tags';
+
+export type TagSortField = 'name' | 'created' | 'modified';
 
 /** One page of tags, optionally narrowed by a search. */
 export type TagsListParams = PageParams & {
@@ -26,6 +29,12 @@ export type TagsListParams = PageParams & {
 	 * `AUTHORS_PARAM`. Only the settings list has columns to show them in.
 	 */
 	authors?: boolean;
+	/** What to order by; the server's default is the name. */
+	sortBy?: TagSortField;
+	direction?: SortDirection;
+	/** Keep the tags this account created, or last renamed. */
+	createdBy?: string;
+	modifiedBy?: string;
 };
 
 export const tagsApi = {
@@ -42,6 +51,10 @@ export const tagsApi = {
 		requests.get('tags', {
 			...(params?.query ? { query: params.query } : {}),
 			...(params?.authors ? { [AUTHORS_PARAM]: AUTHORS_PARAM_ON } : {}),
+			...(params?.sortBy ? { sort_by: params.sortBy } : {}),
+			...(params?.direction ? { direction: params.direction } : {}),
+			...(params?.createdBy ? { created_by: params.createdBy } : {}),
+			...(params?.modifiedBy ? { modified_by: params.modifiedBy } : {}),
 			...pageQuery(params),
 		}),
 

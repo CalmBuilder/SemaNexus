@@ -1,84 +1,101 @@
-// @Time    : 2026/12/02 11:44
-// @Author  : zhanglp8181
-// @File    : SettingsNav.tsx
-// @Software: PyCharm
 // SPDX-License-Identifier: Apache-2.0
 
 'use client';
 
-import { useI18n } from '@/i18n';
-
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-type NavItem = { label: string; href: string };
+import { Icon, IconName } from '@/common/icons';
+import { useI18n } from '@/i18n';
 
-const CONNECTIONS_NAV_ITEM: NavItem = { label: 'Connections', href: '/settings/connections' };
-const ZONES_NAV_ITEM: NavItem = { label: 'Zones', href: '/settings/zones' };
-const TAGS_NAV_ITEM: NavItem = { label: 'Tags', href: '/settings/tags' };
-const RULES_NAV_ITEM: NavItem = { label: 'Rules', href: '/settings/rules' };
-const SEMANTIC_INPUT_NAV_ITEM: NavItem = {
-	label: 'Semantic Input',
-	href: '/settings/semantic-input',
-};
-const USERS_NAV_ITEM: NavItem = { label: 'Users', href: '/settings/users' };
-const SSO_NAV_ITEM: NavItem = { label: 'Single Sign-On', href: '/settings/sso' };
-const IMPORT_EXPORT_NAV_ITEM: NavItem = {
-	label: 'Import / Export',
-	href: '/settings/import-export',
-};
-const MANAGEMENT_NAV_ITEM: NavItem = { label: 'Management', href: '/settings/management' };
-
-function rowClassName(selected: boolean) {
-	return `flex min-h-9 items-center rounded-lg px-3 text-sm no-underline transition-colors ${
-		selected
-			? 'bg-brand/15 dark:bg-brand-light/15 font-medium text-heading shadow-sm ring-1 ring-brand/30 dark:text-zinc-100'
-			: 'text-heading hover:bg-zinc-100/90 dark:text-zinc-200 dark:hover:bg-zinc-800/70'
-	}`;
-}
+type NavItem = { label: string; href: string; icon: IconName };
 
 export type SettingsNavProps = {
-	/**
-	 * Connections come from the CONNECTION_STRINGS env var, so they are fixed by
-	 * config and the section is dropped. Resolved by the server layout rather
-	 * than fetched here: a client-side lookup rendered the link for as long as
-	 * the request took, then took it away again.
-	 */
 	connectionsEnvManaged: boolean;
+	collapsed?: boolean;
 };
 
-// The whole Settings section is admin-only (gated in app/settings/layout.tsx),
-// so no per-item role checks are needed here.
-export const SettingsNav = ({ connectionsEnvManaged }: SettingsNavProps) => {
+export const SettingsNav = ({ connectionsEnvManaged, collapsed = false }: SettingsNavProps) => {
 	const { t } = useI18n();
 	const pathname = usePathname();
-
-	const items: NavItem[] = [];
-	if (!connectionsEnvManaged) items.push(CONNECTIONS_NAV_ITEM);
-	items.push(
-		ZONES_NAV_ITEM,
-		TAGS_NAV_ITEM,
-		RULES_NAV_ITEM,
-		SEMANTIC_INPUT_NAV_ITEM,
-		USERS_NAV_ITEM,
-		SSO_NAV_ITEM,
-		IMPORT_EXPORT_NAV_ITEM,
-		MANAGEMENT_NAV_ITEM,
-	);
+	const sections: { title: string; items: NavItem[] }[] = [
+		{
+			title: 'Settings',
+			items: [
+				{ label: 'Zones', href: '/settings/zones', icon: IconName.Zone },
+				{ label: 'Tags', href: '/settings/tags', icon: IconName.Tag },
+				{ label: 'Rules', href: '/settings/rules', icon: IconName.Pencil },
+			],
+		},
+		{
+			title: 'System Configurations',
+			items: [
+				...(!connectionsEnvManaged
+					? [
+							{
+								label: 'Connections',
+								href: '/settings/connections',
+								icon: IconName.Connection,
+							},
+						]
+					: []),
+				{
+					label: 'Semantic Input',
+					href: '/settings/semantic-input',
+					icon: IconName.SemanticFabric,
+				},
+				{ label: 'Configuration', href: '/settings/management', icon: IconName.Settings },
+				{ label: 'Themes', href: '/settings/themes', icon: IconName.Theme },
+			],
+		},
+		{
+			title: 'User Management',
+			items: [
+				{ label: 'Users', href: '/settings/users', icon: IconName.User },
+				{ label: 'Groups', href: '/settings/groups', icon: IconName.Users },
+				{ label: 'Single Sign-On', href: '/settings/sso', icon: IconName.Access },
+				{
+					label: 'Import / Export',
+					href: '/settings/import-export',
+					icon: IconName.Upload,
+				},
+			],
+		},
+	];
 
 	return (
 		<nav
-			className="flex min-h-0 flex-1 flex-col gap-y-1 overflow-y-auto px-3 py-2 sm:px-4"
 			aria-label={t('Settings sections')}
+			className={
+				collapsed
+					? 'flex w-full flex-col gap-3 overflow-y-auto py-3'
+					: 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3'
+			}
 		>
-			{items.map((item) => {
-				const selected = pathname === item.href || pathname.startsWith(`${item.href}/`);
-				return (
-					<Link key={item.href} href={item.href} className={rowClassName(selected)}>
-						{t(item.label)}
-					</Link>
-				);
-			})}
+			{sections.map((section) => (
+				<div key={section.title} className="flex flex-col gap-1">
+					{!collapsed && (
+						<p className="px-2 py-1 text-xs text-secondary">{t(section.title)}</p>
+					)}
+					{section.items.map((item) => {
+						const selected =
+							pathname === item.href || pathname.startsWith(`${item.href}/`);
+						return (
+							<Link
+								key={item.href}
+								href={item.href}
+								title={t(item.label)}
+								aria-label={t(item.label)}
+								aria-current={selected ? 'page' : undefined}
+								className={`flex min-h-8 items-center gap-2 rounded-md text-sm transition-colors ${collapsed ? 'justify-center' : 'px-2'} ${selected ? 'bg-brand/15 font-medium text-brand dark:bg-brand-light/15 dark:text-brand-light' : 'text-heading hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'}`}
+							>
+								<Icon name={item.icon} className="h-5 w-5 shrink-0" aria-hidden />
+								{!collapsed && <span className="truncate">{t(item.label)}</span>}
+							</Link>
+						);
+					})}
+				</div>
+			))}
 		</nav>
 	);
 };

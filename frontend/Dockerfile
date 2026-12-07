@@ -123,11 +123,13 @@ COPY --from=builder --chown=nextjs:nodejs /app/prisma /app/migrate/prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts /app/migrate/prisma.config.ts
 # prisma pins mysql2 3.15.3 exactly, even in its latest 7.x; it only uses it
 # for MySQL, but the copy still ships (GHSA-3f6p-5ww8-9rcr, fixed in 3.22.0).
+# Keep effect at 3.22.1 or later in this separate Prisma CLI installation
+# (GHSA-7589-6fvf-x4pw). The frontend's pnpm overrides do not apply here.
 # npm is only needed to install this; migrate.sh runs prisma with plain
 # `node`, so npm, npx and corepack are removed from the runtime image along
 # with the vulnerable packages they bundle.
 RUN cd /app/migrate \
- && echo '{"name":"semanexus-migrate","version":"0.0.1","private":true,"dependencies":{"prisma":"7.7.0","dotenv":"17.4.2"},"overrides":{"deepmerge-ts":"^8.0.2","mysql2":"^3.22.0"}}' > package.json \
+ && echo '{"name":"semanexus-migrate","version":"0.0.1","private":true,"dependencies":{"prisma":"7.7.0","dotenv":"17.4.2"},"overrides":{"deepmerge-ts":"^8.0.2","effect":"^3.22.1","mysql2":"^3.22.0"}}' > package.json \
  && npm install --omit=dev --no-audit --no-fund --no-package-lock \
  && chown -R nextjs:nodejs /app/migrate \
  && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack \

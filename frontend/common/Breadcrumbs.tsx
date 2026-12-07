@@ -21,6 +21,15 @@ export type CrumbIconName =
 	| 'exploration'
 	| 'data'
 	| 'settings'
+	| 'connection'
+	| 'zone'
+	| 'tag'
+	| 'rules'
+	| 'semantic-input'
+	| 'users'
+	| 'sso'
+	| 'import-export'
+	| 'theme'
 	| 'database'
 	| 'schema'
 	| 'table'
@@ -47,6 +56,15 @@ const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
 	exploration: IconName.Exploration,
 	data: IconName.Database,
 	settings: IconName.Settings,
+	connection: IconName.Connection,
+	zone: IconName.Zone,
+	tag: IconName.Tag,
+	rules: IconName.Pencil,
+	'semantic-input': IconName.SemanticFabric,
+	users: IconName.Users,
+	sso: IconName.Access,
+	'import-export': IconName.Upload,
+	theme: IconName.Theme,
 	database: IconName.Database,
 	schema: IconName.Schema,
 	table: IconName.Table,

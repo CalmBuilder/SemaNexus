@@ -74,8 +74,9 @@ import type { TranslationParams } from '@/i18n/translate';
 export type ComposerEditValue = string | string[];
 
 export const LabelList = ({ values }: { values: string[] }) => {
+	const { t } = useI18n();
 	const nonEmptyValues = values.filter((v) => v.trim() !== '');
-	if (nonEmptyValues.length === 0) return <span>—</span>;
+	if (nonEmptyValues.length === 0) return <span className="text-disabled">{t('None')}</span>;
 	return (
 		<ul className="flex flex-wrap gap-1">
 			{nonEmptyValues.map((v, i) => (
@@ -680,6 +681,7 @@ const ReadOnlyTagList = ({
 	/** Shown under the values; used to say why they stayed read-only in edit mode. */
 	hint?: string;
 }) => {
+	const { t } = useI18n();
 	const nonEmptyValues = values.filter((v) => v.trim() !== '');
 	return (
 		<div
@@ -688,7 +690,9 @@ const ReadOnlyTagList = ({
 		>
 			<h2 className="text-sm font-semibold text-heading">{title}</h2>
 			{nonEmptyValues.length === 0 ? (
-				<p className="mt-3 text-sm italic text-secondary">—</p>
+				<p className="mt-3 flex h-6 items-center text-sm italic text-disabled">
+					{t('None')}
+				</p>
 			) : (
 				<ul className="mt-3 flex flex-wrap gap-1.5">
 					{nonEmptyValues.map((v, i) => (
@@ -999,7 +1003,9 @@ function renderComposerSection(
 					>
 						<div className="px-2 py-1.5 text-sm text-[#2b3036] dark:text-[#f0f0f3]">
 							{values.length === 0 ? (
-								'—'
+								<span className="flex h-6 items-center text-disabled">
+									{t('None')}
+								</span>
 							) : (
 								<ul className="flex flex-wrap gap-1">
 									{values.map((v, i) => (

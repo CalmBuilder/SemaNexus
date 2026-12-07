@@ -150,7 +150,15 @@ const HOVER_LABEL_BACKGROUND_DARK = '#222226';
 const prefersDarkMode = () =>
 	typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
 
-const EDGE_BRAND_COLOR = '#ec5538';
+const DEFAULT_EDGE_COLOR = '#205ca8';
+
+const edgeColor = () => {
+	if (typeof document === 'undefined') return DEFAULT_EDGE_COLOR;
+	const value = getComputedStyle(document.documentElement)
+		.getPropertyValue('--color-action')
+		.trim();
+	return /^#[0-9a-f]{6}$/i.test(value) ? value : DEFAULT_EDGE_COLOR;
+};
 
 const hexToRgb = (hex: string) => {
 	const value = hex.replace('#', '');
@@ -329,8 +337,7 @@ const NODE_TYPE_BORDER_COLOR_DIMMED_DARK: Record<NodeType, string> = {
 };
 
 // A translucent edge that reads fine against a near-black dark canvas turns
-// almost invisible against a near-white light one at the same alpha (green
-// desaturated toward gray blends into `bg-zinc-50`) — so each theme gets its
+// almost invisible against a near-white light one at the same alpha, so each theme gets its
 // own alpha rather than sharing one. Edges are thin strokes rather than
 // filled shapes, so (unlike nodes above) letting them fade via real alpha
 // reads fine.
@@ -339,18 +346,17 @@ const NODE_TYPE_BORDER_COLOR_DIMMED_DARK: Record<NodeType, string> = {
 // Tables layers, since they share this same code — uses this *one* alpha,
 // with only line thickness (see `edgeReducer` below) signalling emphasis.
 // A separate, darker/near-opaque alpha for connected/hovered edges used to
-// make the brand green look like two different shades of green depending
-// on state; keeping a single alpha avoids that "some edges are darker
-// green than others" inconsistency.
+// make the accent look like different shades depending on state; keeping a
+// single alpha avoids that inconsistency.
 const EDGE_ALPHA_LIGHT = 0.85;
 const EDGE_ALPHA_DARK = 0.7;
 
 // Dimmed edges (unrelated to the active node) used real alpha too, but at a
-// low enough value that the brand green desaturated almost entirely into
-// the light-mode canvas background — some edges read green, others read
+// low enough value that the accent desaturated almost entirely into
+// the light-mode canvas background — some edges kept color, others read
 // plain white depending on what happened to be layered underneath. Mixing
 // toward the canvas background as a flat, opaque color (same trick used for
-// dimmed nodes above) guarantees every edge keeps a visibly green tint.
+// dimmed nodes above) guarantees every edge keeps a visible tint.
 const EDGE_DIMMED_OPACITY_LIGHT = 0.6;
 const EDGE_DIMMED_OPACITY_DARK = 0.5;
 
@@ -358,9 +364,10 @@ const getEdgeColors = (isDark: boolean) => {
 	const alpha = isDark ? EDGE_ALPHA_DARK : EDGE_ALPHA_LIGHT;
 	const canvasBackground = isDark ? CANVAS_BACKGROUND_DARK : CANVAS_BACKGROUND_LIGHT;
 	const dimmedOpacity = isDark ? EDGE_DIMMED_OPACITY_DARK : EDGE_DIMMED_OPACITY_LIGHT;
+	const color = edgeColor();
 	return {
-		base: withAlpha(EDGE_BRAND_COLOR, alpha),
-		dimmed: mixTowardColor(EDGE_BRAND_COLOR, canvasBackground, dimmedOpacity),
+		base: withAlpha(color, alpha),
+		dimmed: mixTowardColor(color, canvasBackground, dimmedOpacity),
 	};
 };
 
@@ -827,7 +834,7 @@ export const GraphCanvas = ({
 			// wider, instead of also switching to a darker/more-opaque shade.
 			// Structural edges get a subtler bump than relationship edges so
 			// they still read as the "quieter" kind of link even when active,
-			// even though both kinds now share the same brand-green color.
+			// even though both kinds share the same accent color.
 			let size = data.size;
 			if (isHovered) size = isStructural ? 2.5 : 3.5;
 			else if (isConnected) size = isStructural ? 1.5 : 2.5;
@@ -1644,9 +1651,7 @@ export const GraphCanvas = ({
 			}
 		}, 1200);
 
-		// The OS color scheme can change without remounting this component
-		// (e.g. the system switching themes at sunset); react to it live
-		// instead of leaving stale light/dark colors until the next navigation.
+		// Keep the canvas in sync when either the color scheme or accent changes.
 		const handleColorSchemeChange = () => {
 			isDark = prefersDarkMode();
 			edgeColors = getEdgeColors(isDark);
@@ -1662,7 +1667,7 @@ export const GraphCanvas = ({
 		const themeObserver = new MutationObserver(handleColorSchemeChange);
 		themeObserver.observe(document.documentElement, {
 			attributes: true,
-			attributeFilter: ['data-theme'],
+			attributeFilter: ['data-theme', 'data-accent'],
 		});
 
 		const resizeObserver = new ResizeObserver((entries) => {

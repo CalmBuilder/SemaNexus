@@ -25,7 +25,7 @@ import { DEFAULT_DISCOVERY_FILTERS } from '@/constants/discovery';
 import { UNTAGGED_TAG_FILTER } from '@/constants/search';
 import { ButtonTheme, SelectButtonTheme, Size } from '@/enums/button';
 import { PopoverAlign } from '@/enums/popover';
-import type { SearchObjectType } from '@/enums/search';
+import { SearchObjectType } from '@/enums/search';
 import { tagQueries } from '@/lib/queries/tags';
 import type { DiscoveryFilters } from '@/types/discovery';
 import { DataFilter } from './DataFilter';
@@ -93,6 +93,35 @@ const selectionSummary = (
  * own label around.
  */
 const CONTROL_WIDTH = 'w-32';
+
+const OBJECT_FILTER_GROUPS: { title: string; types: SearchObjectType[] }[] = [
+	{
+		title: 'All Semantic Objects',
+		types: [
+			SearchObjectType.Term,
+			SearchObjectType.Attribute,
+			SearchObjectType.SqlAttribute,
+			SearchObjectType.Analysis,
+			SearchObjectType.PqlAnalysis,
+		],
+	},
+	{
+		title: 'All Data Objects',
+		types: [
+			SearchObjectType.Db,
+			SearchObjectType.Schema,
+			SearchObjectType.Table,
+			SearchObjectType.View,
+			SearchObjectType.Column,
+		],
+	},
+	{ title: 'System', types: [SearchObjectType.Tag] },
+];
+const OBJECT_FILTER_ICONS: Partial<Record<SearchObjectType, IconName>> = {
+	[SearchObjectType.SqlAttribute]: IconName.SystemQuery,
+	[SearchObjectType.Analysis]: IconName.SystemAnalysis,
+	[SearchObjectType.PqlAnalysis]: IconName.SystemMetric,
+};
 
 type FilterRowProps = {
 	icon: IconName;
@@ -195,25 +224,41 @@ const ObjectsFilter = ({
 							{t(bulkActionLabel(allSelected))}
 						</Button>
 					</div>
-					{types.map((type) => {
-						const checked = effective.includes(type);
+					{OBJECT_FILTER_GROUPS.map((group) => {
+						const visibleTypes = group.types.filter((type) => types.includes(type));
+						if (visibleTypes.length === 0) return null;
 						return (
-							<label
-								key={type}
-								className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-body hover:bg-zinc-100 dark:hover:bg-zinc-800"
-							>
-								<input
-									type="checkbox"
-									checked={checked}
-									onChange={() => toggleType(type)}
-									className="h-4 w-4 shrink-0 accent-brand dark:accent-brand-light"
-								/>
-								<Icon
-									name={SEARCH_TYPE_ICON[type]}
-									className="h-4 w-4 shrink-0 text-secondary"
-								/>
-								<span className="truncate">{t(SEARCH_TYPE_TAB_LABEL[type])}</span>
-							</label>
+							<div key={group.title} role="group" aria-label={t(group.title)}>
+								<p className="px-2 pt-3 pb-1 text-xs font-medium text-secondary">
+									{t(group.title)}
+								</p>
+								{visibleTypes.map((type) => {
+									const checked = effective.includes(type);
+									return (
+										<label
+											key={type}
+											className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-body hover:bg-zinc-100 dark:hover:bg-zinc-800"
+										>
+											<input
+												type="checkbox"
+												checked={checked}
+												onChange={() => toggleType(type)}
+												className="h-4 w-4 shrink-0 accent-brand dark:accent-brand-light"
+											/>
+											<Icon
+												name={
+													OBJECT_FILTER_ICONS[type] ??
+													SEARCH_TYPE_ICON[type]
+												}
+												className="h-4 w-4 shrink-0 text-secondary"
+											/>
+											<span className="truncate">
+												{t(SEARCH_TYPE_TAB_LABEL[type])}
+											</span>
+										</label>
+									);
+								})}
+							</div>
 						);
 					})}
 				</div>

@@ -10,6 +10,7 @@ import type { CSSProperties } from 'react';
 import { useI18n } from '@/i18n';
 
 import { Text } from '@/common/Text';
+import { Icon, IconName } from '@/common/icons';
 
 // A label carries a name, so it is capped and clipped rather than allowed to
 // grow: one oversized value (a description that ended up in a name field, say)
@@ -94,14 +95,7 @@ export const Label = ({ label, onClick, color, muted = false, onRemove }: LabelP
 					title={t('Remove {name}', { name: label })}
 					className="-mr-1 ml-1.5 flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/10 dark:hover:bg-white/15"
 				>
-					<svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
-						<path
-							d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-						/>
-					</svg>
+					<Icon name={IconName.CloseXSmall} className="h-6 w-6" aria-hidden />
 				</button>
 			)}
 		</span>

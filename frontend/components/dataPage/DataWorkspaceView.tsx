@@ -7,6 +7,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCelebrateOnSave } from '@/hooks/useCelebrateOnSave';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidePanelLayout } from '@/common/SidePanelLayout';
@@ -119,6 +120,14 @@ export function DataWorkspaceView() {
 	const searchParams = useSearchParams();
 	const rawFocus = searchParams.get('focus');
 	const treeFocusId = rawFocus != null && rawFocus.trim() !== '' ? rawFocus.trim() : null;
+	const {
+		begin: beginCelebration,
+		reset: resetCelebration,
+		celebrate: celebrateSave,
+	} = useCelebrateOnSave();
+	useEffect(() => {
+		resetCelebration();
+	}, [treeFocusId, resetCelebration]);
 
 	const [databases, setDatabases] = useState<Database[]>([]);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -418,6 +427,7 @@ export function DataWorkspaceView() {
 	const handleCertificationChange = useCallback(
 		async (_id: string, certified: boolean) => {
 			if (focusedEntityId == null) return;
+			const record = beginCelebration();
 			const res = await datasources.updateNode(focusedEntityId, {
 				description_certified: certified,
 			});
@@ -426,13 +436,15 @@ export function DataWorkspaceView() {
 				return;
 			}
 			setCertError(null);
+			record(focusedEntityId, certified);
 			applyNodePatch(focusedEntityId, { description_certified: certified });
 		},
-		[applyNodePatch, focusedEntityId, t],
+		[applyNodePatch, beginCelebration, focusedEntityId, t],
 	);
 
 	const handleChildCertificationChange = useCallback(
 		async (_sectionId: string, rowId: string, certified: boolean) => {
+			const record = beginCelebration();
 			const res = await datasources.updateNode(rowId, {
 				description_certified: certified,
 			});
@@ -441,9 +453,10 @@ export function DataWorkspaceView() {
 				return;
 			}
 			setCertError(null);
+			record(rowId, certified);
 			applyNodePatch(rowId, { description_certified: certified });
 		},
-		[applyNodePatch, t],
+		[applyNodePatch, beginCelebration, t],
 	);
 
 	const catalogActor = session?.user
@@ -583,6 +596,8 @@ export function DataWorkspaceView() {
 						treeDataEpoch={treeDataEpoch}
 						getSinglePage={getSinglePage}
 						onPatchEdits={handleSave}
+						onSave={celebrateSave}
+						onCancel={resetCelebration}
 						onDataTableRowClick={handleDataTableRowClick}
 						onCertificationChange={handleCertificationChange}
 						onDataTableCertificationChange={handleChildCertificationChange}

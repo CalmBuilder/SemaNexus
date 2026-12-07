@@ -8,6 +8,7 @@ import { Icon, IconName } from '@/common/icons';
 import { OwnerLabel } from '@/common/OwnerLabel';
 import { Text } from '@/common/Text';
 import { TextVariant } from '@/enums/text';
+import { useI18n } from '@/i18n';
 import { findOwner } from '@/lib/owners';
 import type { Owner } from '@/types/owners';
 import type { Term } from '@/types/terms';
@@ -28,6 +29,7 @@ type TermCardProps = {
  * Attributes stat boxes, the same ones the Data cards use.
  */
 export const TermCard = ({ term, owners, stats, onClick }: TermCardProps) => {
+	const { t } = useI18n();
 	return (
 		<li
 			role="button"
@@ -56,7 +58,7 @@ export const TermCard = ({ term, owners, stats, onClick }: TermCardProps) => {
 					<Text as="p" text={term.description} lines={3} variant={TextVariant.Body} />
 				) : (
 					<p className="text-sm italic text-[#5a5e64] dark:text-zinc-500">
-						No Description Available
+						{t('No Description Available')}
 					</p>
 				)}
 			</div>

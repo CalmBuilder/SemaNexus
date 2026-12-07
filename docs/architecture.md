@@ -239,6 +239,8 @@ flowchart TD
 
 这些检查都不会在最后一次尝试回答时运行；空结果检查也不会在查询需要收费的场景下探测。基于会话记忆回答时，默认记录模型提供的会话引用（`TEXT_TO_SQL_REACT_CITATIONS`）；如果引用的会话内容未读取或未展示，默认最多退回一次（`TEXT_TO_SQL_REACT_CITATIONS_READ`）。系统不强制给出引用，这项检查也不能证明回答正确。
 
+空结果检查还会识别一种不能随数据变化重新计算的 SQL：前面的数据表查询没有找到结果，最终查询却用常量复述这一结果。系统会退回一次并要求从数据表计算。如果再次提交或已到最后一次尝试，系统会接受，并在答案中说明这是当前数据的观察结果。
+
 关于数据本身的问题——例如有哪些表或列、某个术语是什么意思、表如何连接、某个指标如何定义——无需 SQL 即可回答：模型以 `purpose=information` 调用 `retrieve`，再提交文字答案。交互式分析会关闭这种方式并始终要求 SQL（`calculation_only`）。
 
 ### 停止条件
@@ -585,6 +587,11 @@ the question and checks whether the SQL shows them before it runs. A query
 missing one is sent back at most once. This adds a model call and cannot prove
 the SQL or answer correct. None runs on the last answer attempt, and the
 empty-result check doesn't probe where queries are charged. For answers using conversation memory, model-provided conversation citations are recorded by default (`TEXT_TO_SQL_REACT_CITATIONS`); a citation to an unread or unseen turn may be rejected once (`TEXT_TO_SQL_REACT_CITATIONS_READ`). Citations are not mandatory, and the check does not prove the answer correct.
+
+The empty-result check also detects a constant query that repeats an earlier
+empty table read. It asks for a query that recomputes the result from the data.
+If submitted again or on the last attempt, the answer identifies it as an
+observation of the current data.
 
 Questions about the data itself (which tables or columns exist, what a term
 means, how tables connect, how a measure is defined) are answered without SQL:

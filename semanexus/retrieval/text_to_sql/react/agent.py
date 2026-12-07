@@ -45,6 +45,14 @@ _UNANSWERED = (
 )
 
 _NO_ASSUMPTIONS = "No assumptions were needed beyond what the question states."
+_SNAPSHOT = (
+    "The SQL reads no table: it states what an earlier query found in the "
+    "current data and does not recompute the answer when the data changes."
+)
+_SNAPSHOT_ZH = (
+    "该 SQL 未读取数据表，只记录先前查询在当前数据中发现的结果。"
+    "数据变化时，它不会重新计算答案。"
+)
 
 
 def _tool_thought(call: dict[str, Any]) -> str:
@@ -170,6 +178,7 @@ class ReactSQLAgent(BaseAgent):
             }
 
         submission = result.submission
+        path_state["sql_is_snapshot"] = bool(submission and submission.snapshot)
         if submission is None:
             self.logger.info("ReAct episode ended without an answer: %s", result.reason)
             path_state["unconstructable_explanation"] = ctx.prediction_refusal or (
@@ -232,8 +241,13 @@ class ReactSQLAgent(BaseAgent):
                 if state.get("locale") == "zh-CN"
                 else "Here is the result of the query."
             )
+        assumptions = submission.assumptions
+        if submission.snapshot:
+            snapshot = _SNAPSHOT_ZH if state.get("locale") == "zh-CN" else _SNAPSHOT
+            answer = f"{answer}\n\n{snapshot}"
+            assumptions = f"{assumptions}\n{snapshot}".strip()
         path_state["sql_generation_result"] = SQLGenerationModel(
-            thought=submission.assumptions or _NO_ASSUMPTIONS,
+            thought=assumptions or _NO_ASSUMPTIONS,
             sql_code=submission.sql,
             response=answer,
         )

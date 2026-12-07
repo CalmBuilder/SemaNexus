@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Tooltip } from '@/common/Tooltip';
 import { TOOLTIP_CLASS } from '@/common/Text';
+import { useI18n } from '@/i18n';
 
 const PILL =
 	'inline-flex h-6 shrink-0 items-center rounded-lg bg-[var(--color-action-selected)] px-2 text-sm text-[#205ca8] dark:text-[#95c9ff]';
@@ -15,6 +16,7 @@ const GAP = 4;
  * pill whose tooltip lists the rest. Plain pills, with no outline, and not links.
  */
 export const TagOverflow = ({ tags }: { tags: string[] }) => {
+	const { t } = useI18n();
 	const boxRef = useRef<HTMLSpanElement>(null);
 	const measureRef = useRef<HTMLSpanElement>(null);
 	const [visible, setVisible] = useState(tags.length);
@@ -50,6 +52,10 @@ export const TagOverflow = ({ tags }: { tags: string[] }) => {
 	}, [tags]);
 
 	const hidden = tags.slice(visible);
+	if (tags.length === 0)
+		return (
+			<span className="inline-flex h-6 items-center text-sm text-disabled">{t('None')}</span>
+		);
 	return (
 		<span ref={boxRef} className="relative block w-full min-w-0 overflow-hidden">
 			{/* Measures every tag at its natural width; never seen. */}

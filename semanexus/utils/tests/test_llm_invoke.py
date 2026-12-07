@@ -71,6 +71,30 @@ def test_other_models_keep_the_langchain_default() -> None:
         assert _structured_output_kwargs(_Model(name)) == {}
 
 
+def test_chat_client_uses_the_configured_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The configured timeout reaches the OpenAI-compatible client."""
+    import langchain_openai
+
+    client = MagicMock()
+    factory = MagicMock(return_value=client)
+    monkeypatch.setattr(langchain_openai, "ChatOpenAI", factory)
+    monkeypatch.setattr(llm_invoke, "LLM_INVOKE_TIMEOUT_S", 321)
+
+    assert (
+        llm_invoke._build_client(
+            model="provider/chat-model",
+            api_key="test-key",
+            base_url="http://localhost:9/v1",
+            temperature=0.0,
+            max_tokens=16,
+        )
+        is client
+    )
+    assert factory.call_args.kwargs["timeout"] == 321
+
+
 def test_a_client_exposing_model_instead_of_model_name_still_matches() -> None:
     """Some langchain clients expose `model` rather than `model_name`."""
 

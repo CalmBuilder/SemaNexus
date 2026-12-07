@@ -108,7 +108,7 @@ export const RelationshipsModal = ({
 								? IconName.Terms
 								: catalogNodeInfo[row.nodeType].icon
 						}
-						className="h-4 w-4 text-body"
+						className="h-6 w-6 text-body"
 					/>
 					{t(
 						row.layer === ExplorationLayer.Semantic
@@ -143,7 +143,7 @@ export const RelationshipsModal = ({
 							className="flex h-6 w-6 items-center justify-center rounded text-disabled dark:text-zinc-600"
 							title={t('{name} has no catalog location to open', { name: row.name })}
 						>
-							<Icon name={IconName.ExternalLink} className="h-3.5 w-3.5" />
+							<Icon name={IconName.ExternalLink} className="h-6 w-6" />
 						</span>
 					);
 				}
@@ -154,7 +154,7 @@ export const RelationshipsModal = ({
 						aria-label={t('Open {name}', { name: row.name })}
 						title={t('Open {name}', { name: row.name })}
 					>
-						<Icon name={IconName.ExternalLink} className="h-3.5 w-3.5" />
+						<Icon name={IconName.ExternalLink} className="h-6 w-6" />
 					</NextLink>
 				);
 			},
@@ -192,7 +192,7 @@ export const RelationshipsModal = ({
 		<Modal open={node != null} onClose={onClose} className="w-full max-w-3xl">
 			<header className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
 				<div className="flex min-w-0 items-center gap-2">
-					<Icon name={IconName.Link} className="h-5 w-5 shrink-0 text-body" />
+					<Icon name={IconName.Link} className="h-6 w-6 shrink-0 text-body" />
 					<Text as="h2" variant={TextVariant.Heading}>
 						{node?.name} — {t('Related Entities')} ({total})
 					</Text>
@@ -205,7 +205,7 @@ export const RelationshipsModal = ({
 					onClick={onClose}
 					aria-label={t('Close related entities')}
 				>
-					<Icon name={IconName.Close} className="h-4 w-4" />
+					<Icon name={IconName.Close} className="h-6 w-6" />
 				</Button>
 			</header>
 			<div className="max-h-[70dvh] overflow-y-auto p-5">

@@ -10,21 +10,28 @@ import { useI18n } from '@/i18n';
 import { translateSettingsError } from '@/i18n/settings-errors';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { tagsApi } from '@/api/tags';
+import { Button } from '@/common/Button';
 import { formatDateForLocale } from '@/common/date';
 import type { Locale } from '@/i18n/locale';
 import { EmptyState } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
 import { InfiniteScroll } from '@/common/InfiniteScroll';
+import { InputsSearch } from '@/common/InputsSearch';
+import { ConfirmModal } from '@/common/modal';
 import { SkeletonBlock, SkeletonTable } from '@/common/Skeleton';
 import { Table } from '@/common/Table';
-import { AUTO_GENERATED_LABEL } from '@/constants/tags';
+import { AUTO_GENERATED_LABEL, MAX_TAG_NAME_LENGTH } from '@/constants/tags';
 import { useBreadcrumbTrail } from '@/contexts/BreadcrumbContext';
 import { EmptyStateVariant } from '@/enums/emptyState';
+import { ButtonTheme, Size } from '@/enums/button';
 import { TagItemType } from '@/enums/tags';
 import { useInfiniteList } from '@/hooks/useInfiniteList';
+import { invalidateTagVocabulary } from '@/lib/queries/tags';
+import { isProtectedTag } from '@/lib/tags';
 import type { TableColumn } from '@/types/table';
 import type { Tag, TagItem } from '@/types/tags';
 
@@ -150,11 +157,7 @@ type TagDetailViewProps = {
 /**
  * One tag and everything it labels.
  *
- * Read-only: tags are applied from the object's own page — the Tags section on
- * a term, say — so this is where you see what a tag has come to mean across the
- * deployment, not where you edit it. Which is also why every row opens that
- * page: it is where the labelling can actually be changed. A tag nothing
- * carries gets the empty state below rather than a blank table.
+ * Shows the tagged objects and supports editing or deleting unprotected tags.
  *
  * Two reads rather than one, and the second is paged: a tag applied by a rule
  * lands on everything a search matched, and goes on landing on whatever matches
@@ -165,11 +168,21 @@ type TagDetailViewProps = {
 export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 	const { t, locale } = useI18n();
 	const router = useRouter();
+	const queryClient = useQueryClient();
 	// No loading flag beside these: the two reads render independently, and a
 	// tag that has not arrived is `tag == null`, which is what the title
 	// skeletons on. One flag covering both would tie the table to the title.
 	const [tag, setTag] = useState<Tag | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [query, setQuery] = useState('');
+	const [editing, setEditing] = useState(false);
+	const [draftName, setDraftName] = useState('');
+	const [removed, setRemoved] = useState<Set<string>>(new Set());
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -207,6 +220,7 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 		error: itemsError,
 		hasMore,
 		loadMore,
+		reload,
 	} = useInfiniteList(fetchItemsPage, {
 		// An object can only carry a tag once, so a row cannot legitimately
 		// repeat — but a label applied while the reader is scrolling shifts every
@@ -214,6 +228,112 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 		// one it already sent.
 		itemKey: (item) => `${item.type}:${item.id}`,
 	});
+
+	const itemKey = (item: TagItem) => `${item.type}:${item.id}`;
+	const visibleItems = useMemo(() => {
+		const needle = query.trim().toLowerCase();
+		return items.filter(
+			(item) =>
+				!removed.has(itemKey(item)) &&
+				`${item.name} ${item.path ?? ''}`.toLowerCase().includes(needle),
+		);
+	}, [items, query, removed]);
+	const protectedTag = tag != null && isProtectedTag(tag);
+	const trimmedDraft = draftName.trim();
+	const canSave =
+		!saving &&
+		tag != null &&
+		trimmedDraft.length > 0 &&
+		(trimmedDraft !== tag.name || removed.size > 0);
+
+	const startEditing = () => {
+		if (!tag || protectedTag) return;
+		setDraftName(tag.name);
+		setRemoved(new Set());
+		setSaveError(null);
+		setEditing(true);
+	};
+	const stopEditing = () => {
+		if (saving) return;
+		setEditing(false);
+		setRemoved(new Set());
+		setSaveError(null);
+	};
+	const handleSave = async () => {
+		if (!tag || !canSave || protectedTag) return;
+		setSaving(true);
+		setSaveError(null);
+		try {
+			if (trimmedDraft !== tag.name) {
+				const renamed = await tagsApi.update(tag.id, { name: trimmedDraft });
+				if (renamed.error) {
+					setSaveError(renamed.message ?? t('Failed to rename tag.'));
+					return;
+				}
+				setTag(renamed.data ?? { ...tag, name: trimmedDraft });
+				void invalidateTagVocabulary(queryClient);
+			}
+			const pending = items.filter((item) => removed.has(itemKey(item)));
+			const results = await Promise.allSettled(
+				pending.map((item) => tagsApi.detach(tag.id, item.type, item.id)),
+			);
+			if (pending.length > 0) {
+				void invalidateTagVocabulary(queryClient);
+				reload();
+			}
+			const failed = results.filter(
+				(result) => result.status === 'rejected' || result.value.error,
+			).length;
+			setRemoved(new Set());
+			if (failed > 0) {
+				setSaveError(t('Could not remove {count} tagged items.', { count: failed }));
+				return;
+			}
+			setEditing(false);
+		} catch {
+			setSaveError(t('Failed to save tag changes.'));
+		} finally {
+			setSaving(false);
+		}
+	};
+	const handleDelete = async () => {
+		if (!tag || protectedTag || deleting) return;
+		setDeleting(true);
+		setDeleteError(null);
+		try {
+			const result = await tagsApi.delete(tag.id);
+			if (result.error) {
+				setDeleteError(result.message ?? t('Failed to delete tag.'));
+				return;
+			}
+			void invalidateTagVocabulary(queryClient);
+			router.push(TAGS_PATH);
+		} catch {
+			setDeleteError(t('Failed to delete tag.'));
+		} finally {
+			setDeleting(false);
+		}
+	};
+	const columns = columnsFor(t, locale);
+	if (editing) {
+		columns.push({
+			key: 'remove',
+			header: t('Remove'),
+			width: 'w-20',
+			cell: (item) => (
+				<button
+					type="button"
+					className="text-brand hover:underline dark:text-brand-light"
+					onClick={(event) => {
+						event.stopPropagation();
+						setRemoved((current) => new Set(current).add(itemKey(item)));
+					}}
+				>
+					{t('Remove')}
+				</button>
+			),
+		});
+	}
 
 	// A row-wide handler rather than a link in the Name cell, because the whole
 	// row is what a reader aims at here — and `Table` gives Enter and Space the
@@ -243,77 +363,165 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 	}
 
 	return (
-		<InfiniteScroll
-			className={`flex-1 ${TAGS_PANEL_PADDING}`}
-			onLoadMore={loadMore}
-			isLoading={isLoadingMore}
-			hasMore={hasMore}
-			// Only a failed *first* page is rendered below — a failed later page
-			// keeps the rows already loaded and gets its own retry control.
-			error={items.length > 0 && itemsError ? translateSettingsError(itemsError, t) : null}
-		>
-			<div className="w-full space-y-5">
-				<div className="flex items-center gap-2">
-					<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-body" />
-					{tag == null ? (
-						<SkeletonBlock className="h-5 w-48" />
-					) : (
-						<>
-							<h1 className="min-w-0 truncate text-base font-semibold text-heading">
-								{tag.name}
-							</h1>
-							{/* How many objects carry the tag, which a scrolled list
+		<>
+			<InfiniteScroll
+				className={`flex-1 ${TAGS_PANEL_PADDING}`}
+				onLoadMore={loadMore}
+				isLoading={isLoadingMore}
+				hasMore={hasMore}
+				// Only a failed *first* page is rendered below — a failed later page
+				// keeps the rows already loaded and gets its own retry control.
+				error={
+					items.length > 0 && itemsError ? translateSettingsError(itemsError, t) : null
+				}
+			>
+				<div className="w-full space-y-5">
+					<div className="flex items-center gap-2">
+						<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-body" />
+						{tag == null ? (
+							<SkeletonBlock className="h-5 w-48" />
+						) : (
+							<>
+								{editing ? (
+									<input
+										aria-label={t('Tag Name')}
+										value={draftName}
+										onChange={(event) => setDraftName(event.target.value)}
+										maxLength={MAX_TAG_NAME_LENGTH}
+										className="min-w-0 rounded border border-zinc-300 bg-surface-default px-2 py-1 text-heading"
+									/>
+								) : (
+									<h1 className="min-w-0 truncate text-base font-semibold text-heading">
+										{tag.name}
+									</h1>
+								)}
+								{/* How many objects carry the tag, which a scrolled list
 							    cannot say by its length: what is on screen is as far
 							    as the reader has got, not how far there is to go.
 							    Withheld until a page has landed, since a list that
 							    failed to load has no count rather than a count of
 							    none. */}
-							<span className="ml-auto shrink-0 text-xs text-secondary dark:text-zinc-400">
-								{itemsLoading || itemsError != null
-									? null
-									: t('{count} tagged', { count: total }) + ' · '}
-								{t('Created {date}', {
-									date: formatDateForLocale(tag.created, locale),
-								})}
-							</span>
-						</>
-					)}
-				</div>
-
-				{!itemsLoading && itemsError != null && items.length === 0 ? (
-					<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-						{translateSettingsError(itemsError, t)}
-					</div>
-				) : null}
-
-				{itemsLoading ? (
-					<div role="status" aria-label={t('Loading tagged items')}>
-						<SkeletonTable columns={5} rows={4} />
-					</div>
-				) : null}
-
-				{items.length > 0 ? (
-					<Table
-						columns={columnsFor(t, locale)}
-						rows={items}
-						rowKey={(item) => `${item.type}:${item.id}`}
-						onRowClick={handleRowClick}
-						containerClassName="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
-					/>
-				) : null}
-
-				{!itemsLoading && itemsError == null && items.length === 0 ? (
-					<EmptyState
-						variant={EmptyStateVariant.Inline}
-						icon={IconName.Tag}
-						title={t('Nothing is tagged with this tag')}
-						description={t(
-							'Terms, tables, columns, column attributes and SQL attributes carrying this tag will be listed here.',
+								<span className="ml-auto shrink-0 text-xs text-secondary dark:text-zinc-400">
+									{itemsLoading || itemsError != null
+										? null
+										: t('{count} tagged', { count: total }) + ' · '}
+									{t('Created {date}', {
+										date: formatDateForLocale(tag.created, locale),
+									})}
+								</span>
+								{!protectedTag &&
+									(editing ? (
+										<>
+											<Button
+												theme={ButtonTheme.Secondary}
+												size={Size.SMALL}
+												disabled={saving}
+												onClick={stopEditing}
+											>
+												{t('Cancel')}
+											</Button>
+											<Button
+												theme={ButtonTheme.Primary}
+												size={Size.SMALL}
+												disabled={!canSave}
+												onClick={handleSave}
+											>
+												{t('Save')}
+											</Button>
+										</>
+									) : (
+										<>
+											<Button
+												theme={ButtonTheme.Secondary}
+												size={Size.SMALL}
+												onClick={startEditing}
+											>
+												{t('Edit')}
+											</Button>
+											<Button
+												theme={ButtonTheme.Secondary}
+												size={Size.SMALL}
+												onClick={() => setConfirmDelete(true)}
+											>
+												{t('Delete Tag')}
+											</Button>
+										</>
+									))}
+							</>
 						)}
-						className="rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
-					/>
-				) : null}
-			</div>
-		</InfiniteScroll>
+					</div>
+					{saveError && (
+						<p role="alert" className="text-sm text-error">
+							{translateSettingsError(saveError, t)}
+						</p>
+					)}
+					{items.length > 0 && (
+						<InputsSearch
+							value={query}
+							onChange={setQuery}
+							placeholder={t('Search loaded tagged items…')}
+							aria-label={t('Search loaded tagged items')}
+						/>
+					)}
+
+					{!itemsLoading && itemsError != null && items.length === 0 ? (
+						<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+							{translateSettingsError(itemsError, t)}
+						</div>
+					) : null}
+
+					{itemsLoading ? (
+						<div role="status" aria-label={t('Loading tagged items')}>
+							<SkeletonTable columns={5} rows={4} />
+						</div>
+					) : null}
+
+					{visibleItems.length > 0 ? (
+						<Table
+							columns={columns}
+							rows={visibleItems}
+							rowKey={(item) => `${item.type}:${item.id}`}
+							onRowClick={editing ? undefined : handleRowClick}
+							containerClassName="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
+						/>
+					) : null}
+					{query.trim() && visibleItems.length === 0 && items.length > 0 ? (
+						<p className="text-sm text-secondary">
+							{t('No loaded tagged items match your search.')}
+						</p>
+					) : null}
+
+					{!itemsLoading && itemsError == null && items.length === 0 ? (
+						<EmptyState
+							variant={EmptyStateVariant.Inline}
+							icon={IconName.Tag}
+							title={t('Nothing is tagged with this tag')}
+							description={t(
+								'Terms, tables, columns, column attributes and SQL attributes carrying this tag will be listed here.',
+							)}
+							className="rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
+						/>
+					) : null}
+				</div>
+			</InfiniteScroll>
+			<ConfirmModal
+				open={confirmDelete}
+				title={t('Delete Tag')}
+				message={
+					tag
+						? t(
+								'Are you sure you want to delete "{name}"? This action cannot be undone.',
+								{ name: tag.name },
+							)
+						: ''
+				}
+				onConfirm={handleDelete}
+				onCancel={() => {
+					if (!deleting) setConfirmDelete(false);
+				}}
+				confirming={deleting}
+				error={deleteError ? translateSettingsError(deleteError, t) : null}
+			/>
+		</>
 	);
 };

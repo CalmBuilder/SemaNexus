@@ -11,6 +11,7 @@ import { Button } from '@/common/Button';
 import { Size, ButtonTheme } from '@/enums/button';
 import { useI18n } from '@/i18n';
 import { Modal } from './Modal';
+import { Icon, IconName } from '@/common/icons';
 
 type Tone = 'danger' | 'default';
 
@@ -62,9 +63,7 @@ export const ConfirmModal = ({
 					iconOnly
 					aria-label={t('Close')}
 				>
-					<svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-						<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
-					</svg>
+					<Icon name={IconName.CloseX} className="h-6 w-6" aria-hidden />
 				</Button>
 			</div>
 			<div className="space-y-4 p-6">

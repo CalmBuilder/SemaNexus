@@ -122,6 +122,31 @@ def test_output_alias_and_cte_columns_are_not_reported() -> None:
     )
 
 
+def test_cte_output_alias_shadows_the_physical_alias_in_its_scope() -> None:
+    sql = (
+        "WITH totals AS (SELECT s.cust_ref, SUM(s.amount) AS revenue "
+        "FROM orders AS s GROUP BY s.cust_ref) "
+        "SELECT s.revenue FROM totals AS s ORDER BY s.revenue"
+    )
+    assert _problems(sql) == []
+
+    bad_inner_column = sql.replace("SUM(s.amount)", "SUM(s.ammount)")
+    assert _problems(bad_inner_column) == [
+        "Unknown column: s.ammount (did you mean: amount?)"
+    ]
+
+
+def test_correlated_column_resolves_to_the_outer_physical_table() -> None:
+    sql = (
+        "SELECT o.order_id FROM orders AS o WHERE EXISTS ("
+        "SELECT 1 FROM customers AS c WHERE c.customer_id = o.cust_ref)"
+    )
+    assert _problems(sql) == []
+    assert _problems(sql.replace("o.cust_ref", "o.cust_reff")) == [
+        "Unknown column: o.cust_reff (did you mean: cust_ref?)"
+    ]
+
+
 @pytest.mark.parametrize(
     "sql, message",
     [
@@ -357,6 +382,20 @@ def test_run_sql_refuses_a_same_named_table_in_another_schema(
 
     assert text.splitlines() == ["Not run. Fix these first:", f"- {problem}"]
     assert connector.executed == []
+
+
+def test_a_cte_does_not_hide_a_schema_qualified_physical_namesake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = SQLiteConnector(SHOP_SCRIPT)
+    monkeypatch.setattr(tool, "catalog_for", lambda *_: CATALOG)
+    ctx = ToolContext(connectors=[connector])
+
+    check = tool.check_query(
+        ctx, connector, "WITH orders AS (SELECT 1 AS n) SELECT * FROM main.orders"
+    )
+
+    assert check.problems[0].startswith("Not in view: main.orders.")
 
 
 def test_run_sql_returns_rows(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -29,7 +29,7 @@ from typing import Any, Protocol
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.optimizer.scope import traverse_scope
+from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from semanexus.connectors.base import SQLDatabase
 from semanexus.dal.datasources import (
@@ -47,7 +47,7 @@ from semanexus.retrieval.text_to_sql.connector_routing import (
     resolve_connector_for_sql,
     wildcard_for,
 )
-from semanexus.retrieval.text_to_sql.react import config, fanout
+from semanexus.retrieval.text_to_sql.react import config, fanout, replayable
 from semanexus.retrieval.text_to_sql.react.context import SqlRun, ToolContext
 
 logger = logging.getLogger(__name__)
@@ -158,11 +158,19 @@ class CheckResult:
     statement: exp.Expression | None = None
 
 
-def _derived_names(statement: exp.Expression) -> set[str]:
-    """Names that are not catalog tables: CTEs and aliased subqueries."""
-    names = {cte.alias_or_name.lower() for cte in statement.find_all(exp.CTE)}
-    names |= {sq.alias.lower() for sq in statement.find_all(exp.Subquery) if sq.alias}
-    return names
+def _catalog_tables(statement: exp.Expression, scopes: list[Scope]) -> list[exp.Table]:
+    """Exclude the references resolved to CTEs, keeping physical namesakes."""
+    cte_refs = {
+        id(node)
+        for scope in scopes
+        for name, node in scope.references
+        if isinstance(scope.sources.get(name), Scope)
+    }
+    return [
+        table
+        for table in statement.find_all(exp.Table)
+        if table.name and id(table) not in cte_refs
+    ]
 
 
 def _suggest(name: str, options: list[str]) -> str:
@@ -195,19 +203,18 @@ def find_unknown_names(statement: exp.Expression, catalog: CatalogNames) -> list
     reported, because a false "unknown column" sends the model after a mistake
     it did not make.
     """
-    derived = _derived_names(statement)
+    scopes = traverse_scope(statement)
+    derived = statement.find(exp.CTE) is not None or any(
+        subquery.alias for subquery in statement.find_all(exp.Subquery)
+    )
     output_aliases = {a.alias.lower() for a in statement.find_all(exp.Alias) if a.alias}
 
     problems: list[str] = []
-    tables: dict[str, list[str] | None] = {}
-    for table in statement.find_all(exp.Table):
-        name = table.name
-        if not name or name.lower() in derived:
-            continue
-        name = catalog_table(name, table.db or None, catalog)
+    table_columns: dict[int, list[str] | None] = {}
+    for table in _catalog_tables(statement, scopes):
+        name = catalog_table(table.name, table.db or None, catalog)
         columns = catalog.columns(name, table.db or None)
-        tables[table.alias_or_name.lower()] = columns
-        tables.setdefault(name.lower(), columns)
+        table_columns[id(table)] = columns
         if columns is None:
             problem = f"Unknown table: {table.sql()}"
             schema, dot, leaf = name.partition(".")
@@ -218,33 +225,52 @@ def find_unknown_names(statement: exp.Expression, catalog: CatalogNames) -> list
                 )
             problems.append(problem)
 
-    known_columns = {
-        c.lower() for columns in tables.values() if columns for c in columns
+    # A derived relation also owns its alias, even though its column names
+    # aren't taken from the catalog. It shadows physical names in other scopes.
+    sources = {
+        scope: {name.lower(): node for name, node in scope.references}
+        for scope in scopes
     }
-    for column in statement.find_all(exp.Column):
-        name = column.name
-        if not name or isinstance(column.this, exp.Star):
-            continue
-        qualifier = (column.table or "").lower()
-        if qualifier:
-            if qualifier in derived or qualifier not in tables:
+    known_columns = {
+        c.lower() for columns in table_columns.values() if columns for c in columns
+    }
+    for scope in scopes:
+        for column in scope.find_all(exp.Column):
+            name = column.name
+            if not name or isinstance(column.this, exp.Star):
                 continue
-            columns = tables[qualifier]
-            if columns is not None and name.lower() not in {c.lower() for c in columns}:
+            if column.table:
+                source = _resolve_column_source(scope, column.table.lower(), sources)
+                columns = table_columns.get(id(source))
+                if columns is not None and name.lower() not in {
+                    c.lower() for c in columns
+                }:
+                    problems.append(
+                        f"Unknown column: {column.table}.{name}{_suggest(name, columns)}"
+                    )
+            elif (
+                not derived
+                and name.lower() not in output_aliases
+                and table_columns
+                and all(cols is not None for cols in table_columns.values())
+                and name.lower() not in known_columns
+            ):
                 problems.append(
-                    f"Unknown column: {column.table}.{name}{_suggest(name, columns)}"
+                    f"Unknown column: {name}{_suggest(name, sorted(known_columns))}"
                 )
-        elif (
-            not derived
-            and name.lower() not in output_aliases
-            and tables
-            and all(cols is not None for cols in tables.values())
-            and name.lower() not in known_columns
-        ):
-            problems.append(
-                f"Unknown column: {name}{_suggest(name, sorted(known_columns))}"
-            )
     return list(dict.fromkeys(problems))[:_MAX_PROBLEMS]
+
+
+def _resolve_column_source(
+    scope: Scope,
+    qualifier: str,
+    sources: dict[Scope, dict[str, exp.Expression]],
+) -> exp.Expression | None:
+    """Resolve within the SELECT, following outer names only for correlation."""
+    source = sources[scope].get(qualifier)
+    if source is not None or not scope.can_be_correlated or scope.parent is None:
+        return source
+    return _resolve_column_source(scope.parent, qualifier, sources)
 
 
 def _function_name(func: exp.Func) -> str:
@@ -334,11 +360,8 @@ def tables_not_shown(
     copies. A name is matched as the table it resolves to, so neither side can
     stand in for a same-named table in another schema.
     """
-    derived = _derived_names(statement)
     problems = []
-    for table in statement.find_all(exp.Table):
-        if not table.name or table.name.lower() in derived:
-            continue
+    for table in _catalog_tables(statement, traverse_scope(statement)):
         name = catalog_table(table.name, table.db or None, catalog)
         owners = catalog.schemas_with(name)
         if ctx.was_shown(table.db or None, name, owners):
@@ -583,6 +606,12 @@ def run_sql(ctx: ToolContext, sql: str) -> str:
     except Exception as error:  # noqa: BLE001 — the model must see the failure
         logger.info("ReAct run_sql failed: %s", error)
         return _clip(f"Error from the database: {' '.join(str(error).split())}")
+    if (
+        config.empty_result_check_enabled()
+        and replayable.found_nothing(replayable.frame_rows(frame))
+        and replayable.reads_data(check.statement) is True
+    ):
+        ctx.saw_empty_source_probe = True
     ctx.last_run = SqlRun(sql, connector, frame)
     frame = _deduplicate_result_columns(frame)
     hint = fanout.run_sql_hint(

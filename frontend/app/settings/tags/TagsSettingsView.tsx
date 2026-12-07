@@ -11,20 +11,20 @@ import { translateSettingsError } from '@/i18n/settings-errors';
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { tagsApi } from '@/api/tags';
+import { tagsApi, type TagSortField } from '@/api/tags';
 import { Button } from '@/common/Button';
 import { formatDateForLocale } from '@/common/date';
 import type { Locale } from '@/i18n/locale';
 import { EmptyState } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
-import { InfiniteScroll } from '@/common/InfiniteScroll';
 import { ConfirmModal, ModalCreateNewItem } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
 import { InputsSearch } from '@/common/InputsSearch';
 import { SkeletonRows } from '@/common/Skeleton';
+import { SortMenu } from '@/common/SortMenu';
 import { Table } from '@/common/Table';
 import { Text } from '@/common/Text';
 import { AUTO_GENERATED_LABEL, MAX_TAG_NAME_LENGTH } from '@/constants/tags';
@@ -36,12 +36,23 @@ import { invalidateTagVocabulary } from '@/lib/queries/tags';
 import { isProtectedTag } from '@/lib/tags';
 import type { TableColumn } from '@/types/table';
 import type { Tag, TagAuthor } from '@/types/tags';
+import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
 
 import { TagDetailView } from './TagDetailView';
+import { TagsFilter, type TagsFilterValue } from './TagsFilter';
 import { FOCUS_PARAM, TAGS_PANEL_CLASSNAME, TAGS_PANEL_PADDING, tagPath } from './tags-path';
 
 /** As long as the Rules list waits: long enough to type a word into the box. */
 const SEARCH_DEBOUNCE_MS = 1000;
+const TAG_ROW_HEIGHT = 37;
+const TAG_PAGE_CHROME = 80 + 28 + 36 + 40 + 3 * 20 + 2 + 33 + 8 + 40;
+const MIN_TAG_PAGE_SIZE = 5;
+const MAX_TAG_PAGE_SIZE = 50;
+const SORT_OPTIONS: SortMenuOption<TagSortField>[] = [
+	{ key: 'name', label: 'Name' },
+	{ key: 'created', label: 'Created Date' },
+	{ key: 'modified', label: 'Modified Date' },
+];
 
 /**
  * The open name dialog, and which tag it renames.
@@ -113,7 +124,42 @@ const TagsList = () => {
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	const [query, setQuery] = useState('');
+	const [sortBy, setSortBy] = useState<TagSortField>('name');
+	const [direction, setDirection] = useState<SortDirection>('asc');
+	const [filters, setFilters] = useState<TagsFilterValue>({ createdBy: null, modifiedBy: null });
+	const panelRef = useRef<HTMLDivElement>(null);
+	const [panelHeight, setPanelHeight] = useState<number | null>(null);
+	useEffect(() => {
+		const panel = panelRef.current;
+		if (panel == null) return undefined;
+		const update = () => setPanelHeight(panel.clientHeight);
+		update();
+		if (typeof ResizeObserver === 'undefined') {
+			window.addEventListener('resize', update);
+			return () => window.removeEventListener('resize', update);
+		}
+		const observer = new ResizeObserver(update);
+		observer.observe(panel);
+		return () => observer.disconnect();
+	}, []);
+	const pageSize =
+		panelHeight == null
+			? MIN_TAG_PAGE_SIZE
+			: Math.min(
+					MAX_TAG_PAGE_SIZE,
+					Math.max(
+						MIN_TAG_PAGE_SIZE,
+						Math.floor((panelHeight - TAG_PAGE_CHROME) / TAG_ROW_HEIGHT),
+					),
+				);
 	const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
+	const listingKey = JSON.stringify([debouncedQuery, sortBy, direction, filters, pageSize]);
+	const [pageState, setPageState] = useState({ key: listingKey, page: 1 });
+	const page = pageState.key === listingKey ? pageState.page : 1;
+	const activePage = useRef({ key: listingKey, page });
+	useEffect(() => {
+		activePage.current = { key: listingKey, page };
+	}, [listingKey, page]);
 	// Whether a first page has ever landed, so the box is not drawn over a list
 	// that has not arrived and then withdrawn when it turns out to be empty.
 	const [hasLoaded, setHasLoaded] = useState(false);
@@ -125,25 +171,50 @@ const TagsList = () => {
 			const response = await tagsApi.getAll({
 				...(debouncedQuery ? { query: debouncedQuery } : {}),
 				authors: true,
-				skip,
+				sortBy,
+				direction,
+				createdBy: filters.createdBy ?? undefined,
+				modifiedBy: filters.modifiedBy ?? undefined,
+				skip: skip + (page - 1) * pageSize,
 				limit,
 			});
 			setHasLoaded(true);
 			if (response.error) return { error: response.message ?? 'Failed to load tags.' };
-			return { items: response.data ?? [], total: response.total ?? 0 };
+			const total = response.total ?? 0;
+			if (
+				page > 1 &&
+				total <= (page - 1) * pageSize &&
+				activePage.current.key === listingKey &&
+				activePage.current.page === page
+			) {
+				setPageState({ key: listingKey, page: Math.max(1, Math.ceil(total / pageSize)) });
+			}
+			return { items: response.data ?? [], total };
 		},
-		[debouncedQuery],
+		[
+			debouncedQuery,
+			sortBy,
+			direction,
+			filters.createdBy,
+			filters.modifiedBy,
+			page,
+			pageSize,
+			listingKey,
+		],
 	);
 
 	const {
 		items: tags,
 		isLoading: loading,
-		isLoadingMore,
 		error,
-		hasMore,
-		loadMore,
+		total,
 		reload,
-	} = useInfiniteList(fetchTagsPage, { itemKey: (tag) => tag.id });
+	} = useInfiniteList(fetchTagsPage, {
+		pageSize,
+		itemKey: (tag) => tag.id,
+		enabled: panelHeight != null,
+	});
+	const displayLoading = loading || (!hasLoaded && error == null);
 
 	const trimmedName = name.trim();
 	const renaming = dialog?.mode === 'rename' ? dialog.tag : null;
@@ -205,7 +276,11 @@ const TagsList = () => {
 		// and read a page at a time, so a new or renamed tag generally belongs in
 		// a window nobody has loaded — and a create also moves every later tag
 		// one place along, which is what the loaded pages were windows on.
-		reload();
+		if (!creating && tags.length === 1 && page > 1) {
+			setPageState({ key: listingKey, page: page - 1 });
+		} else {
+			reload();
+		}
 	};
 
 	const handleRequestDelete = (tag: Tag) => {
@@ -238,13 +313,18 @@ const TagsList = () => {
 		// path re-reads: the pages already loaded were windows on a list one tag
 		// longer, so keeping them would leave it a row short at every window
 		// boundary the reader has scrolled past.
-		reload();
+		if (tags.length === 1 && page > 1) {
+			setPageState({ key: listingKey, page: page - 1 });
+		} else {
+			reload();
+		}
 	};
 
 	// The list is narrowed by a query rather than by the rows on screen: with a
 	// page at a time loaded, filtering what has arrived would answer from a
 	// fraction of the vocabulary. Same arrangement as the Rules list.
-	const searching = debouncedQuery !== '';
+	const searching =
+		debouncedQuery !== '' || filters.createdBy != null || filters.modifiedBy != null;
 
 	const columns: TableColumn<Tag>[] = [
 		{
@@ -349,104 +429,125 @@ const TagsList = () => {
 
 	return (
 		<>
-			<InfiniteScroll
-				className={`flex-1 ${TAGS_PANEL_PADDING}`}
-				onLoadMore={loadMore}
-				isLoading={isLoadingMore}
-				hasMore={hasMore}
-				// Only a failed *first* page is rendered below — a failed later page
-				// keeps the rows already loaded and gets its own retry control.
-				error={tags.length > 0 && error ? translateSettingsError(error, t) : null}
-			>
-				<div className="w-full space-y-5">
-					<div className="flex items-center gap-3">
-						<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
-							{t('Tags')}
-						</h1>
-						{tags.length > 0 || searching ? (
-							<div className="ml-auto">
-								<Button
-									theme={ButtonTheme.Primary}
-									size={Size.REGULAR}
-									type="button"
-									onClick={openCreateModal}
-									iconPosition="left"
-									shadow
-								>
-									<Icon name={IconName.Plus} className="h-4 w-4" />
-									{t('Create New Tag')}
-								</Button>
-							</div>
-						) : null}
-					</div>
+			<div ref={panelRef} className="flex min-h-0 flex-1 flex-col">
+				<div className={`min-h-0 flex-1 overflow-auto ${TAGS_PANEL_PADDING}`}>
+					<div className="w-full space-y-5">
+						<div className="flex items-center gap-3">
+							<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
+								{t('Tags')}
+							</h1>
+							{tags.length > 0 || searching ? (
+								<div className="ml-auto">
+									<Button
+										theme={ButtonTheme.Primary}
+										size={Size.REGULAR}
+										type="button"
+										onClick={openCreateModal}
+										iconPosition="left"
+										shadow
+									>
+										<Icon name={IconName.Plus} className="h-4 w-4" />
+										{t('Create New Tag')}
+									</Button>
+								</div>
+							) : null}
+						</div>
 
-					{/* A box for narrowing a list, so there is none until there is a
+						{/* A box for narrowing a list, so there is none until there is a
 					    list: the empty state is a page about making the first tag,
 					    and a search over nothing is one more control to read past.
 					    It survives a query that matches nothing, though — that list
 					    is empty *because* of the box, and taking it away would leave
 					    no way to clear the query and get the tags back. */}
-					{hasLoaded && (tags.length > 0 || searching) ? (
-						<InputsSearch
-							value={query}
-							onChange={setQuery}
-							placeholder={t('Search Tags…')}
-							aria-label={t('Search tags')}
-							className="w-full"
-						/>
-					) : null}
+						{hasLoaded && (tags.length > 0 || total > 0 || searching) ? (
+							<div className="flex items-center gap-2">
+								<InputsSearch
+									value={query}
+									onChange={setQuery}
+									placeholder={t('Search Tags…')}
+									aria-label={t('Search tags')}
+									className="w-full"
+								/>
+								<TagsFilter
+									value={filters}
+									onChange={(change) =>
+										setFilters((current) => ({ ...current, ...change }))
+									}
+								/>
+								<SortMenu
+									options={SORT_OPTIONS}
+									sortBy={sortBy}
+									direction={direction}
+									onChange={(field, order) => {
+										setSortBy(field);
+										setDirection(order);
+									}}
+									bordered
+								/>
+							</div>
+						) : null}
 
-					{!loading && error != null && tags.length === 0 ? (
-						<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-							{translateSettingsError(error, t)}
-						</div>
-					) : null}
+						{!displayLoading && error != null && tags.length === 0 ? (
+							<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+								{translateSettingsError(error, t)}
+							</div>
+						) : null}
 
-					{loading ? (
-						<div className="py-2" role="status" aria-label={t('Loading tags')}>
-							<SkeletonRows rows={4} />
-						</div>
-					) : tags.length > 0 ? (
-						<Table
-							columns={columns}
-							rows={tags}
-							rowKey={(tag) => tag.id}
-							onRowClick={(tag) => router.push(tagPath(tag.id))}
-							rowClickIsPointerShortcut
-							containerClassName="overflow-hidden rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
-							bodyClassName="divide-y divide-zinc-200/90 dark:divide-zinc-700/90"
-						/>
-					) : null}
+						{displayLoading ? (
+							<div className="py-2" role="status" aria-label={t('Loading tags')}>
+								<SkeletonRows rows={4} />
+							</div>
+						) : tags.length > 0 || (total > 0 && page > 1) ? (
+							<Table
+								columns={columns}
+								rows={tags}
+								rowKey={(tag) => tag.id}
+								onRowClick={(tag) => router.push(tagPath(tag.id))}
+								rowClickIsPointerShortcut
+								pagination={{
+									page,
+									pageSize,
+									totalItems: total,
+									onPageChange: (next) =>
+										setPageState({ key: listingKey, page: next }),
+								}}
+								containerClassName="overflow-hidden rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
+								bodyClassName="divide-y divide-zinc-200/90 dark:divide-zinc-700/90"
+							/>
+						) : null}
 
-					{/* A search that matches nothing is not a deployment with no
+						{/* A search that matches nothing is not a deployment with no
 					    tags, so it says so and offers no first tag to make — the
 					    box above is what to change. */}
-					{!loading && error == null && tags.length === 0 ? (
-						<EmptyState
-							variant={EmptyStateVariant.Inline}
-							icon={IconName.Tag}
-							title={searching ? t('No Tags Match Your Search') : t('No Tags Yet')}
-							description={
-								searching
-									? undefined
-									: t(
-											'Tags label catalog items so they can be found and governed together.',
-										)
-							}
-							action={
-								searching
-									? undefined
-									: {
-											label: t('Create New Tag'),
-											icon: IconName.Plus,
-											onClick: openCreateModal,
-										}
-							}
-							className="rounded-lg border border-dashed border-zinc-200 bg-surface-default/70 dark:border-zinc-700 dark:bg-zinc-900/30"
-						/>
-					) : null}
+						{!displayLoading && error == null && tags.length === 0 && total === 0 ? (
+							<EmptyState
+								variant={EmptyStateVariant.Inline}
+								icon={IconName.Tag}
+								title={
+									searching ? t('No Tags Match Your Search') : t('No Tags Yet')
+								}
+								description={
+									searching
+										? undefined
+										: t(
+												'Tags label catalog items so they can be found and governed together.',
+											)
+								}
+								action={
+									searching
+										? undefined
+										: {
+												label: t('Create New Tag'),
+												icon: IconName.Plus,
+												onClick: openCreateModal,
+											}
+								}
+								className="rounded-lg border border-dashed border-zinc-200 bg-surface-default/70 dark:border-zinc-700 dark:bg-zinc-900/30"
+							/>
+						) : null}
+					</div>
 				</div>
-			</InfiniteScroll>
+			</div>
 
 			<ModalCreateNewItem
 				open={dialog !== null}

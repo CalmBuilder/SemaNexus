@@ -27,6 +27,7 @@ import SchemaSvg from './svg/schema.svg';
 import ColumnSvg from './svg/column.svg';
 import ChartLineSvg from './svg/chart-line.svg';
 import UsersSvg from './svg/users.svg';
+import ThemeSvg from './svg/theme.svg';
 import UserSvg from './svg/user.svg';
 import KeySvg from './svg/key.svg';
 import TagSvg from './svg/tag.svg';
@@ -75,6 +76,13 @@ import SearchSvg from './svg/search.svg';
 import CloseXSvg from './svg/close-x.svg';
 import ZoneSvg from './svg/zone.svg';
 import AttributesSvg from './svg/attributes.svg';
+import CollapseLeftSvg from './svg/collapse-left.svg';
+import CollapseRightSvg from './svg/collapse-right.svg';
+import SemanticFabricSvg from './svg/semantic-fabric.svg';
+import AccessSvg from './svg/access.svg';
+import SystemMetricSvg from './svg/system-metric.svg';
+import SystemAnalysisSvg from './svg/system-analysis.svg';
+import SystemQuerySvg from './svg/system-query.svg';
 
 export enum IconName {
 	Close = 'close',
@@ -100,6 +108,7 @@ export enum IconName {
 	Schema = 'schema',
 	Column = 'column',
 	Users = 'users',
+	Theme = 'theme',
 	User = 'user',
 	Key = 'key',
 	Tag = 'tag',
@@ -153,6 +162,18 @@ export enum IconName {
 	/** The design system's "SemaNexus System / Zone" and "SemaNexus System / Attributes". */
 	Zone = 'zone',
 	Attributes = 'attributes',
+	/** The design system's "Collapse Left/Right", "Maximize View" and the coloured "Status" marks. */
+	CollapseLeft = 'collapse-left',
+	CollapseRight = 'collapse-right',
+	/** The design system's settings navigation icons. */
+	SemanticFabric = 'semantic-fabric',
+	Access = 'access',
+	/** The design system's "SemaNexus Checkbox" states. */
+	/** The design system's "SemaNexus Radio Button" states. */
+	/** The design system's "SemaNexus Toggle" states. */
+	SystemMetric = 'system-metric',
+	SystemAnalysis = 'system-analysis',
+	SystemQuery = 'system-query',
 }
 
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
@@ -179,6 +200,7 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.Schema]: SchemaSvg,
 	[IconName.Column]: ColumnSvg,
 	[IconName.Users]: UsersSvg,
+	[IconName.Theme]: ThemeSvg,
 	[IconName.User]: UserSvg,
 	[IconName.Key]: KeySvg,
 	[IconName.Tag]: TagSvg,
@@ -225,6 +247,13 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.CloseX]: CloseXSvg,
 	[IconName.Zone]: ZoneSvg,
 	[IconName.Attributes]: AttributesSvg,
+	[IconName.CollapseLeft]: CollapseLeftSvg,
+	[IconName.CollapseRight]: CollapseRightSvg,
+	[IconName.SemanticFabric]: SemanticFabricSvg,
+	[IconName.Access]: AccessSvg,
+	[IconName.SystemMetric]: SystemMetricSvg,
+	[IconName.SystemAnalysis]: SystemAnalysisSvg,
+	[IconName.SystemQuery]: SystemQuerySvg,
 };
 
 export type IconProps = SVGProps<SVGSVGElement> & {
