@@ -30,3 +30,8 @@ export const Spinner = ({ className = 'h-5 w-5', 'aria-label': label }: SpinnerP
 		</g>
 	</svg>
 );
+
+/** A whole-region loader using the SemaNexus mark and the selected accent. */
+export const ProductSpinner = ({ className = 'h-12 w-12', ...props }: SpinnerProps) => (
+	<Spinner className={className} {...props} />
+);

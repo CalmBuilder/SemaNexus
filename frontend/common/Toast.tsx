@@ -7,6 +7,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { Button } from '@/common/Button';
 import { Spinner } from '@/common/Spinner';
@@ -19,6 +20,7 @@ type ToastProps = {
 	message: string;
 	title?: string;
 	variant?: ToastVariant;
+	action?: { label: string; href: string };
 	onClose: () => void;
 };
 
@@ -97,6 +99,7 @@ export const Toast = ({
 	message,
 	title,
 	variant = ToastVariant.Error,
+	action,
 	onClose,
 }: ToastProps) => {
 	const { t } = useI18n();
@@ -123,6 +126,14 @@ export const Toast = ({
 					<span className="text-sm font-semibold text-heading">{resolvedTitle}</span>
 				) : null}
 				<span className="text-sm text-heading">{capitalizeFirst(message)}</span>
+				{action && (
+					<Link
+						href={action.href}
+						className="text-sm whitespace-nowrap text-brand underline dark:text-brand-light"
+					>
+						{t(action.label)}
+					</Link>
+				)}
 				<Button
 					theme={ButtonTheme.IconNeutral}
 					size={Size.SMALL}

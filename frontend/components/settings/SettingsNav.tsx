@@ -11,11 +11,10 @@ import { useI18n } from '@/i18n';
 type NavItem = { label: string; href: string; icon: IconName };
 
 export type SettingsNavProps = {
-	connectionsEnvManaged: boolean;
 	collapsed?: boolean;
 };
 
-export const SettingsNav = ({ connectionsEnvManaged, collapsed = false }: SettingsNavProps) => {
+export const SettingsNav = ({ collapsed = false }: SettingsNavProps) => {
 	const { t } = useI18n();
 	const pathname = usePathname();
 	const sections: { title: string; items: NavItem[] }[] = [
@@ -30,15 +29,7 @@ export const SettingsNav = ({ connectionsEnvManaged, collapsed = false }: Settin
 		{
 			title: 'System Configurations',
 			items: [
-				...(!connectionsEnvManaged
-					? [
-							{
-								label: 'Connections',
-								href: '/settings/connections',
-								icon: IconName.Connection,
-							},
-						]
-					: []),
+				{ label: 'Connections', href: '/settings/connections', icon: IconName.Connection },
 				{
 					label: 'Semantic Input',
 					href: '/settings/semantic-input',
@@ -51,6 +42,7 @@ export const SettingsNav = ({ connectionsEnvManaged, collapsed = false }: Settin
 		{
 			title: 'User Management',
 			items: [
+				{ label: 'My Profile', href: '/settings/profile', icon: IconName.UserRole },
 				{ label: 'Users', href: '/settings/users', icon: IconName.User },
 				{ label: 'Groups', href: '/settings/groups', icon: IconName.Users },
 				{ label: 'Single Sign-On', href: '/settings/sso', icon: IconName.Access },

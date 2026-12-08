@@ -6,27 +6,29 @@
 
 'use client';
 
-import { useI18n } from '@/i18n';
-import { translateSettingsError } from '@/i18n/settings-errors';
-
+import { UserAvatar } from '@/common/UserAvatar';
+import { TextInput } from '@/common/Input';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { tagsApi, type TagSortField } from '@/api/tags';
+import { usersApi } from '@/api/users';
 import { Button } from '@/common/Button';
-import { formatDateForLocale } from '@/common/date';
-import type { Locale } from '@/i18n/locale';
-import { EmptyState } from '@/common/EmptyState';
+import { FilterMenu, type FilterGroup } from '@/common/FilterMenu';
+import { formatDate } from '@/common/date';
+import { EmptyState, NoResults } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
 import { ConfirmModal, ModalCreateNewItem } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
 import { InputsSearch } from '@/common/InputsSearch';
-import { SkeletonRows } from '@/common/Skeleton';
 import { SortMenu } from '@/common/SortMenu';
-import { Table } from '@/common/Table';
+import { SkeletonRows } from '@/common/Skeleton';
+import { ProductSpinner } from '@/common/Spinner';
+import { Table, TablePager, TABLE_CARD_CONTAINER_CLASSNAME } from '@/common/Table';
 import { Text } from '@/common/Text';
+import { TextVariant } from '@/enums/text';
 import { AUTO_GENERATED_LABEL, MAX_TAG_NAME_LENGTH } from '@/constants/tags';
 import { ButtonTheme, Size } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
@@ -35,19 +37,26 @@ import { useInfiniteList } from '@/hooks/useInfiniteList';
 import { invalidateTagVocabulary } from '@/lib/queries/tags';
 import { isProtectedTag } from '@/lib/tags';
 import type { TableColumn } from '@/types/table';
-import type { Tag, TagAuthor } from '@/types/tags';
 import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
+import type { User } from '@/types/auth';
+import type { Tag, TagAuthor } from '@/types/tags';
 
 import { TagDetailView } from './TagDetailView';
-import { TagsFilter, type TagsFilterValue } from './TagsFilter';
-import { FOCUS_PARAM, TAGS_PANEL_CLASSNAME, TAGS_PANEL_PADDING, tagPath } from './tags-path';
+import {
+	FOCUS_PARAM,
+	MAX_TAG_PAGE_SIZE,
+	MIN_TAG_PAGE_SIZE,
+	TAG_PAGE_CHROME,
+	TAG_ROW_HEIGHT,
+	TAGS_PANEL_CLASSNAME,
+	TAGS_PANEL_PADDING,
+	tagPath,
+} from './tags-path';
+import { initials } from '@/lib/initials';
+import { useI18n } from '@/i18n';
 
 /** As long as the Rules list waits: long enough to type a word into the box. */
 const SEARCH_DEBOUNCE_MS = 1000;
-const TAG_ROW_HEIGHT = 37;
-const TAG_PAGE_CHROME = 80 + 28 + 36 + 40 + 3 * 20 + 2 + 33 + 8 + 40;
-const MIN_TAG_PAGE_SIZE = 5;
-const MAX_TAG_PAGE_SIZE = 50;
 const SORT_OPTIONS: SortMenuOption<TagSortField>[] = [
 	{ key: 'name', label: 'Name' },
 	{ key: 'created', label: 'Created Date' },
@@ -68,15 +77,19 @@ type NameDialog = { mode: 'create' } | { mode: 'rename'; tag: Tag };
  * untouched tag has them byte-identical and no date parsing is needed to tell.
  * Rendering the creation date twice would read as an edit that never happened.
  */
-const modifiedLabel = (tag: Tag, locale: Locale): string =>
-	tag.modified === tag.created ? 'Never' : formatDateForLocale(tag.modified, locale);
+const modifiedLabel = (tag: Tag): string =>
+	tag.modified === tag.created ? 'Never' : formatDate(tag.modified);
 
 /**
  * Every cell keeps its content on a 20px line — the height of an author avatar
  * — because the table aligns cells to their top edge. Without it the dates
  * would sit a few pixels above the avatar beside them.
  */
-const CELL_LINE = 'text-xs text-secondary';
+const CELL_LINE = '';
+
+/** The tag drawn as the chip it is everywhere else in the app, as in the legacy list. */
+const TAG_PILL =
+	'inline-flex h-6 min-w-0 max-w-full items-center rounded-lg bg-[var(--color-action-selected)] px-2 text-sm text-action-text';
 
 /**
  * Who an author column names, with the initial the rest of the app draws a
@@ -89,25 +102,21 @@ const CELL_LINE = 'text-xs text-secondary';
  * beside `AUTO_GENERATED_LABEL` in `constants/tags.ts` says.
  */
 const TagAuthorCell = ({ author }: { author: TagAuthor | null | undefined }) => {
-	const { t } = useI18n();
 	const name = author?.name || author?.email || '';
-	const label = name || t(AUTO_GENERATED_LABEL);
+	const label = name || AUTO_GENERATED_LABEL;
 
 	return (
 		<span className="flex min-w-0 items-center gap-2">
-			<span
-				aria-hidden="true"
-				className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${name === '' ? 'bg-zinc-200 text-secondary dark:bg-zinc-700 dark:text-zinc-400' : 'bg-brand-deep dark:bg-brand-strong text-white'}`}
-			>
-				{label.charAt(0).toUpperCase()}
-			</span>
-			<span className={`min-w-0 truncate ${CELL_LINE}`}>{label}</span>
+			<UserAvatar size="sm" image={author?.image} muted={name === ''}>
+				{initials(label)}
+			</UserAvatar>
+			<span>{label}</span>
 		</span>
 	);
 };
 
 const TagsList = () => {
-	const { t, locale } = useI18n();
+	const { t } = useI18n();
 	const router = useRouter();
 	// This page is the only one that writes the vocabulary, and every picker in
 	// the app reads it. Each write below tells the cache so, which is what
@@ -124,22 +133,44 @@ const TagsList = () => {
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	const [query, setQuery] = useState('');
+	const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
+	// Whether a first page has ever landed, so the box is not drawn over a list
+	// that has not arrived and then withdrawn when it turns out to be empty.
+	const [hasLoaded, setHasLoaded] = useState(false);
 	const [sortBy, setSortBy] = useState<TagSortField>('name');
 	const [direction, setDirection] = useState<SortDirection>('asc');
-	const [filters, setFilters] = useState<TagsFilterValue>({ createdBy: null, modifiedBy: null });
+	const [filter, setFilter] = useState<{ createdBy: string | null; modifiedBy: string | null }>({
+		createdBy: null,
+		modifiedBy: null,
+	});
+	// The accounts a tag can be filtered by. A caller who may not list accounts
+	// gets a filter with nobody to pick, which is honest.
+	const [users, setUsers] = useState<User[]>([]);
+	useEffect(() => {
+		let active = true;
+		void usersApi.list().then((result) => {
+			if (active) setUsers(result.users);
+		});
+		return () => {
+			active = false;
+		};
+	}, []);
+	const userOptions = users.map((user) => ({ value: user.id, label: user.name || user.email }));
+	const filterGroups: FilterGroup[] = [
+		{ key: 'createdBy', label: t('Created By'), options: userOptions, single: true },
+		{ key: 'modifiedBy', label: t('Modified By'), options: userOptions, single: true },
+	];
+
+	// The height of the panel the list sits in, which is what sets the page size.
+	// Nothing is read until it is known, so the first request is already the right size.
 	const panelRef = useRef<HTMLDivElement>(null);
 	const [panelHeight, setPanelHeight] = useState<number | null>(null);
 	useEffect(() => {
 		const panel = panelRef.current;
 		if (panel == null) return undefined;
-		const update = () => setPanelHeight(panel.clientHeight);
-		update();
-		if (typeof ResizeObserver === 'undefined') {
-			window.addEventListener('resize', update);
-			return () => window.removeEventListener('resize', update);
-		}
-		const observer = new ResizeObserver(update);
+		const observer = new ResizeObserver(() => setPanelHeight(panel.clientHeight));
 		observer.observe(panel);
+		setPanelHeight(panel.clientHeight);
 		return () => observer.disconnect();
 	}, []);
 	const pageSize =
@@ -152,17 +183,11 @@ const TagsList = () => {
 						Math.floor((panelHeight - TAG_PAGE_CHROME) / TAG_ROW_HEIGHT),
 					),
 				);
-	const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
-	const listingKey = JSON.stringify([debouncedQuery, sortBy, direction, filters, pageSize]);
+
+	// The list is paged. Another search, filter, order or page size starts it over at page one.
+	const listingKey = JSON.stringify([debouncedQuery, sortBy, direction, filter, pageSize]);
 	const [pageState, setPageState] = useState({ key: listingKey, page: 1 });
 	const page = pageState.key === listingKey ? pageState.page : 1;
-	const activePage = useRef({ key: listingKey, page });
-	useEffect(() => {
-		activePage.current = { key: listingKey, page };
-	}, [listingKey, page]);
-	// Whether a first page has ever landed, so the box is not drawn over a list
-	// that has not arrived and then withdrawn when it turns out to be empty.
-	const [hasLoaded, setHasLoaded] = useState(false);
 
 	const fetchTagsPage = useCallback(
 		async (skip: number, limit: number) => {
@@ -173,34 +198,16 @@ const TagsList = () => {
 				authors: true,
 				sortBy,
 				direction,
-				createdBy: filters.createdBy ?? undefined,
-				modifiedBy: filters.modifiedBy ?? undefined,
+				...(filter.createdBy ? { createdBy: filter.createdBy } : {}),
+				...(filter.modifiedBy ? { modifiedBy: filter.modifiedBy } : {}),
 				skip: skip + (page - 1) * pageSize,
 				limit,
 			});
 			setHasLoaded(true);
 			if (response.error) return { error: response.message ?? 'Failed to load tags.' };
-			const total = response.total ?? 0;
-			if (
-				page > 1 &&
-				total <= (page - 1) * pageSize &&
-				activePage.current.key === listingKey &&
-				activePage.current.page === page
-			) {
-				setPageState({ key: listingKey, page: Math.max(1, Math.ceil(total / pageSize)) });
-			}
-			return { items: response.data ?? [], total };
+			return { items: response.data ?? [], total: response.total ?? 0 };
 		},
-		[
-			debouncedQuery,
-			sortBy,
-			direction,
-			filters.createdBy,
-			filters.modifiedBy,
-			page,
-			pageSize,
-			listingKey,
-		],
+		[debouncedQuery, sortBy, direction, filter, page, pageSize],
 	);
 
 	const {
@@ -214,7 +221,11 @@ const TagsList = () => {
 		itemKey: (tag) => tag.id,
 		enabled: panelHeight != null,
 	});
-	const displayLoading = loading || (!hasLoaded && error == null);
+
+	// True until the first page has landed (or failed), and never again after.
+	const [firstLoadDone, setFirstLoadDone] = useState(false);
+	if (!firstLoadDone && !loading && (hasLoaded || error != null)) setFirstLoadDone(true);
+	const initialLoading = !firstLoadDone;
 
 	const trimmedName = name.trim();
 	const renaming = dialog?.mode === 'rename' ? dialog.tag : null;
@@ -263,8 +274,7 @@ const TagsList = () => {
 
 		if (response.error) {
 			setSubmitError(
-				response.message ??
-					(creating ? t('Failed to create tag.') : t('Failed to rename tag.')),
+				response.message ?? t(creating ? 'Failed to create tag.' : 'Failed to rename tag.'),
 			);
 			return;
 		}
@@ -276,11 +286,7 @@ const TagsList = () => {
 		// and read a page at a time, so a new or renamed tag generally belongs in
 		// a window nobody has loaded — and a create also moves every later tag
 		// one place along, which is what the loaded pages were windows on.
-		if (!creating && tags.length === 1 && page > 1) {
-			setPageState({ key: listingKey, page: page - 1 });
-		} else {
-			reload();
-		}
+		reload();
 	};
 
 	const handleRequestDelete = (tag: Tag) => {
@@ -312,19 +318,17 @@ const TagsList = () => {
 		// Re-read rather than drop the row locally, for the reason the create
 		// path re-reads: the pages already loaded were windows on a list one tag
 		// longer, so keeping them would leave it a row short at every window
-		// boundary the reader has scrolled past.
-		if (tags.length === 1 && page > 1) {
-			setPageState({ key: listingKey, page: page - 1 });
-		} else {
-			reload();
-		}
+		// boundary the reader has scrolled past. Deleting the only tag on the last
+		// page steps back to the page before it, which re-reads by itself.
+		if (tags.length === 1 && page > 1) setPageState({ key: listingKey, page: page - 1 });
+		else reload();
 	};
 
 	// The list is narrowed by a query rather than by the rows on screen: with a
 	// page at a time loaded, filtering what has arrived would answer from a
 	// fraction of the vocabulary. Same arrangement as the Rules list.
-	const searching =
-		debouncedQuery !== '' || filters.createdBy != null || filters.modifiedBy != null;
+	const filtered = filter.createdBy != null || filter.modifiedBy != null;
+	const searching = debouncedQuery !== '' || filtered;
 
 	const columns: TableColumn<Tag>[] = [
 		{
@@ -338,33 +342,34 @@ const TagsList = () => {
 					href={tagPath(tag.id)}
 					prefetch={false}
 					onClick={(e) => e.stopPropagation()}
-					className="flex min-w-0 items-center gap-3"
+					className="flex min-w-0 items-center"
 				>
-					<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-secondary" />
-					<Text text={tag.name} />
+					<span className={TAG_PILL}>
+						<Text text={tag.name} />
+					</span>
 				</Link>
 			),
-			className: 'text-heading',
 		},
 		{
 			key: 'created_by',
 			header: t('Created By'),
-			width: 'w-40',
+			width: 'w-px',
+			nowrap: true,
 			cell: (tag) => <TagAuthorCell author={tag.created_by_user} />,
 		},
 		{
 			key: 'created',
 			header: t('Created Date'),
-			width: 'w-32',
+			width: 'w-px',
 			nowrap: true,
-			headerClassName: 'text-right',
-			className: `text-right ${CELL_LINE}`,
-			cell: (tag) => formatDateForLocale(tag.created, locale),
+			className: CELL_LINE,
+			cell: (tag) => formatDate(tag.created),
 		},
 		{
 			key: 'modified_by',
 			header: t('Modified By'),
-			width: 'w-40',
+			width: 'w-px',
+			nowrap: true,
 			// Blank rather than an author for a tag nothing has edited: there is no
 			// editor at all, which is the same thing the date column says as "Never".
 			cell: (tag) =>
@@ -375,18 +380,19 @@ const TagsList = () => {
 		{
 			key: 'modified',
 			header: t('Modified Date'),
-			width: 'w-32',
+			width: 'w-px',
 			nowrap: true,
-			headerClassName: 'text-right',
-			className: `text-right ${CELL_LINE}`,
-			cell: (tag) => t(modifiedLabel(tag, locale)),
+			className: CELL_LINE,
+			cell: (tag) => t(modifiedLabel(tag)),
 		},
 		{
 			key: 'actions',
-			header: t('Actions'),
-			width: 'w-20',
+			header: <span className="sr-only">{t('Actions')}</span>,
+			width: 'w-px',
 			nowrap: true,
-			headerClassName: 'text-right',
+			// Hugs the menu button: tighter side padding than the other columns.
+			headerClassName: 'px-2! text-right',
+			className: 'px-2!',
 			cell: (tag) =>
 				isProtectedTag(tag) ? null : (
 					// Stop propagation so opening the menu never also opens the tag.
@@ -399,26 +405,26 @@ const TagsList = () => {
 							items={[
 								{
 									label: t('Rename Tag'),
-									icon: <Icon name={IconName.Pencil} className="h-3.5 w-3.5" />,
+									icon: <Icon name={IconName.Pencil} className="h-6 w-6" />,
 									onClick: () => openRenameModal(tag),
 								},
 								{
 									label: t('Delete Tag'),
-									icon: <Icon name={IconName.Trash} className="h-3.5 w-3.5" />,
+									icon: <Icon name={IconName.Trash} className="h-6 w-6" />,
 									onClick: () => handleRequestDelete(tag),
 									danger: true,
 								},
 							]}
 							trigger={({ toggle }) => (
 								<Button
-									theme={ButtonTheme.IconNeutral}
+									theme={ButtonTheme.Icon}
 									size={Size.SMALL}
 									iconOnly
 									type="button"
 									onClick={toggle}
-									aria-label={t('Actions for {name}', { name: tag.name })}
+									aria-label={`Actions for ${tag.name}`}
 								>
-									<Icon name={IconName.DotsVertical} className="h-4 w-4" />
+									<Icon name={IconName.DotsVertical} className="h-6 w-6" />
 								</Button>
 							)}
 						/>
@@ -429,150 +435,185 @@ const TagsList = () => {
 
 	return (
 		<>
-			<div ref={panelRef} className="flex min-h-0 flex-1 flex-col">
-				<div className={`min-h-0 flex-1 overflow-auto ${TAGS_PANEL_PADDING}`}>
-					<div className="w-full space-y-5">
-						<div className="flex items-center gap-3">
-							<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
-								{t('Tags')}
-							</h1>
-							{tags.length > 0 || searching ? (
-								<div className="ml-auto">
+			{/* Paged, so the list never scrolls: the pagination below moves between
+			    pages, and the panel is clipped rather than scrolled. */}
+			<div
+				ref={panelRef}
+				className={`flex min-h-0 flex-1 flex-col overflow-hidden ${TAGS_PANEL_PADDING}`}
+			>
+				<div className="flex w-full flex-1 flex-col gap-5">
+					{initialLoading ? (
+						// Nothing of the page is shown until the first list is known: the
+						// title, toolbar and rows, or the empty state, would flash and then
+						// be swapped out. Later reloads (search, sort) keep the page.
+						<div className="flex flex-1 items-center justify-center">
+							<ProductSpinner aria-label={t('Loading tags')} />
+						</div>
+					) : (
+						<>
+							<div className="flex items-center gap-3">
+								<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-body" />
+								<Text as="h1" variant={TextVariant.PageTitle}>
+									{t('Tags')}
+								</Text>
+							</div>
+
+							{/* A box for narrowing a list, so there is none until there is a
+					    list: the empty state is a page about making the first tag,
+					    and a search over nothing is one more control to read past.
+					    It survives a query that matches nothing, though — that list
+					    is empty *because* of the box, and taking it away would leave
+					    no way to clear the query and get the tags back. It also stays
+					    through a reload, which empties the rows for a moment: unmounting
+					    the sort menu then would close it mid-choice. */}
+							{hasLoaded && (tags.length > 0 || searching || loading) ? (
+								<div className="flex items-center gap-3">
+									<InputsSearch
+										value={query}
+										onChange={setQuery}
+										placeholder={t('Search Tags…')}
+										aria-label={t('Search tags')}
+										className="min-w-0 flex-1"
+									/>
+									<FilterMenu
+										groups={filterGroups}
+										selected={{
+											createdBy: filter.createdBy ? [filter.createdBy] : [],
+											modifiedBy: filter.modifiedBy
+												? [filter.modifiedBy]
+												: [],
+										}}
+										onChange={(key, values) =>
+											setFilter((current) => ({
+												...current,
+												[key]: values[0] ?? null,
+											}))
+										}
+										onReset={() =>
+											setFilter({ createdBy: null, modifiedBy: null })
+										}
+									/>
+									<SortMenu
+										bordered
+										options={SORT_OPTIONS}
+										sortBy={sortBy}
+										direction={direction}
+										onChange={(nextSortBy, nextDirection) => {
+											setSortBy(nextSortBy);
+											setDirection(nextDirection);
+										}}
+									/>
 									<Button
 										theme={ButtonTheme.Primary}
 										size={Size.REGULAR}
 										type="button"
 										onClick={openCreateModal}
 										iconPosition="left"
-										shadow
 									>
-										<Icon name={IconName.Plus} className="h-4 w-4" />
+										<Icon name={IconName.Tag} className="h-6 w-6" />
 										{t('Create New Tag')}
 									</Button>
 								</div>
 							) : null}
-						</div>
 
-						{/* A box for narrowing a list, so there is none until there is a
-					    list: the empty state is a page about making the first tag,
-					    and a search over nothing is one more control to read past.
-					    It survives a query that matches nothing, though — that list
-					    is empty *because* of the box, and taking it away would leave
-					    no way to clear the query and get the tags back. */}
-						{hasLoaded && (tags.length > 0 || total > 0 || searching) ? (
-							<div className="flex items-center gap-2">
-								<InputsSearch
-									value={query}
-									onChange={setQuery}
-									placeholder={t('Search Tags…')}
-									aria-label={t('Search tags')}
-									className="w-full"
+							{!loading && error != null && tags.length === 0 ? (
+								<div className="rounded-lg border border-error-bg bg-error-bg px-4 py-3 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
+									{error}
+								</div>
+							) : null}
+
+							{loading ? (
+								<div className="py-2" role="status" aria-label={t('Loading tags')}>
+									<SkeletonRows rows={4} />
+								</div>
+							) : tags.length > 0 ? (
+								<Table
+									columns={columns}
+									layout="auto"
+									rows={tags}
+									rowKey={(tag) => tag.id}
+									onRowClick={(tag) => router.push(tagPath(tag.id))}
+									rowClickIsPointerShortcut
+									containerClassName={TABLE_CARD_CONTAINER_CLASSNAME}
 								/>
-								<TagsFilter
-									value={filters}
-									onChange={(change) =>
-										setFilters((current) => ({ ...current, ...change }))
-									}
-								/>
-								<SortMenu
-									options={SORT_OPTIONS}
-									sortBy={sortBy}
-									direction={direction}
-									onChange={(field, order) => {
-										setSortBy(field);
-										setDirection(order);
-									}}
-									bordered
-								/>
-							</div>
-						) : null}
+							) : null}
 
-						{!displayLoading && error != null && tags.length === 0 ? (
-							<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-								{translateSettingsError(error, t)}
-							</div>
-						) : null}
+							{/* Stuck to the bottom of the panel, whatever the rows leave free, with the panel's 40px padding beneath it. */}
+							{!loading && tags.length > 0 && (
+								<div className="mt-auto">
+									<TablePager
+										t={t}
+										pagination={{
+											totalItems: total,
+											pageSize,
+											page,
+											onPageChange: (next) =>
+												setPageState({ key: listingKey, page: next }),
+										}}
+									/>
+								</div>
+							)}
 
-						{displayLoading ? (
-							<div className="py-2" role="status" aria-label={t('Loading tags')}>
-								<SkeletonRows rows={4} />
-							</div>
-						) : tags.length > 0 || (total > 0 && page > 1) ? (
-							<Table
-								columns={columns}
-								rows={tags}
-								rowKey={(tag) => tag.id}
-								onRowClick={(tag) => router.push(tagPath(tag.id))}
-								rowClickIsPointerShortcut
-								pagination={{
-									page,
-									pageSize,
-									totalItems: total,
-									onPageChange: (next) =>
-										setPageState({ key: listingKey, page: next }),
-								}}
-								containerClassName="overflow-hidden rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
-								bodyClassName="divide-y divide-zinc-200/90 dark:divide-zinc-700/90"
-							/>
-						) : null}
-
-						{/* A search that matches nothing is not a deployment with no
+							{/* A search that matches nothing is not a deployment with no
 					    tags, so it says so and offers no first tag to make — the
 					    box above is what to change. */}
-						{!displayLoading && error == null && tags.length === 0 && total === 0 ? (
-							<EmptyState
-								variant={EmptyStateVariant.Inline}
-								icon={IconName.Tag}
-								title={
-									searching ? t('No Tags Match Your Search') : t('No Tags Yet')
-								}
-								description={
-									searching
-										? undefined
-										: t(
-												'Tags label catalog items so they can be found and governed together.',
-											)
-								}
-								action={
-									searching
-										? undefined
-										: {
-												label: t('Create New Tag'),
-												icon: IconName.Plus,
-												onClick: openCreateModal,
-											}
-								}
-								className="rounded-lg border border-dashed border-zinc-200 bg-surface-default/70 dark:border-zinc-700 dark:bg-zinc-900/30"
-							/>
-						) : null}
-					</div>
+							{!loading && error == null && tags.length === 0 ? (
+								searching ? (
+									// The Glossary's own "not found" state, so a search that matches
+									// nothing reads the same on both pages.
+									<NoResults
+										className="flex-1"
+										message={
+											debouncedQuery
+												? `'${debouncedQuery}' Tag Not Found`
+												: 'No Tags Match The Filters'
+										}
+									/>
+								) : (
+									<EmptyState
+										variant={EmptyStateVariant.Inline}
+										icon={IconName.Tag}
+										title={t('No Tags Yet')}
+										description={t(
+											'Tags label catalog items so they can be found and governed together.',
+										)}
+										action={{
+											shadow: false,
+											label: t('Create New Tag'),
+											icon: IconName.Tag,
+											onClick: openCreateModal,
+										}}
+										className="rounded-lg border border-dashed border-[#e9eaea] bg-white dark:border-[#2e2e33] dark:bg-[#18181b]"
+									/>
+								)
+							) : null}
+						</>
+					)}
 				</div>
 			</div>
 
 			<ModalCreateNewItem
 				open={dialog !== null}
 				onClose={closeDialog}
+				icon={IconName.Tag}
 				title={renaming == null ? t('Create New Tag') : t('Rename Tag')}
 				submitLabel={renaming == null ? t('Create') : t('Save')}
 				canSubmit={canSubmit}
 				onSubmit={handleSubmit}
-				className="w-[520px] max-w-full"
+				error={submitError}
 			>
 				<div>
 					<label
 						htmlFor="tag-name"
 						className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading"
 					>
-						<Icon
-							name={IconName.Tag}
-							className="h-4 w-4 text-secondary dark:text-zinc-400"
-						/>
+						<Icon name={IconName.Tag} className="h-6 w-6 text-secondary" />
 						{t('Tag Name')}
-						<span className="font-normal text-secondary dark:text-zinc-500">
+						<span className="font-normal text-secondary">
 							{t('(Max. {count})', { count: MAX_TAG_NAME_LENGTH })}
 						</span>
 					</label>
-					<input
+					<TextInput
 						id="tag-name"
 						type="text"
 						value={name}
@@ -585,19 +626,11 @@ const TagsList = () => {
 							setSubmitError(null);
 						}}
 						placeholder={t('Type Tag Name')}
-						className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-body outline-none transition-colors placeholder:text-secondary dark:bg-zinc-900 dark:text-zinc-300 dark:placeholder:text-zinc-500 ${submitError == null ? 'border-zinc-300 focus:border-brand dark:focus:border-brand-light focus:ring-2 focus:ring-brand/30 dark:border-zinc-600' : 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/30 dark:border-red-500 dark:focus:border-red-400 dark:focus:ring-red-400/30'}`}
 					/>
 				</div>
 
-				{submitError ? (
-					<div className="rounded-lg border border-red-200/90 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-						{translateSettingsError(submitError, t)}
-					</div>
-				) : null}
-
 				{/* Footer rule. Negative margins cancel the modal body's padding so it
 				    spans the full width, as the dialog's header rule does. */}
-				<div className="-mx-6 border-t border-zinc-200 dark:border-zinc-700" />
 			</ModalCreateNewItem>
 
 			<ConfirmModal
@@ -614,7 +647,7 @@ const TagsList = () => {
 				onConfirm={handleConfirmDelete}
 				onCancel={handleCancelDelete}
 				confirming={deleting}
-				error={deleteError ? translateSettingsError(deleteError, t) : null}
+				error={deleteError}
 			/>
 		</>
 	);
@@ -625,13 +658,8 @@ export const TagsSettingsSkeleton = () => {
 	const { t } = useI18n();
 	return (
 		<main className={TAGS_PANEL_CLASSNAME}>
-			<div className={`w-full space-y-5 ${TAGS_PANEL_PADDING}`}>
-				<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
-					{t('Tags')}
-				</h1>
-				<div className="py-2" role="status" aria-label={t('Loading tags')}>
-					<SkeletonRows rows={4} />
-				</div>
+			<div className={`flex w-full flex-1 items-center justify-center ${TAGS_PANEL_PADDING}`}>
+				<ProductSpinner aria-label={t('Loading tags')} />
 			</div>
 		</main>
 	);

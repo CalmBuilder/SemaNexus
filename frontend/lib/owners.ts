@@ -10,6 +10,7 @@ import { Role } from '@/enums/auth';
 import { ComposerSectionKind } from '@/enums/datasources';
 import type { ComposerOwnerSection } from '@/types/composer-section';
 import type { Owner } from '@/types/owners';
+import type { CSSProperties } from 'react';
 
 /** Section id a save reads the chosen owner from. It is the column name. */
 export const OWNER_SECTION_ID = 'owner_id';
@@ -26,6 +27,10 @@ const GROUP_COLOR_CLASS: Record<string, string> = {
 /** Tailwind background for a group's stored hex, or a neutral swatch. */
 export const groupColorClass = (color: string | null | undefined): string =>
 	(color != null && GROUP_COLOR_CLASS[color]) || 'bg-zinc-400';
+
+/** User-selected hex colours cannot be assembled into Tailwind class names. */
+export const groupColorStyle = (color: string | null | undefined): CSSProperties | undefined =>
+	color && /^#[0-9a-f]{6}$/i.test(color) ? { backgroundColor: color } : undefined;
 
 export const filterOwnersByPermission = (owners: Owner[], permission: string): Owner[] =>
 	owners.filter((owner) => owner.permissions.includes(permission));

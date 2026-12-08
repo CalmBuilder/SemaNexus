@@ -6,9 +6,9 @@
 
 'use client';
 
-import { useI18n } from '@/i18n';
-import { translateSettingsError } from '@/i18n/settings-errors';
-
+import { SettingsSection } from '@/components/settings/SettingsSection';
+import { Text } from '@/common/Text';
+import { TextVariant } from '@/enums/text';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/auth/auth-client';
@@ -19,12 +19,13 @@ import { Button, CopyButton } from '@/common/Button';
 import { formatDate } from '@/common/date';
 import { Icon, IconName } from '@/common/icons';
 import { Size, ButtonTheme } from '@/enums/button';
-import { InvitationKind, InvitationStatus } from '@/enums/invitation';
+import { InvitationStatus } from '@/enums/invitation';
 import { ToastVariant } from '@/enums/toast';
-import { Table } from '@/common/Table';
-import { SkeletonTable } from '@/common/Skeleton';
+import { Table, TABLE_CARD_CONTAINER_CLASSNAME } from '@/common/Table';
+import { ProductSpinner } from '@/common/Spinner';
 import { Toast } from '@/common/Toast';
 import { PopoverMenu } from '@/common/PopoverMenu';
+import { UserAvatar } from '@/common/UserAvatar';
 import { ConfirmModal } from '@/common/modal';
 import type { TableColumn } from '@/types/table';
 import type { UpdateUserInput, User } from '@/types/auth';
@@ -32,15 +33,19 @@ import type { Invitation } from '@/types/invitation';
 import { invalidateOwners } from '@/lib/queries/owners';
 import { EditUserModal } from './EditUserModal';
 import { InviteUserModal, type InviteUserInput } from './InviteUserModal';
+import { initials } from '@/lib/initials';
+import { useI18n } from '@/i18n';
 
 const invitationStatusLabel: Record<InvitationStatus, string> = {
 	[InvitationStatus.Active]: 'Active',
 	[InvitationStatus.Expired]: 'Expired',
 };
 
-const invitationKindLabel: Record<InvitationKind, string> = {
-	[InvitationKind.Invite]: 'Invite',
-	[InvitationKind.Reset]: 'Reset password',
+/** The link with the middle of its token elided, so a row stays short; copying still takes the whole link. */
+const shortLink = (url: string): string => {
+	const at = url.lastIndexOf('/') + 1;
+	const token = url.slice(at);
+	return token.length > 12 ? `${url.slice(0, at)}${token.slice(0, 6)}…${token.slice(-4)}` : url;
 };
 
 const actionErrorMessage = (error: unknown, fallback: string): string => {
@@ -52,7 +57,7 @@ const actionErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 export const UsersManager = () => {
-	const { t, locale } = useI18n();
+	const { t } = useI18n();
 	const queryClient = useQueryClient();
 	const { data: session } = useSession();
 	const [users, setUsers] = useState<User[]>([]);
@@ -72,9 +77,9 @@ export const UsersManager = () => {
 	const adminCount = users.filter((user) => user.role === Role.Admin).length;
 	const editingRoleLockedReason =
 		editingUser?.id === currentUserId
-			? t('You cannot change your own role.')
+			? 'You cannot change your own role.'
 			: editingUser?.role === Role.Admin && adminCount <= 1
-				? t('The last admin cannot be made a viewer.')
+				? 'The last admin cannot be made a viewer.'
 				: null;
 
 	useEffect(() => {
@@ -193,28 +198,37 @@ export const UsersManager = () => {
 
 	const columns: TableColumn<User>[] = [
 		{
-			key: 'user',
-			header: t('User'),
+			key: 'name',
+			header: t('User Name'),
 			cell: (user) => (
-				<div>
-					<div className="font-semibold">{user.name || '—'}</div>
-					<div className="text-xs text-secondary">{user.email}</div>
-				</div>
+				<span className="flex min-w-0 items-center gap-2">
+					<UserAvatar size="sm" image={user.image}>
+						{initials(user.name || user.email || '')}
+					</UserAvatar>
+					<span className="min-w-0 truncate">{user.name || '—'}</span>
+				</span>
 			),
+		},
+		{
+			key: 'email',
+			header: t('Email'),
+			cell: (user) => user.email,
 		},
 		{
 			key: 'role',
 			header: t('Role'),
 			width: 'w-32',
 			nowrap: true,
-			cell: (user) => (user.role === Role.Admin ? t('Admin') : t('Viewer')),
+			cell: (user) => t(user.role === Role.Admin ? 'Admin' : 'Viewer'),
 		},
 		{
 			key: 'actions',
-			header: t('Actions'),
-			width: 'w-16',
+			header: <span className="sr-only">{t('Actions')}</span>,
+			width: 'w-px',
 			nowrap: true,
-			headerClassName: 'text-right',
+			// Hugs its button: tighter side padding than the other columns.
+			headerClassName: 'px-2! text-right',
+			className: 'px-2!',
 			cell: (user) => {
 				const isAdmin = user.role === Role.Admin;
 				// Never let the last admin be demoted or deleted.
@@ -227,7 +241,7 @@ export const UsersManager = () => {
 							items={[
 								{
 									label: t('Edit'),
-									icon: <Icon name={IconName.Pencil} className="h-3.5 w-3.5" />,
+									icon: <Icon name={IconName.Pencil} className="h-6 w-6" />,
 									onClick: () => {
 										setEditError(null);
 										setEditingUser(user);
@@ -235,13 +249,13 @@ export const UsersManager = () => {
 								},
 								{
 									label: t('Reset Password'),
-									icon: <Icon name={IconName.Key} className="h-3.5 w-3.5" />,
+									icon: <Icon name={IconName.Key} className="h-6 w-6" />,
 									onClick: () => resetPassword(user),
 									disabled: isSelf,
 								},
 								{
 									label: t('Delete'),
-									icon: <Icon name={IconName.Trash} className="h-3.5 w-3.5" />,
+									icon: <Icon name={IconName.Trash} className="h-6 w-6" />,
 									onClick: () => void deleteUser(user),
 									disabled: isLastAdmin,
 									danger: true,
@@ -249,17 +263,15 @@ export const UsersManager = () => {
 							]}
 							trigger={({ toggle }) => (
 								<Button
-									theme={ButtonTheme.IconNeutral}
+									theme={ButtonTheme.Icon}
 									size={Size.SMALL}
 									iconOnly
 									type="button"
 									disabled={busy}
 									onClick={toggle}
-									aria-label={t('Actions for {name}', {
-										name: user.name || user.email,
-									})}
+									aria-label={`Actions for ${user.name || user.email}`}
 								>
-									<Icon name={IconName.DotsVertical} className="h-4 w-4" />
+									<Icon name={IconName.DotsVertical} className="h-6 w-6" />
 								</Button>
 							)}
 						/>
@@ -276,18 +288,11 @@ export const UsersManager = () => {
 			cell: (invitation) => invitation.email,
 		},
 		{
-			key: 'kind',
-			header: t('Type'),
-			width: 'w-36',
-			nowrap: true,
-			cell: (invitation) => t(invitationKindLabel[invitation.kind]),
-		},
-		{
 			key: 'role',
 			header: t('Role'),
 			width: 'w-28',
 			nowrap: true,
-			cell: (invitation) => (invitation.role === Role.Admin ? t('Admin') : t('Viewer')),
+			cell: (invitation) => t(invitation.role === Role.Admin ? 'Admin' : 'Viewer'),
 		},
 		{
 			key: 'status',
@@ -301,11 +306,7 @@ export const UsersManager = () => {
 			header: t('Expires'),
 			width: 'w-40',
 			nowrap: true,
-			cell: (invitation) =>
-				formatDate(
-					invitation.expires_at,
-					locale === 'zh-CN' ? 'YYYY年MM月DD日 HH:mm' : 'MMM DD YYYY HH:mm',
-				),
+			cell: (invitation) => formatDate(invitation.expires_at, 'MMM DD YYYY HH:mm'),
 		},
 		{
 			key: 'link',
@@ -315,12 +316,12 @@ export const UsersManager = () => {
 			title: (invitation) => invitation.url ?? '',
 			cell: (invitation) =>
 				invitation.url ? (
-					<div className="group flex min-w-0 items-center gap-1">
+					<div className="group flex min-w-0 items-center justify-between gap-1">
 						<code
-							className="min-w-0 truncate font-mono text-xs text-body"
+							className="min-w-0 flex-1 truncate font-mono text-xs"
 							title={invitation.url}
 						>
-							{invitation.url}
+							{shortLink(invitation.url)}
 						</code>
 						<CopyButton text={invitation.url} className="shrink-0 opacity-100" />
 					</div>
@@ -330,90 +331,115 @@ export const UsersManager = () => {
 		},
 		{
 			key: 'actions',
-			header: t('Actions'),
-			width: 'w-28',
+			header: <span className="sr-only">{t('Actions')}</span>,
+			width: 'w-px',
 			nowrap: true,
-			headerClassName: 'text-right',
+			// Hugs its button: tighter side padding than the other columns.
+			headerClassName: 'px-2! text-right',
+			className: 'px-2!',
 			cell: (invitation) => (
 				<div className="flex justify-end">
-					<Button
-						theme={ButtonTheme.DangerOutline}
-						size={Size.SMALL}
-						type="button"
-						disabled={busyId === invitation.id}
-						onClick={() => deleteInvitation(invitation)}
-					>
-						{t('Delete')}
-					</Button>
+					<PopoverMenu
+						items={[
+							{
+								label: t('Delete Invite'),
+								icon: <Icon name={IconName.Trash} className="h-6 w-6" />,
+								onClick: () => deleteInvitation(invitation),
+								danger: true,
+								disabled: busyId === invitation.id,
+							},
+						]}
+						trigger={({ toggle }) => (
+							<Button
+								theme={ButtonTheme.Icon}
+								size={Size.SMALL}
+								iconOnly
+								type="button"
+								onClick={toggle}
+								aria-label={`Actions for ${invitation.email}`}
+							>
+								<Icon name={IconName.DotsVertical} className="h-6 w-6" />
+							</Button>
+						)}
+					/>
 				</div>
 			),
 		},
 	];
 
+	// Nothing of the page is shown until both lists are known, so the header and
+	// empty tables do not flash before the data replaces them.
+	if (loading) {
+		return (
+			<div className="flex h-full flex-col overflow-auto p-10">
+				<div className="mx-auto flex w-full max-w-[1200px] flex-1 items-center justify-center">
+					<ProductSpinner aria-label={t('Loading users')} />
+				</div>
+			</div>
+		);
+	}
+
 	return (
-		<div className="h-full overflow-auto p-6">
-			<div className="mx-auto max-w-6xl">
-				<div className="mb-4">
-					<h1 className="mb-1 text-lg font-semibold text-heading dark:text-zinc-100">
-						{t('Users')}
-					</h1>
-					<p className="text-xs text-secondary">
-						{t('Admins manage users; viewers can read the other pages and use chat.')}
-					</p>
+		<div className="h-full overflow-auto p-10">
+			<div className="mx-auto max-w-[1200px]">
+				<div className="mb-5">
+					<div className="flex items-center gap-2">
+						<Icon name={IconName.Users} className="h-6 w-6 shrink-0 text-body" />
+						<Text as="h1" variant={TextVariant.PageTitle}>
+							{t('Users')}
+						</Text>
+					</div>
 				</div>
 
-				{loading ? (
-					<div role="status" aria-label={t('Loading users')}>
-						<SkeletonTable columns={3} rows={8} />
-					</div>
-				) : (
-					<Table
-						columns={columns}
-						rows={users}
-						rowKey={(user) => user.id}
-						layout="auto"
-						emptyMessage={t('No Users Found')}
-					/>
-				)}
-
-				<div className="mt-8">
-					<div className="mb-3 flex items-start justify-between gap-4">
-						<div className="min-w-0">
-							<h2 className="mb-1 text-sm font-semibold text-heading dark:text-zinc-100">
-								{t('Invitations')}
-							</h2>
-							<p className="text-xs text-secondary">
-								{t(
-									'Invite by email. Copy the link and send it yourself — they set a password on it. A join invite creates the account; a reset invite only changes the password.',
-								)}
-							</p>
-						</div>
-						<Button
-							theme={ButtonTheme.Primary}
-							size={Size.SMALL}
-							type="button"
-							onClick={() => {
-								setInviteError(null);
-								setInviteOpen(true);
-							}}
-						>
-							<Icon name={IconName.Plus} className="mr-1.5 h-4 w-4" />
-							{t('Invite')}
-						</Button>
-					</div>
-					{loading ? (
-						<div role="status" aria-label={t('Loading invitations')}>
-							<SkeletonTable columns={5} rows={4} />
-						</div>
-					) : (
+				<div className="flex flex-col gap-5">
+					<SettingsSection
+						title={t('Users')}
+						hint={t(
+							'Admins manage users; viewers can read the other pages and use chat.',
+						)}
+					>
 						<Table
+							containerClassName={TABLE_CARD_CONTAINER_CLASSNAME}
+							columns={columns}
+							rows={users}
+							rowKey={(user) => user.id}
+							layout="auto"
+							emptyMessage={t('No Users Found')}
+							emptyIcon={IconName.User}
+						/>
+					</SettingsSection>
+
+					<SettingsSection
+						title={t('Invitations')}
+						hint={t(
+							'Create a one-time link for a specific user by email and send it yourself. The link expires in 2 days.',
+						)}
+						action={
+							<Button
+								theme={ButtonTheme.Primary}
+								size={Size.REGULAR}
+								iconPosition="left"
+								type="button"
+								onClick={() => {
+									setInviteError(null);
+									setInviteOpen(true);
+								}}
+							>
+								<Icon name={IconName.Envelope} className="h-6 w-6" />
+								{t('Invite')}
+							</Button>
+						}
+					>
+						<Table
+							containerClassName={TABLE_CARD_CONTAINER_CLASSNAME}
 							columns={invitationColumns}
 							rows={invitations}
 							rowKey={(invitation) => invitation.id}
 							layout="auto"
 							emptyMessage={t('No Invitations')}
+							emptyIcon={IconName.Envelope}
 						/>
-					)}
+					</SettingsSection>
 				</div>
 			</div>
 
@@ -449,10 +475,7 @@ export const UsersManager = () => {
 				message={
 					pendingDeleteUser == null
 						? ''
-						: t(
-								'Delete user "{name}"? This permanently removes the account and its data.',
-								{ name: pendingDeleteUser.name || pendingDeleteUser.email },
-							)
+						: `Delete user "${pendingDeleteUser.name || pendingDeleteUser.email}"? This permanently removes the account and its data.`
 				}
 				confirmLabel={t('Delete')}
 				onConfirm={confirmDeleteUser}
@@ -466,7 +489,7 @@ export const UsersManager = () => {
 
 			<Toast
 				open={error !== null}
-				message={error ? translateSettingsError(error, t) : ''}
+				message={error ?? ''}
 				variant={ToastVariant.Error}
 				onClose={() => setError(null)}
 			/>

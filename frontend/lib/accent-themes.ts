@@ -14,11 +14,13 @@ export const ACCENT_THEMES: readonly { id: AccentTheme; label: string }[] = [
 	{ id: 'lagoon', label: 'Aqua' },
 	{ id: 'waterfall', label: 'Sky blue' },
 	{ id: 'lime', label: 'Green' },
+	{ id: 'grass', label: 'Forest green' },
 	{ id: 'purple', label: 'Purple' },
 	{ id: 'lollipop', label: 'Pink' },
 	{ id: 'flamingo', label: 'Rose' },
 	{ id: 'orange', label: 'Orange' },
 	{ id: 'yellow', label: 'Yellow' },
+	{ id: 'black', label: 'Monochrome' },
 ];
 
 export const isAccentTheme = (v: string | null): v is AccentTheme =>

@@ -166,6 +166,7 @@ export const DataConnectorCards = ({ databases, owners }: DataConnectorCardsProp
 			<CatalogToolbar
 				query={query}
 				onQueryChange={setQuery}
+				searchPlaceholder="Search Data Models…"
 				searchLabel="Search data connectors"
 				view={view}
 				onViewChange={setView}

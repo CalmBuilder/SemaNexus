@@ -13,22 +13,17 @@ import { SettingsNav } from '@/components/settings/SettingsNav';
 
 type SettingsPanelLayoutProps = {
 	children: ReactNode;
-	/** Passed straight to the nav, which drops Connections when it is set. */
-	connectionsEnvManaged: boolean;
 };
 
-export const SettingsPanelLayout = ({
-	children,
-	connectionsEnvManaged,
-}: SettingsPanelLayoutProps) => {
+export const SettingsPanelLayout = ({ children }: SettingsPanelLayoutProps) => {
 	const { t } = useI18n();
 	return (
 		<BackPanelLayout
 			panelAriaLabel={t('Settings sections')}
 			expandAriaLabel={t('Expand settings menu')}
 			collapseAriaLabel={t('Collapse settings menu')}
-			panel={<SettingsNav connectionsEnvManaged={connectionsEnvManaged} />}
-			collapsedPanel={<SettingsNav collapsed connectionsEnvManaged={connectionsEnvManaged} />}
+			panel={<SettingsNav />}
+			collapsedPanel={<SettingsNav collapsed />}
 		>
 			{children}
 		</BackPanelLayout>

@@ -6,7 +6,13 @@
 
 import { authClient } from '@/auth/auth-client';
 
-export type SsoProvider = { provider_id: string; issuer: string; domain: string };
+export type SsoProvider = {
+	provider_id: string;
+	issuer: string;
+	domain: string;
+	/** Only on the admin page's server fetch; the public list never carries it. */
+	client_id?: string;
+};
 
 /**
  * `GET /api/sso-discovery`, which relays the OpenID Connect Discovery document

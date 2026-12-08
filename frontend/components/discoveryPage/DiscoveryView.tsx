@@ -29,6 +29,8 @@ import {
 } from '@/common/GlobalSearchTabs';
 import { Icon, IconName } from '@/common/icons';
 import { RuleTagPopover } from '@/common/RuleTagPopover';
+import { Toast } from '@/common/Toast';
+import { ToastVariant } from '@/enums/toast';
 import { InputsSearch } from '@/common/InputsSearch';
 import { DEFAULT_DISCOVERY_FILTERS } from '@/constants/discovery';
 import {
@@ -324,6 +326,14 @@ export const DiscoveryView = ({
 	 */
 	const handover = `${initialQuery}\u0000${handoverId}`;
 	const [handedOver, setHandedOver] = useState(handover);
+	const [ruleCreated, setRuleCreated] = useState(false);
+
+	// The toast dismisses itself; the link inside it is the way to the new rule.
+	useEffect(() => {
+		if (!ruleCreated) return;
+		const timer = window.setTimeout(() => setRuleCreated(false), 8000);
+		return () => window.clearTimeout(timer);
+	}, [ruleCreated]);
 	if (handover !== handedOver) {
 		setHandedOver(handover);
 		setQuery(initialQuery);
@@ -353,6 +363,7 @@ export const DiscoveryView = ({
 		});
 		if (response.error) return response.message ?? t('Failed to save the rule.');
 		notifyRulesChanged();
+		setRuleCreated(true);
 		return null;
 	};
 
@@ -524,6 +535,13 @@ export const DiscoveryView = ({
 					</main>
 				</BackPanelLayout>
 			</div>
+			<Toast
+				open={ruleCreated}
+				message="Rule successfully created!"
+				variant={ToastVariant.Success}
+				action={{ label: 'View Rule', href: '/settings/rules' }}
+				onClose={() => setRuleCreated(false)}
+			/>
 		</div>
 	);
 };

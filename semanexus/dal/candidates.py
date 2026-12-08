@@ -33,6 +33,11 @@ from sqlalchemy import literal, select
 from semanexus.catalog.constants import Labels
 from semanexus.dal import schema as s
 from semanexus.dal.session import store
+from semanexus.dal.sql_attribute_reviews import (
+    CERTIFIED_STATUSES,
+    review_status,
+    with_review,
+)
 from semanexus.dal.sql_fragments import column_description_expr
 from semanexus.semantic.constants import LABEL_COLUMN_ATTRIBUTE, LABEL_TERM
 from semanexus.utils.sample_values import stringify_sample_values
@@ -193,14 +198,17 @@ def _expand_sql_attributes(ids: list[str]) -> dict[str, dict[str, Any]]:
     rows = store().query_read(
         select(
             s.sql_attribute,
+            review_status().label("review_status"),
             s.term.c.name.label("term_name"),
             s.term.c.id.label("term_id"),
         )
         .select_from(
-            s.sql_attribute.join(
-                s.sql_attribute__term,
-                s.sql_attribute__term.c.attribute_id == s.sql_attribute.c.id,
-            ).join(s.term, s.term.c.id == s.sql_attribute__term.c.term_id)
+            with_review(
+                s.sql_attribute.join(
+                    s.sql_attribute__term,
+                    s.sql_attribute__term.c.attribute_id == s.sql_attribute.c.id,
+                ).join(s.term, s.term.c.id == s.sql_attribute__term.c.term_id)
+            )
         )
         .where(
             s.sql_attribute.c.id.in_(ids),
@@ -219,12 +227,15 @@ def _expand_sql_attributes(ids: list[str]) -> dict[str, dict[str, Any]]:
 
     result: dict[str, dict[str, Any]] = {}
     for row in rows:
+        if row["review_status"] == "incompatible":
+            continue
         # An attribute linked to two Terms produced two rows and the map kept
         # one; the ORDER BY makes that the lowest-id term, every time.
         result.setdefault(
             row["id"],
             {
                 **{k: v for k, v in row.items() if k not in {"term_name", "term_id"}},
+                "certified": row["review_status"] in CERTIFIED_STATUSES,
                 "sql": sql.get(row["id"], ""),
                 "relevant_tables": [
                     tables[t] for t in owned.get(row["id"], []) if t in tables

@@ -16,7 +16,7 @@ const sizeClasses: Record<Size, string> = {
 
 export type ColorSwatchProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'> & {
 	/** Tailwind background utility for the colour on show, e.g. `bg-sky-500`. */
-	colorClass: string;
+	colorClass?: string;
 	size?: Size;
 	selected?: boolean;
 };
@@ -27,31 +27,31 @@ export type ColorSwatchProps = Omit<HTMLAttributes<HTMLDivElement>, 'children' |
  * than an action trigger, mirroring how colour swatches are handled elsewhere.
  */
 export const ColorSwatch = ({
-	colorClass,
+	colorClass = '',
 	size = Size.REGULAR,
 	selected = false,
 	onKeyDown,
 	...props
-}: ColorSwatchProps) => (
-	<div
-		{...props}
-		role="button"
-		tabIndex={0}
-		aria-pressed={selected || undefined}
-		onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-			if (event.key === 'Enter' || event.key === ' ') {
-				event.preventDefault();
-				event.currentTarget.click();
-			}
-			onKeyDown?.(event);
-		}}
-		className={[
-			'cursor-pointer rounded-full border-2 transition hover:scale-105',
-			sizeClasses[size],
-			selected
-				? 'border-zinc-900 ring-2 ring-brand/60 dark:border-zinc-100'
-				: 'border-white/80 ring-1 ring-zinc-300/80 dark:border-zinc-900 dark:ring-zinc-700',
-			colorClass,
-		].join(' ')}
-	/>
-);
+}: ColorSwatchProps) => {
+	return (
+		<div
+			{...props}
+			role="button"
+			tabIndex={0}
+			aria-pressed={selected || undefined}
+			onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					event.currentTarget.click();
+				}
+				onKeyDown?.(event);
+			}}
+			className={[
+				'cursor-pointer rounded-lg border border-[var(--color-menu-divider)] transition hover:scale-105',
+				sizeClasses[size],
+				selected ? 'border-heading ring-1 ring-heading' : '',
+				colorClass,
+			].join(' ')}
+		/>
+	);
+};

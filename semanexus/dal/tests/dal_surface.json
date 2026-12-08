@@ -78,6 +78,7 @@
     "fetch_table_column_names": "(database_name: 'str | None') -> 'list[dict[str, Any]]'",
     "fetch_table_context": "(table_id: 'str') -> 'dict[str, Any]'",
     "fetch_table_key_profile": "(table_id: 'str') -> 'dict[str, Any] | None'",
+    "fetch_tables_and_columns_by_database": "(database_name: 'str') -> 'tuple[pd.DataFrame, pd.DataFrame]'",
     "fetch_tables_and_columns_by_node_ids": "(node_ids: 'list[str]') -> 'tuple[pd.DataFrame, pd.DataFrame, str]'",
     "fetch_tables_by_ids": "(table_ids: 'list[str]') -> 'list[dict[str, Any]]'",
     "fetch_tables_for_schema": "(schema_id: 'str', *, database_name: 'str | None' = None, zone_ids: 'list[str] | None' = None) -> 'list[dict[str, Any]]'",
@@ -220,6 +221,19 @@
     "store": "() -> 'StoreConn'",
     "write_transaction": "(*, rollback_only: 'bool' = False) -> 'Iterator[None]'"
   },
+  "sql_attribute_reviews": {
+    "effective_certified": "() -> sqlalchemy.sql.elements.ColumnElement[bool]",
+    "expression_hash": "(sql: str) -> str",
+    "incompatible_review": "() -> sqlalchemy.sql.elements.ColumnElement[bool]",
+    "incompatible_reviewed_sql": "(database_name: str, sql: str) -> list[str]",
+    "lock_review_target": "(attr_id: str) -> dict[str, typing.Any] | None",
+    "mark_incompatible_reviews": "(database_name: str) -> list[str]",
+    "mark_reviews_of_deleted_sources": "(database_ids: list[str]) -> None",
+    "record_review": "(attr_id: str, expression: str, table_ids: list[str], column_ids: list[str]) -> None",
+    "review_sources": "(attr_id: str, expression: str) -> list[tuple[str, str | None]]",
+    "review_status": "() -> sqlalchemy.sql.elements.ColumnElement[str]",
+    "with_review": "(source: sqlalchemy.sql.selectable.FromClause) -> sqlalchemy.sql.selectable.Join"
+  },
   "sql_attributes": {
     "SqlAttributeExpressionConflict": "class(Exception)",
     "SqlAttributeNameConflict": "class(Exception)",
@@ -320,13 +334,13 @@
     "resolve_table_filter": "(zone_ids: 'list[str] | None', column_ref: 'Any', *, data_ids_by_zone: 'dict[str, set[str]] | None' = None) -> 'Any'"
   },
   "zones": {
-    "create_zone": "(*, name: 'str', description: 'str | None', color: 'str', item_ids: 'list[str]') -> 'dict[str, Any]'",
+    "create_zone": "(*, name: 'str', description: 'str | None', color: 'str', item_ids: 'list[str]', owner_id: 'str | None' = None, member_ids: 'list[str] | None' = None) -> 'dict[str, Any]'",
     "delete_zone": "(zone_id: 'str') -> 'bool'",
     "fetch_table_zones_map": "(zone_ids: 'list[str] | None' = None, data_ids_by_zone: 'dict[str, set[str]] | None' = None, table_ids: 'list[str] | None' = None) -> 'dict[str, list[dict[str, Any]]]'",
     "get_zone_by_id": "(zone_id: 'str') -> 'dict[str, Any] | None'",
     "list_zones": "() -> 'list[dict[str, Any]]'",
     "set_zone_enabled": "(zone_id: 'str', enabled: 'bool') -> 'dict[str, Any] | None'",
-    "update_zone": "(*, zone_id: 'str', updates: 'dict[str, Any]', item_ids: 'list[str] | None') -> 'dict[str, Any] | None'",
+    "update_zone": "(*, zone_id: 'str', updates: 'dict[str, Any]', item_ids: 'list[str] | None', member_ids: 'list[str] | None' = None) -> 'dict[str, Any] | None'",
     "zone_covers_table": "()"
   }
 }

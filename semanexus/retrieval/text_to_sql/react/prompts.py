@@ -779,8 +779,52 @@ _PURPOSE_HELP = {
 }
 
 
+#: A limit on when the evidence was recorded, for a conversation search. Two
+#: arguments because the question already says which: "through May 19" keeps
+#: the day and "before May 20" does not. The model fills in the day; the
+#: library reads it and applies it (see
+#: :mod:`semanexus.retrieval.conversation.cutoff`).
+#:
+#: The last sentence is the false trigger: a question *about* a date ("what
+#: did I book for May 19?") limits nothing.
+_CUTOFF_WHEN = (
+    "Only when the user limits what may be used as evidence by when it was "
+    "said or recorded ('using only entries recorded through May 19', 'as we "
+    "knew it on May 19', 'ignoring anything said after May 19'). A date or "
+    "range the question asks about is not a limit: 'until April 9', "
+    "'between April and May', 'what happened on May 19' all leave it out, "
+    "and later turns stay in. Take the year from the dates on the turns."
+    " The same distinction applies in Chinese: '只依据截至2024年5月19日已记录的内容' "
+    "sets recorded_through='2024-05-19'; '只依据2024年5月20日之前的记录' "
+    "sets recorded_before='2024-05-20'. '查询5月19日的预订' or '统计4月至5月的业务' "
+    "asks about business dates and sets neither argument."
+)
+
+_CUTOFF_PARAMETERS = {
+    "recorded_through": {
+        "type": "string",
+        "description": (
+            "Conversation searches only. The last day whose turns may be "
+            f"used, that day included, as YYYY-MM-DD. {_CUTOFF_WHEN}"
+        ),
+    },
+    "recorded_before": {
+        "type": "string",
+        "description": (
+            "Conversation searches only. The first day whose turns may not be "
+            f"used, as YYYY-MM-DD: only turns recorded before it count. "
+            f"{_CUTOFF_WHEN}"
+        ),
+    },
+}
+
+
 def _retrieve_with_purpose_tool(purposes: tuple[str, ...]) -> dict:
-    """``retrieve`` with ``purpose``: each call picks one of *purposes*."""
+    """``retrieve`` with ``purpose``: each call picks one of *purposes*.
+
+    The cutoff arguments come with the ``conversation`` purpose and only with
+    it, so an episode without transcripts is offered the tool unchanged.
+    """
     function = RETRIEVE_TOOL["function"]
     parameters = function["parameters"]
     purpose = {
@@ -788,13 +832,18 @@ def _retrieve_with_purpose_tool(purposes: tuple[str, ...]) -> dict:
         "enum": list(purposes),
         "description": " ".join(_PURPOSE_HELP[name] for name in purposes),
     }
+    cutoff = _CUTOFF_PARAMETERS if "conversation" in purposes else {}
     return {
         "type": "function",
         "function": {
             **function,
             "parameters": {
                 **parameters,
-                "properties": {**parameters["properties"], "purpose": purpose},
+                "properties": {
+                    **parameters["properties"],
+                    "purpose": purpose,
+                    **cutoff,
+                },
             },
         },
     }
@@ -1032,7 +1081,11 @@ NO_SQL_LAST_CALL = (
 )
 
 NO_SQL_NUDGE = (
-    "Call a tool: retrieve, or submit with your answer in response and sql empty."
+    "The previous message made no executable tool call. Invoke retrieve or "
+    "submit through the function-calling interface (tool_calls); writing a "
+    "function invocation in ordinary response text does not call it. To finish, "
+    'call submit with sql="", response set to your answer, assumptions="", '
+    "and citations to the references shown by the tools when available."
 )
 
 

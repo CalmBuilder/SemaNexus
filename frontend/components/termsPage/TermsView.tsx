@@ -1118,6 +1118,18 @@ export const TermsView = () => {
 					},
 				},
 				sections: [
+					...(attr.review_status === 'incompatible'
+						? [
+								{
+									type: ComposerSectionKind.TEXT_CARD as const,
+									id: 'review-status',
+									title: t('Source schema changed'),
+									body: t(
+										'This definition is unavailable to the query agent. Check the SQL against the current schema, then certify it again.',
+									),
+								},
+							]
+						: []),
 					{
 						type: ComposerSectionKind.TEXT_CARD,
 						id: 'description',

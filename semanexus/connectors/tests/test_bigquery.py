@@ -47,7 +47,7 @@ from semanexus.connectors.bigquery import (
 from semanexus.connectors.connection_string_factory import build_connection_string
 from semanexus.connectors.registry import (
     CONNECTOR_REGISTRY,
-    _redact,
+    redact_connection_string,
     create_connector,
 )
 
@@ -437,7 +437,7 @@ def test_a_url_without_a_project_is_rejected() -> None:
 
 def test_the_key_is_masked_in_logs() -> None:
     url = build_connection_string(_connection(location="US"))
-    redacted = _redact(url)
+    redacted = redact_connection_string(url)
 
     assert "credentials=***" in redacted
     assert "location=US" in redacted

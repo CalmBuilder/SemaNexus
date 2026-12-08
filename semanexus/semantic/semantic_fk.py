@@ -65,11 +65,11 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 
 from langchain_core.messages import HumanMessage, SystemMessage
-import sqlglot
 from sqlglot import exp
 
 from semanexus.connectors import get_connectors
 from semanexus.connectors.base import SQLDatabase
+from semanexus.utils.sql_limits import with_row_limit
 from semanexus.dal.attributes import (
     fetch_attr_column_contexts,
     fetch_semantic_fk_join_groups,
@@ -96,12 +96,11 @@ from semanexus.semantic.visit_enter import (
     execute_capped,
     probe_ascending_distinct_values,
 )
-from semanexus.utils.embedding import EmbedParams
+from semanexus.utils.embedding import get_embed_params
 from semanexus.utils.llm_invoke import (
     get_llm_client,
     invoke_with_structured_output,
 )
-from semanexus.utils.model_config import resolve
 from semanexus.utils.retriever import Retriever
 from semanexus.utils.sample_values import (
     parse_sample_values,
@@ -116,9 +115,6 @@ from semanexus.vdb import get_semantic_vdb
 
 logger = logging.getLogger(__name__)
 
-_EMBED_ENDPOINT = resolve("EMBED", "ENDPOINT")
-_EMBED_MODEL = resolve("EMBED", "MODEL")
-_EMBED_API_KEY = resolve("EMBED", "API_KEY")
 _WORKERS = 2
 _SYSTEM_PROMPT = """\
 You are a database schema expert. You will be given a foreign-key column \
@@ -587,17 +583,13 @@ def _resolve_connector(database_name: str) -> SQLDatabase | None:
 
 def _build_retriever(database_name: str) -> Retriever | None:
     """Build a Retriever backed by the semantic VDB, or None when the API key is absent."""
-    if not _EMBED_API_KEY:
+    # Resolved per call: a `python -m` entry point imports this module before
+    # it loads `.env`, so import-time settings would be the defaults.
+    params = get_embed_params()
+    if not params.api_key:
         return None
 
-    return Retriever(
-        get_semantic_vdb(database_name=database_name),
-        EmbedParams(
-            model_name=_EMBED_MODEL,
-            embed_invoke_url=_EMBED_ENDPOINT,
-            api_key=_EMBED_API_KEY,
-        ),
-    )
+    return Retriever(get_semantic_vdb(), params)
 
 
 def _build_query_text(col: dict[str, Any]) -> str:
@@ -995,8 +987,10 @@ def _join_returns_rows(keys: _KeyIndex, col: dict[str, Any], attribute_id: str) 
         f"{target['table_name']}.{target['column_name']}"
     )
     for as_text in (True,) if trim else (False, True):
-        sql = _join_probe_sql(keys.connector, col, target, as_text=as_text, trim=trim)
         try:
+            sql = _join_probe_sql(
+                keys.connector, col, target, as_text=as_text, trim=trim
+            )
             df = execute_capped(keys.connector, sql)
         except Exception as exc:
             logger.info(
@@ -1384,16 +1378,16 @@ def _full_counts(
     limits = (None, _CAPPED_FK_VALUES) if capped else (None,)
     for as_text in (True,) if trim else (False, True):
         for limit in limits:
-            sql = _containment_sql(
-                keys.connector,
-                col,
-                target,
-                as_text=as_text,
-                trim=trim,
-                offset=offset,
-                limit=limit,
-            )
             try:
+                sql = _containment_sql(
+                    keys.connector,
+                    col,
+                    target,
+                    as_text=as_text,
+                    trim=trim,
+                    offset=offset,
+                    limit=limit,
+                )
                 df = execute_capped(keys.connector, sql)
             except Exception as exc:
                 logger.info(
@@ -1492,7 +1486,7 @@ def _containment_sql(
         f"WHERE {render(exp.column(str(col['name']), quoted=True))} IS NOT NULL"
     )
     if limit:
-        values = _limited(values, limit, dialect)
+        values = with_row_limit(values, limit, dialect)
     shifted = f"f.v {'-' if offset < 0 else '+'} {abs(offset)}" if offset else "f.v"
     return (
         # The membership test sits below the aggregate: SQL Server refuses a
@@ -1504,14 +1498,6 @@ def _containment_sql(
     )
 
 
-def _limited(sql: str, limit: int, dialect: str | None) -> str:
-    """*sql* returning at most *limit* rows, in the dialect's own syntax."""
-    try:
-        return sqlglot.parse_one(sql, read=dialect).limit(limit).sql(dialect=dialect)
-    except (sqlglot.errors.SqlglotError, ValueError):
-        return f"{sql} LIMIT {limit}"
-
-
 def _join_probe_sql(
     connector: SQLDatabase,
     col: dict[str, Any],
@@ -1520,7 +1506,7 @@ def _join_probe_sql(
     as_text: bool,
     trim: bool = False,
 ) -> str:
-    """``SELECT 1 ... JOIN ... LIMIT 1`` over the two columns."""
+    """``SELECT 1 ... JOIN ...`` over the two columns, capped at one row."""
     dialect = getattr(connector, "dialect", None) or None
     left = _compared(
         exp.Column(
@@ -1545,8 +1531,10 @@ def _join_probe_sql(
         rendered = condition.sql()
     source = connector.qualify(col.get("schema_name"), col["table_name"])
     target_table = connector.qualify(target.get("schema_name"), target["table_name"])
-    return (
-        f"SELECT 1 AS hit FROM {source} s JOIN {target_table} t ON {rendered} LIMIT 1"
+    return with_row_limit(
+        f"SELECT 1 AS hit FROM {source} s JOIN {target_table} t ON {rendered}",
+        1,
+        dialect,
     )
 
 

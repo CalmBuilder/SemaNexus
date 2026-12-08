@@ -16,7 +16,11 @@ from semanexus.dal.datasources import (
     fetch_parent_table_id_for_column,
     fetch_tables_and_columns_by_node_ids,
 )
-from semanexus.utils.embedding import embed_rows, get_embed_params
+from semanexus.utils.embedding import (
+    embed_rows,
+    get_embed_params,
+    stamp_embed_model,
+)
 from semanexus.utils.embedding_rows import CatalogEmbeddingRowsOp
 from semanexus.vdb import get_data_vdb
 from semanexus.vdb.records import write_embedded_rows
@@ -70,7 +74,9 @@ def refresh_catalog_embeddings(node_ids: list[str]) -> None:
         return
 
     # Embedded before anything is deleted, so a failed embed leaves the old rows.
-    rows = embed_rows(records, get_embed_params(), what="tabular")
+    params = get_embed_params()
+    stamp_embed_model(records, params)
+    rows = embed_rows(records, params, what="tabular")
 
     vdb = get_data_vdb()
     for nid in dict.fromkeys(node_ids):

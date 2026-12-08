@@ -32,7 +32,10 @@ from semanexus.connectors.clickhouse import (
     _quoted_literal,
 )
 from semanexus.connectors.connection_string_factory import build_connection_string
-from semanexus.connectors.registry import CONNECTOR_REGISTRY, _redact
+from semanexus.connectors.registry import (
+    CONNECTOR_REGISTRY,
+    redact_connection_string,
+)
 
 HOST = "ch.example.com"
 
@@ -199,7 +202,7 @@ def test_registry_maps_the_clickhouse_scheme() -> None:
 
 def test_registry_redacts_the_password_before_logging() -> None:
     url = build_connection_string(_connection(password="s3cr3t"))
-    assert "s3cr3t" not in _redact(url)
+    assert "s3cr3t" not in redact_connection_string(url)
 
 
 # ----------------------------------------------------------------------

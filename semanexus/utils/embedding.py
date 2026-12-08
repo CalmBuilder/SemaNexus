@@ -58,11 +58,6 @@ _TEXT_PREFIXED_MODELS = tuple(
     if model.strip()
 )
 
-# Each field falls back to DEFAULT_MODELS_<field>.
-_EMBED_ENDPOINT = resolve("EMBED", "ENDPOINT")
-_EMBED_MODEL = resolve("EMBED", "MODEL")
-_EMBED_API_KEY = resolve("EMBED", "API_KEY")
-
 # Per-request retries inside the client, for 408/409/429/5xx and dropped
 # connections. They back off for seconds; the chunk-level retry below is the
 # slow one, for a rate limit that needs minutes to clear.
@@ -111,11 +106,34 @@ class EmbedParams:
     )
 
 
+#: Metadata key recording which model produced a row's vector.
+EMBED_MODEL_KEY = "embed_model"
+
+
+def stamp_embed_model(rows: "list[dict[str, Any]]", params: EmbedParams) -> None:
+    """Record, on each row's metadata, the model that is about to embed it.
+
+    Lets a later ingest tell a vector made by another model from one that is
+    merely old. Every writer of catalog rows should call this; a row without the
+    stamp is taken to be current, so an unstamped writer hides a model change.
+    """
+    for row in rows:
+        row.setdefault("metadata", {})[EMBED_MODEL_KEY] = params.model_name
+
+
 def get_embed_params() -> EmbedParams:
+    """The embedding settings as the environment holds them *now*.
+
+    Resolved per call, not once at import: a command run as ``python -m`` has this
+    module imported (through its package) before it loads ``.env``, and settings
+    captured by then would silently be the defaults -- a different model than the
+    one configured, stamped onto every row it writes. Each field falls back to
+    DEFAULT_MODELS_<field>.
+    """
     return EmbedParams(
-        embed_invoke_url=_EMBED_ENDPOINT,
-        model_name=_EMBED_MODEL,
-        api_key=_EMBED_API_KEY,
+        embed_invoke_url=resolve("EMBED", "ENDPOINT"),
+        model_name=resolve("EMBED", "MODEL"),
+        api_key=resolve("EMBED", "API_KEY"),
     )
 
 

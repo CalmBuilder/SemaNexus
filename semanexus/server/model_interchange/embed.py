@@ -23,7 +23,7 @@ from semanexus.utils.embedding_rows import (
 from semanexus.semantic.constants import LABEL_SQL_ATTRIBUTE
 from semanexus.semantic.embed import _build_rows
 from semanexus.utils import get_embed_params
-from semanexus.utils.embedding import embed_rows
+from semanexus.utils.embedding import embed_rows, stamp_embed_model
 from semanexus.utils.model_config import resolve
 from semanexus.vdb import get_data_vdb, get_semantic_vdb
 from semanexus.vdb.records import write_embedded_rows
@@ -256,7 +256,9 @@ def _doc_to_embed_row(
 def _embed_and_ingest_rows(rows: list[dict[str, Any]], vdb: Any) -> int:
     if not rows:
         return 0
-    embedded = embed_rows(rows, get_embed_params(), what="imported")
+    params = get_embed_params()
+    stamp_embed_model(rows, params)
+    embedded = embed_rows(rows, params, what="imported")
     write_embedded_rows(vdb, embedded)
     return len(embedded)
 

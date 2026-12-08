@@ -6,6 +6,8 @@
 
 import type { FC, SVGProps } from 'react';
 
+import ClientIdSvg from './svg/client-id.svg';
+import UrlSvg from './svg/url.svg';
 import MenuSvg from './svg/menu.svg';
 import DotsVerticalSvg from './svg/dots-vertical.svg';
 import PencilSvg from './svg/pencil.svg';
@@ -29,6 +31,8 @@ import ChartLineSvg from './svg/chart-line.svg';
 import UsersSvg from './svg/users.svg';
 import ThemeSvg from './svg/theme.svg';
 import UserSvg from './svg/user.svg';
+import UserRoleSvg from './svg/user-role.svg';
+import EnvelopeSvg from './svg/envelope.svg';
 import KeySvg from './svg/key.svg';
 import TagSvg from './svg/tag.svg';
 import TermsSvg from './svg/terms.svg';
@@ -41,6 +45,7 @@ import CloseSvg from './svg/close.svg';
 import PlusSvg from './svg/plus.svg';
 import DownloadSvg from './svg/download.svg';
 import UploadSvg from './svg/upload.svg';
+import FileSvg from './svg/file.svg';
 import CodeBracketSvg from './svg/code-bracket.svg';
 import LightningSvg from './svg/lightning.svg';
 import DiscoverySvg from './svg/discovery.svg';
@@ -50,6 +55,8 @@ import SnowflakeSvg from './svg/snowflake.svg';
 import ViewCardSvg from './svg/view-card.svg';
 import ViewListSvg from './svg/view-list.svg';
 import DateSvg from './svg/date.svg';
+import BirthdaySvg from './svg/birthday.svg';
+import SaveSvg from './svg/save.svg';
 import TypeIntegerSvg from './svg/type-integer.svg';
 import TypeDecimalSvg from './svg/type-decimal.svg';
 import TypeStringSvg from './svg/type-string.svg';
@@ -110,6 +117,9 @@ export enum IconName {
 	Users = 'users',
 	Theme = 'theme',
 	User = 'user',
+	UserRole = 'user-role',
+	/** An envelope, for sending something by email. */
+	Envelope = 'envelope',
 	Key = 'key',
 	Tag = 'tag',
 	Terms = 'terms',
@@ -120,6 +130,7 @@ export enum IconName {
 	Certification = 'certification',
 	Download = 'download',
 	Upload = 'upload',
+	File = 'file',
 	CodeBracket = 'code-bracket',
 	Lightning = 'lightning',
 	Discovery = 'discovery',
@@ -129,6 +140,10 @@ export enum IconName {
 	ViewCard = 'view-card',
 	ViewList = 'view-list',
 	Date = 'date',
+	/** A birthday cake, for a date of birth. */
+	Birthday = 'birthday',
+	/** A floppy disk, for saving. */
+	Save = 'save',
 	/** The design system's data type icons, one per kind of column type. */
 	TypeInteger = 'type-integer',
 	TypeDecimal = 'type-decimal',
@@ -168,6 +183,8 @@ export enum IconName {
 	/** The design system's settings navigation icons. */
 	SemanticFabric = 'semantic-fabric',
 	Access = 'access',
+	ClientId = 'client-id',
+	Url = 'url',
 	/** The design system's "SemaNexus Checkbox" states. */
 	/** The design system's "SemaNexus Radio Button" states. */
 	/** The design system's "SemaNexus Toggle" states. */
@@ -177,6 +194,8 @@ export enum IconName {
 }
 
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
+	[IconName.ClientId]: ClientIdSvg,
+	[IconName.Url]: UrlSvg,
 	[IconName.Close]: CloseSvg,
 	[IconName.Plus]: PlusSvg,
 	[IconName.Menu]: MenuSvg,
@@ -202,6 +221,8 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.Users]: UsersSvg,
 	[IconName.Theme]: ThemeSvg,
 	[IconName.User]: UserSvg,
+	[IconName.UserRole]: UserRoleSvg,
+	[IconName.Envelope]: EnvelopeSvg,
 	[IconName.Key]: KeySvg,
 	[IconName.Tag]: TagSvg,
 	[IconName.Terms]: TermsSvg,
@@ -212,6 +233,7 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.Certification]: CertificationSvg,
 	[IconName.Download]: DownloadSvg,
 	[IconName.Upload]: UploadSvg,
+	[IconName.File]: FileSvg,
 	[IconName.CodeBracket]: CodeBracketSvg,
 	[IconName.Lightning]: LightningSvg,
 	[IconName.Discovery]: DiscoverySvg,
@@ -221,6 +243,8 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.ViewCard]: ViewCardSvg,
 	[IconName.ViewList]: ViewListSvg,
 	[IconName.Date]: DateSvg,
+	[IconName.Birthday]: BirthdaySvg,
+	[IconName.Save]: SaveSvg,
 	[IconName.TypeInteger]: TypeIntegerSvg,
 	[IconName.TypeDecimal]: TypeDecimalSvg,
 	[IconName.TypeString]: TypeStringSvg,

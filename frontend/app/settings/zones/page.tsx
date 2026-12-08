@@ -6,24 +6,20 @@
 
 'use client';
 
-import { useI18n } from '@/i18n';
-import { translateSettingsError } from '@/i18n/settings-errors';
-
+import { TextInput, Textarea } from '@/common/Input';
 import { useCallback, useState } from 'react';
+import Image from 'next/image';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Database } from '@/types/datasources';
 import { zonesApi } from '@/api/zones';
 import { datasources } from '@/api/datasources';
 import { ModalWithSteps, ConfirmModal } from '@/common/modal';
 import { ColorPicker } from '@/components/settings/ColorPicker';
-import type { ColorOption } from '@/components/settings/ColorPicker';
 import { Button } from '@/common/Button';
-import { EmptyState } from '@/common/EmptyState';
-import { Toggle } from '@/common/Toggle';
 import { Size, ButtonTheme } from '@/enums/button';
-import { EmptyStateVariant } from '@/enums/emptyState';
 import { Icon, IconName } from '@/common/icons';
-import { SkeletonCard, SkeletonRows } from '@/common/Skeleton';
+import { SkeletonRows } from '@/common/Skeleton';
+import { ProductSpinner } from '@/common/Spinner';
 import { PopoverMenu } from '@/common/PopoverMenu';
 import { Text } from '@/common/Text';
 import { TextVariant } from '@/enums/text';
@@ -33,16 +29,58 @@ import { invalidateZoneList, patchZoneList, zoneQueries } from '@/lib/queries/zo
 import type { Zone, ZoneCreated, ZoneUpdateInput } from '@/types/zones';
 import { useSession } from '@/auth/auth-client';
 import { Role } from '@/enums/auth';
+import { Tag } from '@/common/Tag';
+import { Toast } from '@/common/Toast';
+import { ToastVariant } from '@/enums/toast';
+import { FilterMenu, type FilterGroup } from '@/common/FilterMenu';
+import { InputsSearch } from '@/common/InputsSearch';
+import { SortMenu } from '@/common/SortMenu';
+import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
+import { MembersSelect } from '@/common/MembersSelect';
+import { UserAvatar } from '@/common/UserAvatar';
+import { initials } from '@/lib/initials';
+import { OwnersSelect } from '@/common/OwnersSelect';
+import { findOwner, groupColorClass, groupColorStyle } from '@/lib/owners';
+import { ownerQueries } from '@/lib/queries/owners';
+import type { Owner } from '@/types/owners';
+import { useI18n } from '@/i18n';
 
-const ZONE_COLORS: readonly ColorOption[] = [
-	{ value: '#0ea5e9', label: 'Sky', colorClass: 'bg-sky-500' },
-	{ value: '#8b5cf6', label: 'Violet', colorClass: 'bg-violet-500' },
-	{ value: '#ec4899', label: 'Pink', colorClass: 'bg-pink-500' },
-	{ value: '#f97316', label: 'Orange', colorClass: 'bg-orange-500' },
-	{ value: '#14b8a6', label: 'Teal', colorClass: 'bg-teal-500' },
-	{ value: '#eab308', label: 'Amber', colorClass: 'bg-yellow-500' },
-];
-const DEFAULT_ZONE_COLOR = '#0ea5e9';
+const SORT_OPTIONS: SortMenuOption<'name'>[] = [{ key: 'name', label: 'Name' }];
+
+const DEFAULT_ZONE_COLOR = '#6bacdb';
+
+const FieldLabel = ({
+	icon,
+	htmlFor,
+	hint,
+	info,
+	children,
+}: {
+	icon: IconName;
+	htmlFor?: string;
+	hint?: string;
+	info?: string;
+	children: string;
+}) => {
+	return (
+		<div className="mb-1.5 flex items-center gap-1.5">
+			<Icon name={icon} className="h-6 w-6 shrink-0 text-body" aria-hidden />
+			<label htmlFor={htmlFor} className="text-sm font-semibold text-heading">
+				{children}
+			</label>
+			{hint ? <span className="text-sm text-secondary">{hint}</span> : null}
+			{info ? (
+				<span title={info} className="flex">
+					<Icon
+						name={IconName.Info}
+						className="h-4 w-4 text-secondary"
+						aria-label={info}
+					/>
+				</span>
+			) : null}
+		</div>
+	);
+};
 
 const normalizeDescription = (value: string): string | null => {
 	const trimmed = value.trim();
@@ -161,86 +199,159 @@ const expandInitialZoneItemSelection = (
 // ZoneCard
 // ---------------------------------------------------------------------------
 
+/** Avatars drawn in a zone card's member stack before the rest are left to the count. */
+const MEMBER_STACK_LIMIT = 3;
+
+/** A person's photo or initial, or the group glyph on the group's colour. */
+const OwnerAvatar = ({ owner }: { owner: Owner }) => {
+	return owner.kind === 'group' ? (
+		<span
+			aria-hidden
+			className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-light ${groupColorClass(owner.color)}`}
+			style={groupColorStyle(owner.color)}
+		>
+			<Icon name={IconName.Users} className="h-6 w-6" />
+		</span>
+	) : (
+		<UserAvatar size="md" image={owner.image}>
+			{initials(owner.name)}
+		</UserAvatar>
+	);
+};
+
 const ZoneCard = ({
 	zone,
+	owners,
 	isAdmin,
-	toggling,
 	onEdit,
-	onDelete,
 	onToggleEnabled,
+	onDelete,
 }: {
 	zone: Zone;
+	owners: Owner[];
 	isAdmin: boolean;
-	toggling: boolean;
 	onEdit: (zone: Zone) => void;
-	onDelete: (zone: Zone) => void;
 	onToggleEnabled: (zone: Zone) => void;
+	onDelete: (zone: Zone) => void;
 }) => {
 	const { t } = useI18n();
+	const zoneColor = zone.color ?? DEFAULT_ZONE_COLOR;
+	const owner = findOwner(owners, zone.owner_id);
+	const members = (zone.members ?? [])
+		.map((memberId) => findOwner(owners, memberId))
+		.filter((member): member is Owner => member != null);
+
 	return (
+		// "Zone Card": Background/Default, a Grey 200 border, 12px corners and 20px padding.
 		<div
-			className={`rounded-lg border border-zinc-200/90 bg-white/90 p-4 shadow-sm ring-1 ring-zinc-950/[0.04] transition-opacity dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-white/[0.06] ${zone.enabled ? '' : 'opacity-60'}`}
-			style={{ borderTop: `4px solid ${zone.color ?? DEFAULT_ZONE_COLOR}` }}
+			className={`flex flex-col gap-4 rounded-xl border border-[var(--color-menu-divider)] bg-surface-default p-5 transition-opacity ${zone.enabled ? '' : 'opacity-60'}`}
 		>
-			<div className="flex items-start justify-between gap-4">
-				<div className="min-w-0">
-					<div className="flex items-center gap-2">
-						<Text as="h2" text={zone.name} variant={TextVariant.Heading} />
-						{!zone.enabled ? (
-							<span className="shrink-0 rounded-full bg-zinc-200 px-2 py-0.5 text-[10px] font-medium tracking-wide text-body uppercase dark:bg-zinc-700 dark:text-zinc-300">
-								{t('Disabled')}
-							</span>
-						) : null}
+			<div className="flex items-center gap-3.5">
+				{/* The zone's colour at 16%, the way the design tints its icon tile. */}
+				<span
+					aria-hidden
+					className="flex size-11 shrink-0 items-center justify-center rounded-xl"
+					style={{
+						backgroundColor: `color-mix(in srgb, ${zoneColor} 16%, transparent)`,
+						color: zoneColor,
+					}}
+				>
+					<Icon name={IconName.Zone} className="h-[22px] w-[22px]" />
+				</span>
+				<div className="flex min-w-0 flex-1 flex-col">
+					<div className="flex min-w-0 items-center gap-2">
+						<h2 className="min-w-0 truncate text-base leading-6 font-semibold text-heading">
+							{zone.name}
+						</h2>
+						{!zone.enabled ? <Tag label={t('Disabled')} muted /> : null}
 					</div>
-					<p className="mt-1 text-xs text-secondary dark:text-zinc-400">{zone.label}</p>
+					<p className="truncate text-sm leading-5 text-secondary">
+						{zone.description?.trim() ? zone.description : t('No description')}
+					</p>
 				</div>
-				<div className="flex shrink-0 items-start gap-2">
-					{isAdmin ? (
-						<Toggle
-							checked={zone.enabled}
-							aria-label={
-								zone.enabled
-									? t('Disable {name}', { name: zone.name })
-									: t('Enable {name}', { name: zone.name })
-							}
-							disabled={toggling}
-							onChange={() => onToggleEnabled(zone)}
-						/>
-					) : null}
-					<div className="relative">
-						<PopoverMenu
-							items={[
-								{
-									label: t('Edit'),
-									icon: <Icon name={IconName.Pencil} className="h-3.5 w-3.5" />,
-									onClick: () => onEdit(zone),
-								},
-								{
-									label: t('Delete'),
-									icon: <Icon name={IconName.Trash} className="h-3.5 w-3.5" />,
-									onClick: () => onDelete(zone),
-									danger: true,
-								},
-							]}
-							trigger={({ toggle }) => (
-								<Button
-									theme={ButtonTheme.IconNeutral}
-									size={Size.SMALL}
-									iconOnly
-									type="button"
-									onClick={toggle}
-									aria-label={t('Zone actions')}
+				<PopoverMenu
+					items={[
+						{
+							label: t('Edit'),
+							icon: <Icon name={IconName.Pencil} className="h-6 w-6" />,
+							onClick: () => onEdit(zone),
+						},
+						// Suspending a zone without deleting it, and bringing it back: admins only.
+						...(isAdmin
+							? [
+									{
+										label: zone.enabled ? t('Disable') : t('Enable'),
+										icon: (
+											<Icon
+												name={zone.enabled ? IconName.Stop : IconName.Check}
+												className="h-6 w-6"
+											/>
+										),
+										onClick: () => onToggleEnabled(zone),
+									},
+								]
+							: []),
+						{
+							label: t('Delete'),
+							icon: <Icon name={IconName.Trash} className="h-6 w-6" />,
+							onClick: () => onDelete(zone),
+							danger: true,
+						},
+					]}
+					trigger={({ toggle }) => (
+						<Button
+							theme={ButtonTheme.Icon}
+							size={Size.SMALL}
+							iconOnly
+							type="button"
+							onClick={toggle}
+							aria-label={t('Zone actions')}
+						>
+							<Icon name={IconName.DotsVertical} className="h-6 w-6" />
+						</Button>
+					)}
+				/>
+			</div>
+			<div className="h-px w-full bg-[var(--color-menu-divider)]" />
+			<div className="flex items-center justify-between gap-4 text-xs leading-[18px]">
+				<div className="flex min-w-0 items-center gap-2">
+					{members.length > 0 ? (
+						<span className="flex shrink-0 items-center">
+							{members.slice(0, MEMBER_STACK_LIMIT).map((member, index) => (
+								<span
+									key={member.id}
+									className={`rounded-full bg-surface-default p-0.5 ${index > 0 ? '-ml-1.5' : ''}`}
 								>
-									<Icon name={IconName.DotsVertical} className="h-4 w-4" />
-								</Button>
-							)}
-						/>
-					</div>
+									<OwnerAvatar owner={member} />
+								</span>
+							))}
+						</span>
+					) : null}
+					<span
+						className={`truncate ${members.length === 0 ? 'text-body' : 'text-secondary'}`}
+					>
+						{members.length === 0
+							? t('No members')
+							: t(members.length === 1 ? '{count} member' : '{count} members', {
+									count: members.length,
+								})}
+					</span>
+				</div>
+				<div className="flex min-w-0 shrink-0 items-center gap-2">
+					<span className="truncate text-body">{owner?.name ?? t('Unassigned')}</span>
+					{owner ? (
+						<OwnerAvatar owner={owner} />
+					) : (
+						// The design system's "Unassigned" avatar: the user glyph on the action tint.
+						<span
+							aria-hidden
+							className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-action-selected text-action-text"
+						>
+							<Icon name={IconName.User} className="h-6 w-6" />
+						</span>
+					)}
 				</div>
 			</div>
-			<p className="mt-3 text-sm text-body dark:text-zinc-300">
-				{zone.description?.trim() ? zone.description : t('No description')}
-			</p>
 		</div>
 	);
 };
@@ -252,11 +363,13 @@ const ZoneCard = ({
 export default function ZonesSettingsPage() {
 	const { t } = useI18n();
 	const { data: session } = useSession();
-	const currentUserId = session?.user?.id ?? '';
 	const isAdmin = session?.user?.role === Role.Admin;
+	const currentUserId = session?.user?.id ?? '';
 	const queryClient = useQueryClient();
 
 	const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+	const [togglingZoneId, setTogglingZoneId] = useState<string | null>(null);
+	const [toggleError, setToggleError] = useState<string | null>(null);
 	const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
 
 	// Prefetched by the root layout for this same account, so the cards are
@@ -269,6 +382,8 @@ export default function ZonesSettingsPage() {
 		error: loadError,
 	} = useQuery({ ...zoneQueries.list(currentUserId), enabled: currentUserId !== '' });
 	const loading = isPending || currentUserId === '';
+	// Who the owner and member ids name. A failed directory only leaves them unlabelled.
+	const { data: owners = [] } = useQuery(ownerQueries.all());
 	const error = loadError?.message ?? null;
 
 	/**
@@ -287,6 +402,13 @@ export default function ZonesSettingsPage() {
 	const [name, setName] = useState('');
 	const [description, setDescription] = useState('');
 	const [color, setColor] = useState<string>(DEFAULT_ZONE_COLOR);
+	const [query, setQuery] = useState('');
+	const [direction, setDirection] = useState<SortDirection>('asc');
+	const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+	const [ownerId, setOwnerId] = useState('');
+	const [initialOwnerId, setInitialOwnerId] = useState('');
+	const [memberIds, setMemberIds] = useState<string[]>([]);
+	const [initialMemberIds, setInitialMemberIds] = useState<string[]>([]);
 	const [treeDatabases, setTreeDatabases] = useState<Database[]>([]);
 	const [treeLoading, setTreeLoading] = useState(false);
 	const [treeError, setTreeError] = useState<string | null>(null);
@@ -299,13 +421,12 @@ export default function ZonesSettingsPage() {
 	const [initialEditSelectedItems, setInitialEditSelectedItems] = useState<Set<string>>(
 		new Set(),
 	);
+	const [toast, setToast] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const [confirmDeleteZone, setConfirmDeleteZone] = useState<Zone | null>(null);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [deletingZone, setDeletingZone] = useState(false);
-	const [togglingZoneId, setTogglingZoneId] = useState<string | null>(null);
-	const [toggleError, setToggleError] = useState<string | null>(null);
 
 	const normalizedName = name.trim();
 	const normalizedDescription = normalizeDescription(description);
@@ -326,6 +447,8 @@ export default function ZonesSettingsPage() {
 		(normalizedName !== initialEditName ||
 			normalizedDescription !== initialEditDescription ||
 			color !== (initialEditColor ?? DEFAULT_ZONE_COLOR) ||
+			ownerId !== initialOwnerId ||
+			!setsAreEqual(new Set(memberIds), new Set(initialMemberIds)) ||
 			!setsAreEqual(normalizedSelectedItems, normalizedInitialEditSelectedItems));
 
 	const reloadZones = useCallback(
@@ -339,6 +462,10 @@ export default function ZonesSettingsPage() {
 		setName('');
 		setDescription('');
 		setColor(DEFAULT_ZONE_COLOR);
+		setOwnerId(currentUserId);
+		setInitialOwnerId(currentUserId);
+		setMemberIds([]);
+		setInitialMemberIds([]);
 		setActiveStep(0);
 		setTreeDatabases([]);
 		setTreeError(null);
@@ -359,6 +486,10 @@ export default function ZonesSettingsPage() {
 		setName(zone.name);
 		setDescription(zone.description ?? '');
 		setColor(zone.color ?? DEFAULT_ZONE_COLOR);
+		setOwnerId(zone.owner_id ?? '');
+		setInitialOwnerId(zone.owner_id ?? '');
+		setMemberIds(zone.members ?? []);
+		setInitialMemberIds(zone.members ?? []);
 		setActiveStep(0);
 		setTreeDatabases([]);
 		setTreeError(null);
@@ -391,7 +522,7 @@ export default function ZonesSettingsPage() {
 		setTreeLoading(true);
 		const response = await datasources.getDBs();
 		if (response.error) {
-			setTreeError(response.message ?? 'Failed to load catalog data.');
+			setTreeError(response.message ?? t('Failed to load catalog data.'));
 			setTreeDatabases([]);
 			setTreeLoading(false);
 			return [];
@@ -401,7 +532,7 @@ export default function ZonesSettingsPage() {
 		setTreeDatabases(nextDatabases);
 		setTreeLoading(false);
 		return nextDatabases;
-	}, [setTreeLoading, setTreeError, setTreeDatabases]);
+	}, [setTreeLoading, setTreeError, setTreeDatabases, t]);
 
 	const hydrateTreeForSelectedItems = useCallback(
 		async (baseDatabases: Database[], selected: Set<string>): Promise<Database[]> => {
@@ -509,6 +640,8 @@ export default function ZonesSettingsPage() {
 				description: normalizedDescription ?? undefined,
 				color,
 				items: Array.from(normalizedSelectedItems),
+				members: memberIds,
+				owner_id: ownerId === '' ? null : ownerId,
 				created_by: currentUserId,
 			});
 
@@ -520,7 +653,16 @@ export default function ZonesSettingsPage() {
 
 			const created: ZoneCreated | undefined = response.data;
 			if (created != null) {
-				const { id, name: n, label, description: d, color: c, enabled: en } = created;
+				const {
+					id,
+					name: n,
+					label,
+					description: d,
+					color: c,
+					enabled: en,
+					owner_id,
+					members,
+				} = created;
 				await patchZones((prev) => {
 					const next = [
 						...prev.filter((z) => z.id !== created.id),
@@ -531,6 +673,8 @@ export default function ZonesSettingsPage() {
 							description: d,
 							color: c,
 							enabled: en,
+							owner_id,
+							members,
 						},
 					];
 					return next.sort((a, b) => a.name.localeCompare(b.name));
@@ -540,6 +684,7 @@ export default function ZonesSettingsPage() {
 			}
 			setSubmitting(false);
 			setModalOpen(false);
+			setToast('New Zone created!');
 			return;
 		}
 
@@ -557,6 +702,12 @@ export default function ZonesSettingsPage() {
 		}
 		if (color !== (initialEditColor ?? DEFAULT_ZONE_COLOR)) {
 			patch.color = color;
+		}
+		if (ownerId !== initialOwnerId) {
+			patch.owner_id = ownerId === '' ? null : ownerId;
+		}
+		if (!setsAreEqual(new Set(memberIds), new Set(initialMemberIds))) {
+			patch.members = memberIds;
 		}
 		if (!setsAreEqual(normalizedSelectedItems, normalizedInitialEditSelectedItems)) {
 			patch.items = Array.from(normalizedSelectedItems);
@@ -582,6 +733,8 @@ export default function ZonesSettingsPage() {
 								name: updated.name,
 								description: updated.description,
 								color: updated.color,
+								owner_id: updated.owner_id,
+								members: updated.members,
 							}
 						: zone,
 				),
@@ -590,6 +743,28 @@ export default function ZonesSettingsPage() {
 			await reloadZones();
 		}
 		setModalOpen(false);
+		setToast('Zone updated!');
+	};
+
+	// Suspends or restores a zone, shown at once and put back if the request fails.
+	const handleToggleZoneEnabled = async (zone: Zone) => {
+		if (togglingZoneId != null) return;
+		const nextEnabled = !zone.enabled;
+		setTogglingZoneId(zone.id);
+		setToggleError(null);
+		await patchZones((prev) =>
+			prev.map((z) => (z.id === zone.id ? { ...z, enabled: nextEnabled } : z)),
+		);
+
+		const response = await zonesApi.setEnabled(zone.id, nextEnabled, currentUserId);
+		setTogglingZoneId(null);
+
+		if (response.error) {
+			await patchZones((prev) =>
+				prev.map((z) => (z.id === zone.id ? { ...z, enabled: zone.enabled } : z)),
+			);
+			setToggleError(response.message ?? t('Failed to update zone status.'));
+		}
 	};
 
 	const handleRequestZoneDelete = (zone: Zone) => {
@@ -619,111 +794,173 @@ export default function ZonesSettingsPage() {
 		setConfirmDeleteZone(null);
 	};
 
-	const handleToggleZoneEnabled = async (zone: Zone) => {
-		if (togglingZoneId != null) return;
-		const nextEnabled = !zone.enabled;
-		setTogglingZoneId(zone.id);
-		setToggleError(null);
-		await patchZones((prev) =>
-			prev.map((z) => (z.id === zone.id ? { ...z, enabled: nextEnabled } : z)),
-		);
+	const isEmpty = !loading && zones.length === 0;
 
-		const response = await zonesApi.setEnabled(zone.id, nextEnabled, currentUserId);
-		setTogglingZoneId(null);
-
-		if (response.error) {
-			await patchZones((prev) =>
-				prev.map((z) => (z.id === zone.id ? { ...z, enabled: zone.enabled } : z)),
-			);
-			setToggleError(response.message ?? t('Failed to update zone status.'));
-		}
-	};
+	const needle = query.trim().toLowerCase();
+	const visibleZones = zones
+		.filter(
+			(zone) =>
+				(needle === '' ||
+					zone.name.toLowerCase().includes(needle) ||
+					(zone.description ?? '').toLowerCase().includes(needle)) &&
+				(ownerFilter.length === 0 ||
+					(zone.owner_id != null && ownerFilter.includes(zone.owner_id))),
+		)
+		.sort((left, right) => {
+			const order = left.name.localeCompare(right.name);
+			return direction === 'asc' ? order : -order;
+		});
+	const filterGroups: FilterGroup[] = [
+		{
+			key: 'owner',
+			label: t('Owner'),
+			options: owners
+				.filter((owner) => zones.some((zone) => zone.owner_id === owner.id))
+				.map((owner) => ({ value: owner.id, label: owner.name, owner })),
+		},
+	];
 
 	return (
-		<main className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[linear-gradient(180deg,rgba(255,255,255,1)_0%,rgba(250,250,250,0.6)_100%)] px-7 py-6 sm:px-10 sm:py-7 dark:bg-[linear-gradient(180deg,rgba(9,9,11,1)_0%,rgba(24,24,27,0.5)_100%)]">
-			<div className="w-full space-y-5">
-				<div className="flex items-center gap-3">
-					<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
-						{t('Zones')}
-					</h1>
-					<div className="ml-auto">
-						<Button
-							theme={ButtonTheme.Primary}
-							size={Size.REGULAR}
-							type="button"
-							onClick={openCreateModal}
-							iconPosition="left"
-							shadow
-						>
-							<Icon name={IconName.Plus} className="h-4 w-4" />
-							{t('Create New Zone')}
-						</Button>
-					</div>
-				</div>
-
-				{error ? (
-					<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-						{translateSettingsError(error, t)}
-					</div>
-				) : null}
-
-				{toggleError ? (
-					<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-						{translateSettingsError(toggleError, t)}
-					</div>
-				) : null}
-
-				{loading ? (
-					<div
-						className="grid grid-cols-1 gap-4 lg:grid-cols-2"
-						role="status"
-						aria-label={t('Loading zones')}
-					>
-						{Array.from({ length: 4 }).map((_, index) => (
-							<SkeletonCard key={index} rows={3} />
-						))}
-					</div>
-				) : zones.length > 0 ? (
-					<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-						{zones.map((zone) => (
-							<ZoneCard
-								key={zone.id}
-								zone={zone}
-								isAdmin={isAdmin}
-								toggling={togglingZoneId === zone.id}
-								onEdit={(z) => {
-									void openEditModal(z);
-								}}
-								onDelete={handleRequestZoneDelete}
-								onToggleEnabled={(z) => {
-									void handleToggleZoneEnabled(z);
+		<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-surface-system p-10">
+			<div className="flex w-full flex-1 flex-col gap-5">
+				{!loading && !isEmpty ? (
+					<>
+						<div className="flex items-center gap-3">
+							<Icon name={IconName.Zone} className="h-6 w-6 shrink-0 text-body" />
+							<Text as="h1" variant={TextVariant.PageTitle}>
+								{t('Zones')}
+							</Text>
+						</div>
+						<div className="flex items-center gap-3">
+							<InputsSearch
+								value={query}
+								onChange={setQuery}
+								placeholder={t('Search Zones…')}
+								aria-label={t('Search zones')}
+								className="min-w-0 flex-1"
+							/>
+							<FilterMenu
+								groups={filterGroups}
+								selected={{ owner: ownerFilter }}
+								onChange={(_key, values) => setOwnerFilter(values)}
+								onReset={() => {
+									setOwnerFilter([]);
 								}}
 							/>
-						))}
-					</div>
-				) : (
-					<EmptyState
-						variant={EmptyStateVariant.Inline}
-						icon={IconName.Key}
-						title={t('No Zones Found')}
-						className="rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
-					/>
-				)}
+							<SortMenu
+								bordered
+								options={SORT_OPTIONS}
+								sortBy="name"
+								direction={direction}
+								onChange={(_sortBy, nextDirection) => setDirection(nextDirection)}
+							/>
+							<Button
+								theme={ButtonTheme.Primary}
+								size={Size.REGULAR}
+								type="button"
+								onClick={openCreateModal}
+								iconPosition="left"
+							>
+								<Icon name={IconName.Zone} className="h-6 w-6" />
+								{t('Create New Zone')}
+							</Button>
+						</div>
+					</>
+				) : null}
+				<div className="flex flex-1 flex-col gap-5">
+					{error ? (
+						<div className="rounded-lg border border-error-bg bg-error-bg px-4 py-3 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
+							{error}
+						</div>
+					) : null}
+
+					{toggleError ? (
+						<div className="rounded-lg border border-error-bg bg-error-bg px-4 py-3 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
+							{toggleError}
+						</div>
+					) : null}
+
+					{loading ? (
+						// Nothing of the page is shown until the list is known: the header and
+						// cards, or the empty state, would flash and then be swapped out.
+						<div className="flex flex-1 items-center justify-center">
+							<ProductSpinner aria-label={t('Loading zones')} />
+						</div>
+					) : zones.length > 0 ? (
+						<div className="flex flex-col gap-5">
+							{visibleZones.length === 0 ? (
+								<p
+									role="status"
+									className="py-10 text-center text-sm text-secondary"
+								>
+									{t('No zones match.')}
+								</p>
+							) : null}
+							{visibleZones.map((zone) => (
+								<ZoneCard
+									key={zone.id}
+									zone={zone}
+									owners={owners}
+									onEdit={(z) => {
+										void openEditModal(z);
+									}}
+									isAdmin={isAdmin}
+									onToggleEnabled={(z) => {
+										void handleToggleZoneEnabled(z);
+									}}
+									onDelete={handleRequestZoneDelete}
+								/>
+							))}
+						</div>
+					) : (
+						// Same layout and type as the glossary's NoResults: regular-weight message under the art.
+						<div
+							role="status"
+							className="flex w-full flex-1 flex-col items-center justify-center gap-4 text-center"
+						>
+							<Image
+								src="/empty-state/zones-light.svg"
+								alt=""
+								width={684}
+								height={291}
+								unoptimized
+								className="block h-auto w-full max-w-[684px] dark:hidden"
+							/>
+							<Image
+								src="/empty-state/zones-dark.svg"
+								alt=""
+								width={684}
+								height={291}
+								unoptimized
+								className="hidden h-auto w-full max-w-[684px] dark:block"
+							/>
+							<p className="text-sm font-semibold text-body">
+								{t('No Zones Created Yet')}
+							</p>
+							<Button
+								theme={ButtonTheme.Primary}
+								size={Size.REGULAR}
+								type="button"
+								onClick={openCreateModal}
+								iconPosition="left"
+							>
+								<Icon name={IconName.Zone} className="h-6 w-6" />
+								{t('Create New Zone')}
+							</Button>
+						</div>
+					)}
+				</div>
 			</div>
 			<ModalWithSteps
 				open={modalOpen}
 				onClose={closeZoneModal}
+				titleIcon={IconName.Zone}
 				title={modalMode === 'edit' ? t('Edit Zone') : t('Create New Zone')}
-				steps={['Info', 'Data to Connect']}
+				steps={[t('Information'), t('Data To Connect')]}
 				activeStep={activeStep}
 				onActiveStepChange={(step) => setActiveStep(step)}
 				disabledSteps={activeStep === 0 ? [1] : []}
-				alert={
-					submitError || treeError
-						? translateSettingsError((submitError ?? treeError) as string, t)
-						: null
-				}
-				className="flex w-[760px] max-w-full flex-col"
+				alert={submitError ?? treeError}
 				footerActions={
 					activeStep === 0
 						? [
@@ -744,7 +981,8 @@ export default function ZonesSettingsPage() {
 										disabled: submitting,
 									},
 									{
-										label: t('Create Zone'),
+										label: t('Save'),
+
 										onClick: () => {
 											void handleSubmit();
 										},
@@ -761,6 +999,7 @@ export default function ZonesSettingsPage() {
 									},
 									{
 										label: t('Save Changes'),
+
 										onClick: () => {
 											void handleSubmit();
 										},
@@ -771,50 +1010,79 @@ export default function ZonesSettingsPage() {
 				}
 			>
 				{activeStep === 0 ? (
-					<>
-						<div className="flex items-end gap-3">
-							<div className="flex-1">
-								<label className="mb-1.5 block text-sm font-medium text-heading dark:text-zinc-100">
-									{t('Name')} <span className="text-red-500">*</span>
-								</label>
-								<input
-									type="text"
-									value={name}
-									onChange={(e) => setName(e.target.value)}
-									placeholder={t('Zone Name')}
-									className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-body outline-none transition-colors placeholder:text-secondary dark:bg-zinc-900 dark:text-zinc-300 dark:placeholder:text-zinc-500 ${nameExists ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/30 dark:border-red-500 dark:focus:border-red-400 dark:focus:ring-red-400/30' : 'border-zinc-300 focus:border-brand dark:focus:border-brand-light focus:ring-2 focus:ring-brand/30 dark:border-zinc-600'}`}
-								/>
-								{nameExists ? (
-									<p className="mt-1 text-xs text-red-500 dark:text-red-400">
-										{t('A zone with this name already exists')}
-									</p>
-								) : null}
+					<div className="flex flex-col gap-5">
+						<div>
+							<FieldLabel
+								icon={IconName.Zone}
+								htmlFor="zone-name"
+								hint={t('(Max. 25 Characters)')}
+							>
+								{t('Name')}
+							</FieldLabel>
+							<div className="flex items-center gap-3">
+								<div className="flex-1">
+									<TextInput
+										id="zone-name"
+										type="text"
+										maxLength={25}
+										value={name}
+										onChange={(e) => setName(e.target.value)}
+										placeholder={t('Set Zone Name')}
+										error={nameExists}
+									/>
+								</div>
+								<ColorPicker value={color} onChange={setColor} />
 							</div>
-							<ColorPicker
-								colors={ZONE_COLORS}
-								value={color}
-								onChange={setColor}
-								fallbackColorClass="bg-sky-500"
+							{nameExists ? (
+								<p className="mt-1 text-xs text-error-text">
+									{t('A zone with this name already exists')}
+								</p>
+							) : null}
+						</div>
+						<div>
+							<FieldLabel icon={IconName.User}>{t('Owner')}</FieldLabel>
+							<OwnersSelect owners={owners} value={ownerId} onChange={setOwnerId} />
+						</div>
+						<div>
+							<FieldLabel
+								icon={IconName.Users}
+								htmlFor="zone-members"
+								hint={t('(Optional)')}
+								info={t(
+									'Members are shown on the zone card. Assignments record responsibility and do not grant data access.',
+								)}
+							>
+								{t('Zone Members')}
+							</FieldLabel>
+							<MembersSelect
+								id="zone-members"
+								options={owners}
+								value={memberIds}
+								onChange={setMemberIds}
 							/>
 						</div>
 						<div>
-							<label className="mb-1.5 block text-sm font-medium text-heading dark:text-zinc-100">
+							<FieldLabel
+								icon={IconName.Description}
+								htmlFor="zone-description"
+								hint={t('(Optional)')}
+							>
 								{t('Description')}
-							</label>
-							<textarea
+							</FieldLabel>
+							<Textarea
+								id="zone-description"
 								value={description}
 								onChange={(e) => setDescription(e.target.value)}
-								placeholder={t('Optional Description')}
+								placeholder={t('Add Description')}
 								rows={3}
-								className="w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-body outline-none transition-colors placeholder:text-secondary focus:border-brand dark:focus:border-brand-light focus:ring-2 focus:ring-brand/30 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:placeholder:text-zinc-500"
 							/>
 						</div>
-					</>
+					</div>
 				) : (
 					<div className="space-y-3">
-						<p className="text-sm text-body dark:text-zinc-300">
-							{t('Choose data to connect for this zone.')}
-						</p>
+						<FieldLabel icon={IconName.Database} hint={t('(Optional)')}>
+							{t('Data To Connect')}
+						</FieldLabel>
 						{treeLoading ? (
 							<div
 								className="min-h-[220px] py-4"
@@ -836,16 +1104,20 @@ export default function ZonesSettingsPage() {
 					</div>
 				)}
 			</ModalWithSteps>
+			<Toast
+				open={toast !== null}
+				message={toast ?? ''}
+				variant={ToastVariant.Success}
+				onClose={() => setToast(null)}
+			/>
 			<ConfirmModal
 				open={confirmDeleteZone !== null}
 				title={t('Delete Zone')}
-				message={t(
-					'Are you sure you want to delete this zone? This action cannot be undone.',
-				)}
+				message="Are you sure you want to delete this zone? This action cannot be undone."
 				onConfirm={handleConfirmZoneDelete}
 				onCancel={handleCancelZoneDelete}
 				confirming={deletingZone}
-				error={deleteError ? translateSettingsError(deleteError, t) : null}
+				error={deleteError}
 			/>
 		</main>
 	);

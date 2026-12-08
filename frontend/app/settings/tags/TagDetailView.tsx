@@ -6,28 +6,25 @@
 
 'use client';
 
-import { useI18n } from '@/i18n';
-import { translateSettingsError } from '@/i18n/settings-errors';
-
+import { UserAvatar } from '@/common/UserAvatar';
+import { TextInput } from '@/common/Input';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { tagsApi } from '@/api/tags';
 import { Button } from '@/common/Button';
-import { formatDateForLocale } from '@/common/date';
-import type { Locale } from '@/i18n/locale';
-import { EmptyState } from '@/common/EmptyState';
+import { formatDate } from '@/common/date';
+import { EmptyState, NoResults } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
-import { InfiniteScroll } from '@/common/InfiniteScroll';
 import { InputsSearch } from '@/common/InputsSearch';
 import { ConfirmModal } from '@/common/modal';
 import { SkeletonBlock, SkeletonTable } from '@/common/Skeleton';
-import { Table } from '@/common/Table';
+import { Table, TablePager, TABLE_CARD_CONTAINER_CLASSNAME } from '@/common/Table';
 import { AUTO_GENERATED_LABEL, MAX_TAG_NAME_LENGTH } from '@/constants/tags';
 import { useBreadcrumbTrail } from '@/contexts/BreadcrumbContext';
-import { EmptyStateVariant } from '@/enums/emptyState';
 import { ButtonTheme, Size } from '@/enums/button';
+import { EmptyStateVariant } from '@/enums/emptyState';
 import { TagItemType } from '@/enums/tags';
 import { useInfiniteList } from '@/hooks/useInfiniteList';
 import { invalidateTagVocabulary } from '@/lib/queries/tags';
@@ -36,7 +33,16 @@ import type { TableColumn } from '@/types/table';
 import type { Tag, TagItem } from '@/types/tags';
 
 import { tagItemPath } from './tag-item-path';
-import { TAGS_PANEL_PADDING, TAGS_PATH } from './tags-path';
+import {
+	MAX_TAG_PAGE_SIZE,
+	MIN_TAG_PAGE_SIZE,
+	TAG_PAGE_CHROME,
+	TAG_ROW_HEIGHT,
+	TAGS_PANEL_PADDING,
+	TAGS_PATH,
+} from './tags-path';
+import { initials } from '@/lib/initials';
+import { useI18n } from '@/i18n';
 
 const TYPE_LABELS: Record<TagItemType, string> = {
 	[TagItemType.Term]: 'Term',
@@ -53,7 +59,7 @@ const TYPE_ICONS: Record<TagItemType, IconName> = {
 	[TagItemType.Term]: IconName.Terms,
 	[TagItemType.Table]: IconName.Table,
 	[TagItemType.Column]: IconName.Column,
-	[TagItemType.ColumnAttribute]: IconName.Key,
+	[TagItemType.ColumnAttribute]: IconName.Attributes,
 	[TagItemType.SqlAttribute]: IconName.CodeBracket,
 };
 
@@ -80,8 +86,8 @@ const TaggedByCell = ({ item }: { item: TagItem }) => {
 	if (item.rule != null) {
 		return (
 			<span className="flex min-w-0 items-center gap-1.5" title={item.rule.name}>
-				<Icon name={IconName.Lightning} className="h-3.5 w-3.5 shrink-0 text-body" />
-				<span className="min-w-0 truncate text-body">{item.rule.name}</span>
+				<Icon name={IconName.Lightning} className="h-6 w-6 shrink-0" />
+				<span className="min-w-0 truncate">{item.rule.name}</span>
 			</span>
 		);
 	}
@@ -92,46 +98,50 @@ const TaggedByCell = ({ item }: { item: TagItem }) => {
 
 	return (
 		<span className="flex min-w-0 items-center gap-2" title={label}>
-			<span
-				aria-hidden="true"
-				className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${known ? 'bg-brand-deep dark:bg-brand-strong text-white' : 'bg-zinc-200 text-secondary dark:bg-zinc-700 dark:text-zinc-400'}`}
-			>
-				{label.charAt(0).toUpperCase()}
-			</span>
-			<span className="min-w-0 truncate text-body">{label}</span>
+			<UserAvatar size="sm" image={item.tagged_by_user?.image} muted={!known}>
+				{initials(label)}
+			</UserAvatar>
+			<span className="min-w-0 truncate">{label}</span>
 		</span>
 	);
 };
 
-const columnsFor = (t: (key: string) => string, locale: Locale): TableColumn<TagItem>[] => [
+const ItemTypeIcon = ({ item }: { item: TagItem }) => {
+	const { t } = useI18n();
+	return (
+		<span title={t(TYPE_LABELS[item.type])}>
+			<Icon
+				name={TYPE_ICONS[item.type]}
+				className="h-6 w-6 shrink-0 text-secondary [tr:hover_&]:text-action-text"
+			/>
+			<span className="sr-only">{t(TYPE_LABELS[item.type])}</span>
+		</span>
+	);
+};
+
+const columnsFor = (t: ReturnType<typeof useI18n>['t']): TableColumn<TagItem>[] => [
+	{
+		key: 'type',
+		header: t('Type'),
+		width: 'w-16',
+		nowrap: true,
+		// Icon only, as in the legacy list; the kind is still named for assistive tech.
+		cell: (item) => <ItemTypeIcon item={item} />,
+	},
 	{
 		key: 'name',
 		header: t('Name'),
 		truncate: true,
 		title: (item) => item.name,
-		cell: (item) => (
-			<span className="flex min-w-0 items-center gap-2">
-				<Icon name={TYPE_ICONS[item.type]} className="h-4 w-4 shrink-0 text-secondary" />
-				<span className="min-w-0 truncate text-heading">{item.name}</span>
-			</span>
-		),
-	},
-	{
-		key: 'type',
-		header: t('Type'),
-		width: 'w-44',
-		nowrap: true,
-		className: 'text-body dark:text-zinc-400',
-		cell: (item) => t(TYPE_LABELS[item.type]),
+		cell: (item) => <span className="min-w-0 truncate">{item.name}</span>,
 	},
 	{
 		key: 'path',
 		header: t('Location'),
 		truncate: true,
 		title: (item) => item.path ?? '',
-		className: 'text-body dark:text-secondary',
 		// Only a term has no location: it is a glossary entry, not a catalog object.
-		cell: (item) => item.path ?? '—',
+		cell: (item) => item.path ?? <span className="text-disabled">—</span>,
 	},
 	{
 		key: 'tagged_by',
@@ -142,11 +152,10 @@ const columnsFor = (t: (key: string) => string, locale: Locale): TableColumn<Tag
 	},
 	{
 		key: 'tagged',
-		header: t('Tagged'),
+		header: t('Tagged Date'),
 		width: 'w-32',
 		nowrap: true,
-		className: 'text-secondary dark:text-zinc-400',
-		cell: (item) => formatDateForLocale(item.tagged, locale),
+		cell: (item) => formatDate(item.tagged),
 	},
 ];
 
@@ -157,7 +166,11 @@ type TagDetailViewProps = {
 /**
  * One tag and everything it labels.
  *
- * Shows the tagged objects and supports editing or deleting unprotected tags.
+ * Read-only: tags are applied from the object's own page — the Tags section on
+ * a term, say — so this is where you see what a tag has come to mean across the
+ * deployment, not where you edit it. Which is also why every row opens that
+ * page: it is where the labelling can actually be changed. A tag nothing
+ * carries gets the empty state below rather than a blank table.
  *
  * Two reads rather than one, and the second is paged: a tag applied by a rule
  * lands on everything a search matched, and goes on landing on whatever matches
@@ -166,30 +179,20 @@ type TagDetailViewProps = {
  * this page is titled with — is one small read that does not wait for them.
  */
 export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
-	const { t, locale } = useI18n();
+	const { t } = useI18n();
 	const router = useRouter();
-	const queryClient = useQueryClient();
 	// No loading flag beside these: the two reads render independently, and a
 	// tag that has not arrived is `tag == null`, which is what the title
 	// skeletons on. One flag covering both would tie the table to the title.
 	const [tag, setTag] = useState<Tag | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [query, setQuery] = useState('');
-	const [editing, setEditing] = useState(false);
-	const [draftName, setDraftName] = useState('');
-	const [removed, setRemoved] = useState<Set<string>>(new Set());
-	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
-	const [confirmDelete, setConfirmDelete] = useState(false);
-	const [deleting, setDeleting] = useState(false);
-	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
 		tagsApi.getById(tagId).then((response) => {
 			if (cancelled) return;
 			if (response.error) {
-				setError(response.message ?? 'Failed to load tag.');
+				setError(response.message ?? t('Failed to load tag.'));
 				setTag(null);
 			} else {
 				setError(null);
@@ -199,45 +202,76 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 		return () => {
 			cancelled = true;
 		};
-	}, [tagId]);
+	}, [tagId, t]);
+
+	// The height of the panel the rows sit in, which is what sets the page size,
+	// as on the Tags list. Nothing is read until it is known.
+	const panelRef = useRef<HTMLDivElement>(null);
+	const [panelHeight, setPanelHeight] = useState<number | null>(null);
+	useEffect(() => {
+		const panel = panelRef.current;
+		if (panel == null) return undefined;
+		const observer = new ResizeObserver(() => setPanelHeight(panel.clientHeight));
+		observer.observe(panel);
+		setPanelHeight(panel.clientHeight);
+		return () => observer.disconnect();
+	}, []);
+	// A short panel gets fewer rows rather than a clipped page: only the rows that
+	// fit are read, down to one.
+	const pageSize =
+		panelHeight == null
+			? MIN_TAG_PAGE_SIZE
+			: Math.min(
+					MAX_TAG_PAGE_SIZE,
+					Math.max(1, Math.floor((panelHeight - TAG_PAGE_CHROME) / TAG_ROW_HEIGHT)),
+				);
+
+	// Another tag or page size starts it over at page one.
+	const listingKey = JSON.stringify([tagId, pageSize]);
+	const [pageState, setPageState] = useState({ key: listingKey, page: 1 });
+	const page = pageState.key === listingKey ? pageState.page : 1;
 
 	const fetchItemsPage = useCallback(
 		async (skip: number, limit: number) => {
-			const response = await tagsApi.getTargets(tagId, { skip, limit });
+			const response = await tagsApi.getTargets(tagId, {
+				skip: skip + (page - 1) * pageSize,
+				limit,
+			});
 			if (response.error) {
 				return { error: response.message ?? 'Failed to load tagged items.' };
 			}
 			return { items: response.data ?? [], total: response.total ?? 0 };
 		},
-		[tagId],
+		[tagId, page, pageSize],
 	);
 
 	const {
 		items,
-		total,
 		isLoading: itemsLoading,
-		isLoadingMore,
 		error: itemsError,
-		hasMore,
-		loadMore,
+		total,
 		reload,
 	} = useInfiniteList(fetchItemsPage, {
-		// An object can only carry a tag once, so a row cannot legitimately
-		// repeat — but a label applied while the reader is scrolling shifts every
-		// later row into the next window, which is exactly when a page re-sends
-		// one it already sent.
+		pageSize,
 		itemKey: (item) => `${item.type}:${item.id}`,
+		enabled: panelHeight != null,
 	});
 
+	const queryClient = useQueryClient();
+	const [query, setQuery] = useState('');
+	const [editing, setEditing] = useState(false);
+	const [draftName, setDraftName] = useState('');
+	// Items taken off the tag in this edit session. Nothing is sent until Save,
+	// so Discard really does leave the tag as it was.
+	// Kept whole, not just as keys, so a Save still reaches items staged on another page.
+	const [removed, setRemoved] = useState<Map<string, TagItem>>(new Map());
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
+
 	const itemKey = (item: TagItem) => `${item.type}:${item.id}`;
-	const visibleItems = useMemo(() => {
-		const needle = query.trim().toLowerCase();
-		return items.filter(
-			(item) =>
-				!removed.has(itemKey(item)) &&
-				`${item.name} ${item.path ?? ''}`.toLowerCase().includes(needle),
-		);
-	}, [items, query, removed]);
 	const protectedTag = tag != null && isProtectedTag(tag);
 	const trimmedDraft = draftName.trim();
 	const canSave =
@@ -247,93 +281,130 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 		(trimmedDraft !== tag.name || removed.size > 0);
 
 	const startEditing = () => {
-		if (!tag || protectedTag) return;
+		if (tag == null) return;
 		setDraftName(tag.name);
-		setRemoved(new Set());
+		setRemoved(new Map());
 		setSaveError(null);
 		setEditing(true);
 	};
+
 	const stopEditing = () => {
 		if (saving) return;
 		setEditing(false);
-		setRemoved(new Set());
+		setRemoved(new Map());
 		setSaveError(null);
 	};
+
 	const handleSave = async () => {
-		if (!tag || !canSave || protectedTag) return;
+		if (!canSave || tag == null) return;
 		setSaving(true);
 		setSaveError(null);
-		try {
-			if (trimmedDraft !== tag.name) {
-				const renamed = await tagsApi.update(tag.id, { name: trimmedDraft });
-				if (renamed.error) {
-					setSaveError(renamed.message ?? t('Failed to rename tag.'));
-					return;
-				}
-				setTag(renamed.data ?? { ...tag, name: trimmedDraft });
-				void invalidateTagVocabulary(queryClient);
-			}
-			const pending = items.filter((item) => removed.has(itemKey(item)));
-			const results = await Promise.allSettled(
-				pending.map((item) => tagsApi.detach(tag.id, item.type, item.id)),
-			);
-			if (pending.length > 0) {
-				void invalidateTagVocabulary(queryClient);
-				reload();
-			}
-			const failed = results.filter(
-				(result) => result.status === 'rejected' || result.value.error,
-			).length;
-			setRemoved(new Set());
-			if (failed > 0) {
-				setSaveError(t('Could not remove {count} tagged items.', { count: failed }));
+
+		if (trimmedDraft !== tag.name) {
+			const renamed = await tagsApi.update(tag.id, { name: trimmedDraft });
+			if (renamed.error) {
+				setSaving(false);
+				setSaveError(renamed.message ?? t('Failed to rename tag.'));
 				return;
 			}
-			setEditing(false);
-		} catch {
-			setSaveError(t('Failed to save tag changes.'));
-		} finally {
-			setSaving(false);
+			setTag(renamed.data ?? tag);
+			void invalidateTagVocabulary(queryClient);
 		}
+
+		const pending = [...removed.values()];
+		const results = await Promise.all(
+			pending.map((item) => tagsApi.detach(tag.id, item.type, item.id)),
+		);
+		// Saving stays on until the total is read and the view settled, so nothing
+		// can be staged against a save that is about to clear it.
+		if (pending.length > 0) {
+			void invalidateTagVocabulary(queryClient);
+			// A page left empty is stepped back from, to the last one the tag's remaining
+			// total allows; a page the reader moved to during the save is left alone.
+			const remaining = await tagsApi.getTargets(tag.id, { skip: 0, limit: 1 });
+			const lastPage = Math.max(1, Math.ceil((remaining.total ?? 0) / pageSize));
+			if (!remaining.error && page > lastPage) {
+				setPageState((prev) =>
+					prev.key === listingKey && prev.page === page
+						? { key: listingKey, page: lastPage }
+						: prev,
+				);
+			}
+			reload();
+		}
+		const failed = results.filter((r) => r.error).length;
+		setSaving(false);
+		if (failed > 0) {
+			setRemoved(new Map());
+			setSaveError(
+				`${failed} item${failed === 1 ? '' : 's'} could not be removed from the tag.`,
+			);
+			return;
+		}
+		setEditing(false);
+		setRemoved(new Map());
 	};
-	const handleDelete = async () => {
-		if (!tag || protectedTag || deleting) return;
+
+	const handleConfirmDelete = async () => {
+		if (tag == null) return;
 		setDeleting(true);
 		setDeleteError(null);
-		try {
-			const result = await tagsApi.delete(tag.id);
-			if (result.error) {
-				setDeleteError(result.message ?? t('Failed to delete tag.'));
-				return;
-			}
-			void invalidateTagVocabulary(queryClient);
-			router.push(TAGS_PATH);
-		} catch {
-			setDeleteError(t('Failed to delete tag.'));
-		} finally {
-			setDeleting(false);
+		const response = await tagsApi.delete(tag.id);
+		setDeleting(false);
+		if (response.error) {
+			setDeleteError(response.message ?? t('Failed to delete tag.'));
+			return;
 		}
+		void invalidateTagVocabulary(queryClient);
+		router.push(TAGS_PATH);
 	};
-	const columns = columnsFor(t, locale);
-	if (editing) {
-		columns.push({
-			key: 'remove',
-			header: t('Remove'),
-			width: 'w-20',
-			cell: (item) => (
-				<button
-					type="button"
-					className="text-brand hover:underline dark:text-brand-light"
-					onClick={(event) => {
-						event.stopPropagation();
-						setRemoved((current) => new Set(current).add(itemKey(item)));
-					}}
-				>
-					{t('Remove')}
-				</button>
-			),
+
+	// Narrowed in the browser: the targets endpoint takes no query, so this
+	// searches the page shown, and says so.
+	const visibleItems = useMemo(() => {
+		const needle = query.trim().toLowerCase();
+		return items.filter((item) => {
+			if (removed.has(`${item.type}:${item.id}`)) return false;
+			if (needle === '') return true;
+			return `${item.name} ${item.path ?? ''}`.toLowerCase().includes(needle);
 		});
-	}
+	}, [items, query, removed]);
+
+	const columns: TableColumn<TagItem>[] = editing
+		? [
+				...columnsFor(t),
+				{
+					key: 'actions',
+					header: <span className="sr-only">{t('Actions')}</span>,
+					width: 'w-px',
+					nowrap: true,
+					// Hugs its button: tighter side padding than the other columns.
+					headerClassName: 'px-2!',
+					className: 'px-2!',
+					cell: (item) => (
+						<span
+							role="presentation"
+							onClick={(e) => e.stopPropagation()}
+							className="flex justify-end"
+						>
+							<Button
+								theme={ButtonTheme.IconDanger}
+								size={Size.SMALL}
+								iconOnly
+								type="button"
+								disabled={saving}
+								onClick={() =>
+									setRemoved((prev) => new Map(prev).set(itemKey(item), item))
+								}
+								aria-label={t('Remove {name} from tag', { name: item.name })}
+							>
+								<Icon name={IconName.Trash} className="h-6 w-6" />
+							</Button>
+						</span>
+					),
+				},
+			]
+		: columnsFor(t);
 
 	// A row-wide handler rather than a link in the Name cell, because the whole
 	// row is what a reader aims at here — and `Table` gives Enter and Space the
@@ -355,8 +426,12 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 				<EmptyState
 					icon={IconName.Tag}
 					title={t('This tag could not be opened')}
-					description={translateSettingsError(error, t)}
-					action={{ label: t('Back to Tags'), onClick: () => router.push(TAGS_PATH) }}
+					description={error}
+					action={{
+						label: t('Back to Tags'),
+						onClick: () => router.push(TAGS_PATH),
+						shadow: false,
+					}}
 				/>
 			</div>
 		);
@@ -364,18 +439,14 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 
 	return (
 		<>
-			<InfiniteScroll
-				className={`flex-1 ${TAGS_PANEL_PADDING}`}
-				onLoadMore={loadMore}
-				isLoading={isLoadingMore}
-				hasMore={hasMore}
-				// Only a failed *first* page is rendered below — a failed later page
-				// keeps the rows already loaded and gets its own retry control.
-				error={
-					items.length > 0 && itemsError ? translateSettingsError(itemsError, t) : null
-				}
+			{/* Paged, so the list does not scroll: the pagination below moves between
+		    pages. Only a panel too short for even one row scrolls, so every row and
+		    the pagination stay reachable. */}
+			<div
+				ref={panelRef}
+				className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${TAGS_PANEL_PADDING}`}
 			>
-				<div className="w-full space-y-5">
+				<div className="flex w-full flex-1 flex-col gap-5">
 					<div className="flex items-center gap-2">
 						<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-body" />
 						{tag == null ? (
@@ -383,90 +454,102 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 						) : (
 							<>
 								{editing ? (
-									<input
-										aria-label={t('Tag Name')}
+									<TextInput
+										type="text"
+										aria-label={t('Tag name')}
 										value={draftName}
-										onChange={(event) => setDraftName(event.target.value)}
 										maxLength={MAX_TAG_NAME_LENGTH}
-										className="min-w-0 rounded border border-zinc-300 bg-surface-default px-2 py-1 text-heading"
+										disabled={saving}
+										onChange={(e) => {
+											setDraftName(e.target.value);
+											setSaveError(null);
+										}}
 									/>
 								) : (
-									<h1 className="min-w-0 truncate text-base font-semibold text-heading">
+									<h1 className="min-w-0 truncate text-xl leading-8 font-semibold text-heading">
 										{tag.name}
 									</h1>
 								)}
-								{/* How many objects carry the tag, which a scrolled list
-							    cannot say by its length: what is on screen is as far
-							    as the reader has got, not how far there is to go.
-							    Withheld until a page has landed, since a list that
-							    failed to load has no count rather than a count of
-							    none. */}
-								<span className="ml-auto shrink-0 text-xs text-secondary dark:text-zinc-400">
-									{itemsLoading || itemsError != null
-										? null
-										: t('{count} tagged', { count: total }) + ' · '}
-									{t('Created {date}', {
-										date: formatDateForLocale(tag.created, locale),
-									})}
-								</span>
-								{!protectedTag &&
-									(editing ? (
-										<>
-											<Button
-												theme={ButtonTheme.Secondary}
-												size={Size.SMALL}
-												disabled={saving}
-												onClick={stopEditing}
-											>
-												{t('Cancel')}
-											</Button>
-											<Button
-												theme={ButtonTheme.Primary}
-												size={Size.SMALL}
-												disabled={!canSave}
-												onClick={handleSave}
-											>
-												{t('Save')}
-											</Button>
-										</>
-									) : (
-										<>
-											<Button
-												theme={ButtonTheme.Secondary}
-												size={Size.SMALL}
-												onClick={startEditing}
-											>
-												{t('Edit')}
-											</Button>
-											<Button
-												theme={ButtonTheme.Secondary}
-												size={Size.SMALL}
-												onClick={() => setConfirmDelete(true)}
-											>
-												{t('Delete Tag')}
-											</Button>
-										</>
-									))}
 							</>
 						)}
 					</div>
-					{saveError && (
-						<p role="alert" className="text-sm text-error">
-							{translateSettingsError(saveError, t)}
-						</p>
-					)}
-					{items.length > 0 && (
+
+					<div className="flex items-center gap-3">
 						<InputsSearch
 							value={query}
 							onChange={setQuery}
-							placeholder={t('Search loaded tagged items…')}
-							aria-label={t('Search loaded tagged items')}
+							placeholder={t('Search this page…')}
+							aria-label={t('Search tagged items on this page')}
+							className="min-w-0 flex-1"
 						/>
-					)}
+						{editing ? (
+							<>
+								<Button
+									theme={ButtonTheme.DangerOutline}
+									size={Size.REGULAR}
+									type="button"
+									onClick={() => {
+										setDeleteError(null);
+										setConfirmDelete(true);
+									}}
+									disabled={saving}
+									iconPosition="left"
+								>
+									<Icon name={IconName.Trash} className="h-6 w-6" />
+									{t("Delete '{name}' Tag", { name: tag?.name ?? '' })}
+								</Button>
+								<Button
+									theme={ButtonTheme.DangerOutline}
+									size={Size.REGULAR}
+									type="button"
+									onClick={stopEditing}
+									disabled={saving}
+								>
+									{t('Discard')}
+								</Button>
+								<Button
+									theme={ButtonTheme.Primary}
+									size={Size.REGULAR}
+									type="button"
+									onClick={handleSave}
+									disabled={!canSave}
+									iconPosition="left"
+								>
+									<Icon name={IconName.Save} className="h-6 w-6" aria-hidden />
+									{t('Save')}
+								</Button>
+							</>
+						) : protectedTag || tag == null ? null : (
+							<Button
+								theme={ButtonTheme.Primary}
+								size={Size.REGULAR}
+								type="button"
+								onClick={startEditing}
+								iconPosition="left"
+							>
+								<Icon name={IconName.Pencil} className="h-6 w-6" />
+								{t('Edit')}
+							</Button>
+						)}
+					</div>
+
+					{saveError ? (
+						<div className="rounded-lg border border-error-bg bg-error-bg px-4 py-3 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
+							{saveError}
+						</div>
+					) : null}
 
 					{!itemsLoading && itemsError != null && items.length === 0 ? (
-						<div className="rounded-lg border border-red-200/90 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-							{translateSettingsError(itemsError, t)}
+						<div className="flex items-center justify-between gap-3 rounded-lg border border-error-bg bg-error-bg px-4 py-3 text-sm text-error-text dark:border-error-bg dark:bg-error-bg">
+							<span>{itemsError}</span>
+							<Button
+								theme={ButtonTheme.Outline}
+								size={Size.SMALL}
+								type="button"
+								onClick={reload}
+							>
+								{t('Retry')}
+							</Button>
 						</div>
 					) : null}
 
@@ -481,17 +564,27 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 							columns={columns}
 							rows={visibleItems}
 							rowKey={(item) => `${item.type}:${item.id}`}
-							onRowClick={editing ? undefined : handleRowClick}
-							containerClassName="rounded-lg border border-zinc-200/90 bg-surface-default/90 shadow-sm ring-1 ring-zinc-950/[0.04] dark:border-zinc-700/90 dark:bg-zinc-950/50 dark:ring-surface-default/[0.06]"
+							onRowClick={handleRowClick}
+							containerClassName={TABLE_CARD_CONTAINER_CLASSNAME}
 						/>
 					) : null}
-					{query.trim() && visibleItems.length === 0 && items.length > 0 ? (
-						<p className="text-sm text-secondary">
-							{t('No loaded tagged items match your search.')}
-						</p>
+
+					{!itemsLoading && total > 0 ? (
+						<div className="mt-auto">
+							<TablePager
+								t={t}
+								pagination={{
+									totalItems: total,
+									pageSize,
+									page,
+									onPageChange: (next) =>
+										setPageState({ key: listingKey, page: next }),
+								}}
+							/>
+						</div>
 					) : null}
 
-					{!itemsLoading && itemsError == null && items.length === 0 ? (
+					{!itemsLoading && itemsError == null && items.length === 0 && total === 0 ? (
 						<EmptyState
 							variant={EmptyStateVariant.Inline}
 							icon={IconName.Tag}
@@ -499,28 +592,37 @@ export const TagDetailView = ({ tagId }: TagDetailViewProps) => {
 							description={t(
 								'Terms, tables, columns, column attributes and SQL attributes carrying this tag will be listed here.',
 							)}
-							className="rounded-lg border border-dashed border-zinc-300/90 bg-white/70 dark:border-zinc-600 dark:bg-zinc-900/30"
+							className="rounded-lg border border-dashed border-[#e9eaea] bg-white dark:border-[#2e2e33] dark:bg-[#18181b]"
+						/>
+					) : null}
+
+					{!itemsLoading && items.length > 0 && visibleItems.length === 0 ? (
+						<NoResults
+							className="flex-1"
+							message={
+								query.trim()
+									? t("'{query}' Not Found on This Page", { query: query.trim() })
+									: t('Every Item Was Removed')
+							}
 						/>
 					) : null}
 				</div>
-			</InfiniteScroll>
+			</div>
+
 			<ConfirmModal
 				open={confirmDelete}
 				title={t('Delete Tag')}
 				message={
-					tag
-						? t(
-								'Are you sure you want to delete "{name}"? This action cannot be undone.',
-								{ name: tag.name },
-							)
-						: ''
+					tag == null
+						? ''
+						: `Are you sure you want to delete "${tag.name}"? This action cannot be undone.`
 				}
-				onConfirm={handleDelete}
+				onConfirm={handleConfirmDelete}
 				onCancel={() => {
 					if (!deleting) setConfirmDelete(false);
 				}}
 				confirming={deleting}
-				error={deleteError ? translateSettingsError(deleteError, t) : null}
+				error={deleteError}
 			/>
 		</>
 	);

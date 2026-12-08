@@ -19,6 +19,7 @@ from typing import Any, Dict
 
 from langchain_core.messages import AIMessage
 
+from semanexus.dal.sql_attribute_reviews import incompatible_reviewed_sql
 from semanexus.retrieval.text_to_sql.base import BaseAgent, record_thought
 from semanexus.retrieval.text_to_sql.models import SQLGenerationModel
 from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
@@ -119,6 +120,7 @@ class ReactSQLAgent(BaseAgent):
             evidence=state.get("evidence") or "",
             prediction_llm=state.get("llm"),
             custom_prompts=state.get("custom_prompts") or "",
+            incompatible_reviewed_sql=incompatible_reviewed_sql,
         )
         connector = connector_for(ctx)
         # A connector that charges for queries says so through cost_status.

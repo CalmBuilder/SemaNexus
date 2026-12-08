@@ -6,17 +6,17 @@
 
 'use client';
 
-import { useI18n } from '@/i18n';
-import { translateSettingsError } from '@/i18n/settings-errors';
-
+import { Dropdown, TextInput } from '@/common/Input';
 import { useState } from 'react';
-import { Button } from '@/common/Button';
-import { Modal } from '@/common/modal';
-import { Size, ButtonTheme } from '@/enums/button';
+import { ModalCreateNewItem } from '@/common/modal/ModalCreateNewItem';
+import { IconName } from '@/common/icons';
 import { Role } from '@/enums/auth';
+import { useI18n } from '@/i18n';
 
-const inputClass =
-	'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-heading outline-none focus:border-brand dark:focus:border-brand-light focus:ring-1 focus:ring-brand dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+const ROLE_OPTIONS = [
+	{ value: Role.Viewer, label: 'Viewer' },
+	{ value: Role.Admin, label: 'Admin' },
+];
 
 export type InviteUserInput = {
 	email: string;
@@ -34,99 +34,45 @@ type InviteUserModalProps = {
 export const InviteUserModal = ({ submitting, error, onClose, onInvite }: InviteUserModalProps) => {
 	const { t } = useI18n();
 	const [email, setEmail] = useState('');
-	const [name, setName] = useState('');
 	const [role, setRole] = useState<Role>(Role.Viewer);
 
 	return (
-		<Modal open onClose={onClose} className="w-full max-w-md">
-			<form
-				className="space-y-4 p-5"
-				onSubmit={(event) => {
-					event.preventDefault();
-					onInvite({ email, name, role });
-				}}
-			>
-				<h2 className="text-sm font-semibold text-heading dark:text-zinc-100">
-					{t('Invite user')}
-				</h2>
-				<p className="text-xs text-secondary dark:text-zinc-400">
-					{t(
-						'Creates a one-time link. Copy it and send it yourself — no email is sent. They set their own password on the link.',
-					)}
-				</p>
-
-				<label className="block space-y-1.5" htmlFor="invite-email">
-					<span className="text-xs font-medium text-body dark:text-zinc-300">
-						{t('Email')}
-					</span>
-					<input
-						id="invite-email"
-						className={inputClass}
-						type="email"
-						required
-						autoComplete="off"
-						value={email}
-						onChange={(event) => setEmail(event.target.value)}
-					/>
-				</label>
-
-				<label className="block space-y-1.5" htmlFor="invite-name">
-					<span className="text-xs font-medium text-body dark:text-zinc-300">
-						{t('Name')}{' '}
-						<span className="font-normal text-secondary">{t('(optional)')}</span>
-					</span>
-					<input
-						id="invite-name"
-						className={inputClass}
-						type="text"
-						autoComplete="off"
-						value={name}
-						onChange={(event) => setName(event.target.value)}
-					/>
-				</label>
-
-				<label className="block space-y-1.5" htmlFor="invite-role">
-					<span className="text-xs font-medium text-body dark:text-zinc-300">
-						{t('Role')}
-					</span>
-					<select
-						id="invite-role"
-						className={inputClass}
-						value={role}
-						onChange={(event) =>
-							setRole(event.target.value === Role.Admin ? Role.Admin : Role.Viewer)
-						}
-					>
-						<option value={Role.Viewer}>{t('Viewer')}</option>
-						<option value={Role.Admin}>{t('Admin')}</option>
-					</select>
-				</label>
-
-				{error ? (
-					<p className="text-xs text-red-600 dark:text-red-400">
-						{translateSettingsError(error, t)}
-					</p>
-				) : null}
-
-				<div className="flex justify-end gap-2">
-					<Button
-						theme={ButtonTheme.Secondary}
-						size={Size.SMALL}
-						type="button"
-						onClick={onClose}
-					>
-						{t('Cancel')}
-					</Button>
-					<Button
-						theme={ButtonTheme.Primary}
-						size={Size.SMALL}
-						type="submit"
-						disabled={submitting}
-					>
-						{submitting ? t('Inviting…') : t('Invite')}
-					</Button>
-				</div>
-			</form>
-		</Modal>
+		<ModalCreateNewItem
+			open
+			onClose={onClose}
+			error={error}
+			icon={IconName.Envelope}
+			title={t('Invite User')}
+			submitLabel={submitting ? 'Inviting…' : t('Invite')}
+			canSubmit={!submitting && email.trim() !== ''}
+			submitting={submitting}
+			onSubmit={() => onInvite({ email, name: '', role })}
+		>
+			<p className="text-sm text-body">
+				{t(
+					'Create a one-time link for a specific user by email and send it yourself. The link expires in 2 days.',
+				)}
+			</p>
+			<label className="block space-y-1.5" htmlFor="invite-email">
+				<span className="text-sm font-semibold text-heading">{t('Email')}</span>
+				<TextInput
+					id="invite-email"
+					type="email"
+					required
+					autoComplete="off"
+					value={email}
+					onChange={(event) => setEmail(event.target.value)}
+				/>
+			</label>
+			<label className="block space-y-1.5" htmlFor="invite-role">
+				<span className="text-sm font-semibold text-heading">{t('Role')}</span>
+				<Dropdown
+					id="invite-role"
+					value={role}
+					options={ROLE_OPTIONS.map((option) => ({ ...option, label: t(option.label) }))}
+					onChange={setRole}
+				/>
+			</label>{' '}
+		</ModalCreateNewItem>
 	);
 };

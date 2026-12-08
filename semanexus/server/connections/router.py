@@ -10,7 +10,6 @@ API routes for UI-managed database connections."""
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any, TypedDict
 
 from fastapi import APIRouter, HTTPException, Path
@@ -22,6 +21,7 @@ from semanexus.server.responses import (
     ConnectionListResponse,
     ConnectionResponse,
     ConnectionTestResponse,
+    EnvConnectionListResponse,
     SsoFederationResponse,
 )
 
@@ -59,11 +59,20 @@ def _serialize_connection(connection: dict[str, Any]) -> PublicConnection:
 @router.get("/connections/source", response_model=bool)
 def is_env_source() -> bool:
     """Report whether connections are managed via the ``CONNECTION_STRINGS`` env."""
-    connection_strings = os.environ.get("CONNECTION_STRINGS", "")
-    connection_strings_exists = [
-        cs.strip() for cs in connection_strings.split(",") if cs.strip()
-    ]
-    return bool(connection_strings_exists)
+    return service.is_env_source()
+
+
+@router.get("/connections/env", response_model=EnvConnectionListResponse)
+def list_env_connections() -> dict:
+    """List the ``CONNECTION_STRINGS`` entries, reduced to their scheme and user.
+
+    These connections are fixed by deployment config, so the UI can show them
+    but not edit or remove them. Each entry is returned as
+    ``scheme://user:***``: the password, host, path and query string never
+    leave the server. Empty when the env var is unset.
+    """
+    rows = service.list_env_connections()
+    return {"data": rows, "count": len(rows)}
 
 
 @router.get("/connections", response_model=ConnectionListResponse)

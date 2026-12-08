@@ -110,8 +110,9 @@ CURATED: tuple[ToolSpec, ...] = (
         description=(
             "List the SQL attributes defined under a glossary term — reviewed "
             "SQL expressions such as a margin, a ratio, or a rolling total. "
-            "Prefer reusing one of these over inventing the arithmetic "
-            "yourself."
+            "Check certification and review_status before reuse. A definition "
+            "whose review_status is incompatible must be reviewed against the "
+            "current source schema first."
         ),
     ),
     ToolSpec(
@@ -120,7 +121,9 @@ CURATED: tuple[ToolSpec, ...] = (
         name="get_sql_attribute",
         description=(
             "Fetch one SQL attribute: its expression, the term it belongs to, "
-            "and what it is for."
+            "what it is for, and its review status. Do not reuse a definition "
+            "whose review_status is incompatible until it is reviewed against "
+            "the current source schema."
         ),
     ),
     ToolSpec(

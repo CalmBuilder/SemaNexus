@@ -30,6 +30,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from semanexus.dal import schema as s
 from semanexus.dal.session import store, write_transaction
+from semanexus.dal.sql_attribute_reviews import (
+    CERTIFIED_STATUSES,
+    incompatible_review,
+    review_status,
+    with_review,
+)
 from semanexus.dal.sql_fragments import column_description_expr
 from semanexus.dal.tags import TARGET_SQL_ATTRIBUTE, fetch_tags_map
 from semanexus.dal.users import resolve_accessible_catalog_ids
@@ -144,7 +150,7 @@ def _attribute_select():
             s.sql_attribute.c.expression,
             s.sql_attribute.c.source,
             _SQL_TEXT.label("sql"),
-            s.sql_attribute.c.certified,
+            review_status().label("review_status"),
             s.sql_attribute.c.owner_id,
             s.sql_attribute.c.created,
             s.sql_attribute.c.modified,
@@ -154,10 +160,12 @@ def _attribute_select():
             s.term.c.name.label("term_name"),
         )
         .select_from(
-            s.sql_attribute.join(
-                s.sql_attribute__term,
-                s.sql_attribute__term.c.attribute_id == s.sql_attribute.c.id,
-            ).join(s.term, s.term.c.id == s.sql_attribute__term.c.term_id)
+            with_review(
+                s.sql_attribute.join(
+                    s.sql_attribute__term,
+                    s.sql_attribute__term.c.attribute_id == s.sql_attribute.c.id,
+                ).join(s.term, s.term.c.id == s.sql_attribute__term.c.term_id)
+            )
         )
         .where(_has_sql())
     )
@@ -195,7 +203,10 @@ def _query_sql_attributes(
     if limit is not None:
         statement = statement.limit(limit)
 
-    return [dict(r) for r in store().query_read(statement)]
+    return [
+        {**r, "certified": r["review_status"] in CERTIFIED_STATUSES}
+        for r in store().query_read(statement)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -591,7 +602,11 @@ def fetch_sql_attributes_with_sql(attr_ids: list[str]) -> list[dict[str, str]]:
                     s.sql_attribute__term.c.attribute_id == s.sql_attribute.c.id,
                 ).join(s.term, s.term.c.id == s.sql_attribute__term.c.term_id)
             )
-            .where(s.sql_attribute.c.id.in_(list(attr_ids)), _has_sql())
+            .where(
+                s.sql_attribute.c.id.in_(list(attr_ids)),
+                _has_sql(),
+                ~incompatible_review(),
+            )
             .order_by(s.sql_attribute.c.id, s.term.c.id)
         )
     except Exception:
@@ -647,6 +662,10 @@ def fetch_tables_from_sql_attributes(
             )
             .select_from(
                 s.sql_attribute__sql.join(
+                    s.sql_attribute,
+                    s.sql_attribute.c.id == s.sql_attribute__sql.c.attribute_id,
+                )
+                .join(
                     s.sql_query__table,
                     s.sql_query__table.c.sql_query_id
                     == s.sql_attribute__sql.c.sql_query_id,
@@ -668,7 +687,10 @@ def fetch_tables_from_sql_attributes(
                     s.catalog_column.c.table_id == s.catalog_table.c.id,
                 )
             )
-            .where(s.sql_attribute__sql.c.attribute_id.in_(list(attr_ids)))
+            .where(
+                s.sql_attribute__sql.c.attribute_id.in_(list(attr_ids)),
+                ~incompatible_review(),
+            )
             .distinct()
             .order_by(s.catalog_table.c.id, s.catalog_column.c.ordinal_position)
         )

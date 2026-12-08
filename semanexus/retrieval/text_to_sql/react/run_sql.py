@@ -422,6 +422,8 @@ def check_query(ctx: ToolContext, connector: SQLDatabase, sql: str) -> CheckResu
     if bound := bound_catalog(connector):
         if problems := foreign_catalogs(check.statement, bound):
             return CheckResult(problems, check.statement)
+    if problems := _stale_reviewed_sql(ctx, connector, sql):
+        return CheckResult(problems, check.statement)
     if problems := tables_not_shown(check.statement, ctx, catalog):
         return CheckResult(problems, check.statement)
     problems = (
@@ -488,6 +490,27 @@ def _shown_column_types(
                 if str(item.get("name") or "").lower() == column.name.lower()
             )
     return types
+
+
+def _stale_reviewed_sql(
+    ctx: ToolContext, connector: SQLDatabase, sql: str
+) -> list[str]:
+    """Remembered per episode, so submit does not repeat the run_sql lookup.
+
+    A store failure skips the guard instead of failing the tool; the warehouse
+    still rejects SQL that no longer binds. Failures are not remembered.
+    """
+    database_name = getattr(connector, "database_name", None)
+    if not database_name or ctx.incompatible_reviewed_sql is None:
+        return []
+    key = (database_name, sql.strip(" ;\r\n\t"))
+    if key not in ctx.reviewed_sql_checks:
+        try:
+            ctx.reviewed_sql_checks[key] = ctx.incompatible_reviewed_sql(*key)
+        except Exception:  # noqa: BLE001 — the store must not end the episode
+            logger.warning("Reviewed SQL drift check failed", exc_info=True)
+            return []
+    return ctx.reviewed_sql_checks[key]
 
 
 def join_fanouts(

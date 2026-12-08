@@ -118,6 +118,29 @@ def public_tables(pagila):
     return tables[tables.table_schema == "public"]
 
 
+def test_query_history_excludes_other_databases(pagila: PostgresDatabase) -> None:
+    """A shared server's activity is not evidence from the connected source."""
+    params = {
+        "host": os.environ.get("POSTGRES_HOST", "localhost"),
+        "port": os.environ.get("POSTGRES_PORT", "5432"),
+        "user": os.environ["POSTGRES_USER"],
+        "password": os.environ["POSTGRES_PASSWORD"],
+        "autocommit": True,
+    }
+    own_marker = f"source_query_{uuid.uuid4().hex}"
+    foreign_marker = f"foreign_query_{uuid.uuid4().hex}"
+    with (
+        psycopg.connect(**params, dbname="pagila") as own,
+        psycopg.connect(**params, dbname="postgres") as foreign,
+    ):
+        own.execute(f"SELECT '{own_marker}'")
+        foreign.execute(f"SELECT '{foreign_marker}'")
+        queries = pagila.get_queries()["query_text"].tolist()
+
+    assert any(own_marker in query for query in queries)
+    assert not any(foreign_marker in query for query in queries)
+
+
 def test_partitioned_parent_is_catalogued(public_tables) -> None:
     """``payment`` is partitioned. It used to vanish entirely.
 
@@ -358,6 +381,44 @@ def test_select_only_role_sees_foreign_keys(fk_shapes_db: str) -> None:
     )
     try:
         assert _fk_rows(connector) == _EXPECTED_FK_ROWS
+    finally:
+        connector.close()
+
+
+def _pk_rows(connector: PostgresDatabase) -> list[list[object]]:
+    pks = connector.get_pks()
+    return pks[
+        ["table_schema", "table_name", "column_name", "ordinal_position"]
+    ].values.tolist()
+
+
+# w.bins declares its key as (warehouse_id, bin_no): key order, not column order.
+_EXPECTED_PK_ROWS = [
+    ["s", "customers", "id", 1],
+    ["w", "bins", "warehouse_id", 1],
+    ["w", "bins", "bin_no", 2],
+    ["w", "warehouses", "id", 1],
+]
+
+
+def test_primary_keys_come_back_in_key_order(fk_shapes_db: str) -> None:
+    connector = create_connector(_admin_dsn(fk_shapes_db))
+    try:
+        assert _pk_rows(connector) == _EXPECTED_PK_ROWS
+    finally:
+        connector.close()
+
+
+def test_select_only_role_sees_primary_keys(fk_shapes_db: str) -> None:
+    """The same ``information_schema`` blind spot as foreign keys: a SELECT-only
+    role read no primary keys, so every refresh cleared them."""
+    host = os.environ.get("POSTGRES_HOST", "localhost")
+    port = os.environ.get("POSTGRES_PORT", "5432")
+    connector = create_connector(
+        f"postgresql://{fk_shapes_db}_reader:reader@{host}:{port}/{fk_shapes_db}"
+    )
+    try:
+        assert _pk_rows(connector) == _EXPECTED_PK_ROWS
     finally:
         connector.close()
 

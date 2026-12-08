@@ -239,7 +239,9 @@ class PostgresDatabase(SQLDatabase):
         """Return recent queries from ``pg_stat_activity``.
 
         Uses ``state_change`` as ``end_time`` and filters to the last ``hours``
-        hours. Excludes the current backend and rows with no recorded query.
+        hours. Reads only this database; activity from other databases on the
+        same PostgreSQL instance must not enter this source's catalog.
+        Excludes the current backend and rows with no recorded query.
         """
         try:
             # Todo: Add filter of exclude information schema and pg_catalog tables
@@ -250,6 +252,7 @@ class PostgresDatabase(SQLDatabase):
                     query        AS query_text
                 FROM pg_stat_activity
                 WHERE pid != pg_backend_pid()
+                  AND datname = current_database()
                   AND query IS NOT NULL
                   AND query <> ''
                   AND state_change >= now() - make_interval(hours => %s)
@@ -272,19 +275,33 @@ class PostgresDatabase(SQLDatabase):
         """)
 
     def get_pks(self) -> pd.DataFrame:
+        """One row per column of every primary key, in key order.
+
+        Read from ``pg_constraint`` for the reason :meth:`get_fks` is:
+        ``information_schema.table_constraints`` hides constraints from a role
+        that only holds ``SELECT``. A read-only catalog user saw no primary keys
+        at all, and since a refresh resets every table's key before writing the
+        ones it read, each refresh cleared them without an error.
+
+        ``conkey`` lists the key's columns in declared order, so its ordinality
+        is the column's position within the key.
+        """
         return self.execute("""
             SELECT
-                kcu.table_schema         AS table_schema,
-                kcu.table_name           AS table_name,
-                kcu.column_name          AS column_name,
-                kcu.ordinal_position     AS ordinal_position
-            FROM information_schema.table_constraints tc
-            JOIN information_schema.key_column_usage kcu
-              ON tc.constraint_name = kcu.constraint_name
-             AND tc.table_schema    = kcu.table_schema
-            WHERE tc.constraint_type = 'PRIMARY KEY'
-              AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
-            ORDER BY kcu.table_schema, kcu.table_name, kcu.ordinal_position
+                ns.nspname          AS table_schema,
+                rel.relname         AS table_name,
+                col.attname         AS column_name,
+                key.ordinal_position AS ordinal_position
+            FROM pg_constraint con
+            CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY
+                AS key(attnum, ordinal_position)
+            JOIN pg_class rel     ON rel.oid = con.conrelid
+            JOIN pg_namespace ns  ON ns.oid = rel.relnamespace
+            JOIN pg_attribute col ON col.attrelid = con.conrelid
+                                 AND col.attnum = key.attnum
+            WHERE con.contype = 'p'
+              AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+            ORDER BY table_schema, table_name, ordinal_position
         """)
 
     def get_fks(self) -> pd.DataFrame:

@@ -43,6 +43,22 @@ const PREVIEW: Record<
 		selectedBg: 'bg-[#d8eafb]',
 		text: 'text-[#205ca8]',
 	},
+	grass: {
+		bar: 'bg-[#285b28]',
+		row: 'bg-[#dce8dc]',
+		dot: 'bg-[#397a39]',
+		hover: 'group-hover:bg-[#f0f7f0] group-hover:text-[#285b28]',
+		selectedBg: 'bg-[#dce8dc]',
+		text: 'text-[#285b28]',
+	},
+	black: {
+		bar: 'bg-[#242428]',
+		row: 'bg-[#e4e4e7]',
+		dot: 'bg-[#52525b]',
+		hover: 'group-hover:bg-[#f4f4f5] group-hover:text-[#242428]',
+		selectedBg: 'bg-[#e4e4e7]',
+		text: 'text-[#242428]',
+	},
 	sushi: {
 		bar: 'bg-[#007880]',
 		row: 'bg-[#cce4e5]',

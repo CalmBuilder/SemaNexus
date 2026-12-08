@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -213,6 +213,8 @@ class Zone(ApiModel):
     color: str | None = None
     label: str | None = None
     enabled: bool | None = None
+    owner_id: str | None = None
+    members: list[str] = []
     items: list[ZoneItem | str] | None = None
 
 
@@ -665,6 +667,9 @@ class SqlAttribute(ApiModel):
     sql: str | None = None
     sql_id: str | None = None
     certified: bool | None = None
+    review_status: Literal["pending", "untracked", "current", "incompatible"] | None = (
+        None
+    )
     term_id: str | None = None
     term_name: str | None = None
     database_name: str | None = None
