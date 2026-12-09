@@ -46,6 +46,10 @@ export const messageSchema = z.object({
 		.string()
 		.nullable()
 		.describe('Serialised result table / chart payload for the bubble.'),
+	target_db: z
+		.string()
+		.nullable()
+		.describe('Catalog database used for the answer; null for older or unanswered turns.'),
 	is_error: z
 		.boolean()
 		.nullable()

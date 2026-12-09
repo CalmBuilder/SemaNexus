@@ -19,6 +19,10 @@ export const analyticsRow = z.object({
 	response: z.string().nullable().describe('Null while the answer is still streaming.'),
 	response_timestamp: z.string().meta({ format: 'date-time' }).nullable(),
 	sql: z.string().nullable(),
+	target_db: z
+		.string()
+		.nullable()
+		.describe('Catalog database used for the answer; null for older or unanswered turns.'),
 	user: z.object({
 		id: z.string(),
 		name: z.string(),

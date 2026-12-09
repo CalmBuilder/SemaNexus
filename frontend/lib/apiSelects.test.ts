@@ -13,6 +13,7 @@ describe('serializeMessage', () => {
 			id: 'one',
 			content: 'Agent failed: this is a normal answer',
 			sql_code: null,
+			target_db: '合成业务库',
 		};
 		for (const value of [true, false, null] as const) {
 			const flag = value === null ? null : { is_error: value };

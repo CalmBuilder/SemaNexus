@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -38,6 +39,7 @@ from semanexus.dal.term_families import (
 from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.embed import SemanticEmbedder
 from semanexus.semantic.fk_values import contains, is_value_search_ambiguous
+from semanexus.semantic.language import rationale_language
 from semanexus.semantic.models import ExtensionParentSelection
 from semanexus.semantic.visit_enter import KEY_DISTINCT_VALUES_LIMIT
 from semanexus.utils.llm_invoke import (
@@ -233,7 +235,10 @@ def _llm_pick_parent(
     )
     result = invoke_with_structured_output(
         get_llm_client(temperature=0.0),
-        [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=human_text)],
+        [
+            SystemMessage(content=_SYSTEM_PROMPT + rationale_language()),
+            HumanMessage(content=human_text),
+        ],
         ExtensionParentSelection,
     )
     if result is None or not result.parent_table_id:
@@ -305,7 +310,10 @@ def resolve_extension_tables(
 
     with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
         for future in as_completed(
-            [pool.submit(_decide, table, shortlist) for table, shortlist in work]
+            [
+                pool.submit(copy_context().run, _decide, table, shortlist)
+                for table, shortlist in work
+            ]
         ):
             future.result()
 
@@ -329,6 +337,7 @@ def resolve_extension_tables(
                 table["pk_column_id"],
                 table["attribute_ids"],
                 by_id[parent]["key_attribute_id"],
+                rationale=rationales.get(child) or None,
             )
         except ValueError:
             logger.warning(

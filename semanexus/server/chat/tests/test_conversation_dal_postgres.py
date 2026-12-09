@@ -53,7 +53,7 @@ def isolated_history_db(
         conn.execute(
             sql.SQL("""CREATE TABLE {}.messages (
                 id uuid PRIMARY KEY, conversation_id uuid NOT NULL, role text NOT NULL,
-                content text NOT NULL DEFAULT '', sql_code text, sql_response text,
+                content text NOT NULL DEFAULT '', sql_code text, sql_response text, target_db text,
                 created_at timestamptz NOT NULL
             )""").format(sql.Identifier(frontend))
         )
@@ -61,7 +61,7 @@ def isolated_history_db(
             sql.SQL("""CREATE TABLE {}.conversation_analytics (
                 id uuid PRIMARY KEY, user_id text NOT NULL, source text NOT NULL,
                 question text NOT NULL, question_timestamp timestamptz NOT NULL,
-                response text, response_timestamp timestamptz, sql text
+                response text, response_timestamp timestamptz, sql text, target_db text
             )""").format(sql.Identifier(frontend))
         )
         conn.execute(
@@ -103,6 +103,7 @@ def test_error_and_normal_same_text_and_chart_marker(isolated_history_db) -> Non
         response=text,
         sql_code="SELECT 42",
         is_error=False,
+        target_db="合成业务库",
     )
     second = dal.prepare_conversation(
         conversation_id=conversation,
@@ -127,17 +128,25 @@ def test_error_and_normal_same_text_and_chart_marker(isolated_history_db) -> Non
     )
     with psycopg.connect(url) as conn:
         rows = conn.execute(
-            sql.SQL("""SELECT m.content, f.is_error, m.sql_code, m.sql_response
+            sql.SQL("""SELECT m.content, f.is_error, m.sql_code, m.sql_response, m.target_db
                 FROM {}.messages m JOIN {}.message_flags f ON f.message_id=m.id
                 ORDER BY m.created_at, m.id""").format(
                 sql.Identifier(frontend), sql.Identifier(flags)
             )
         ).fetchall()
     assert rows == [
-        (text, False, "SELECT 42", None),
-        (text, True, None, None),
-        ("chart", False, None, '[{"value":42}]'),
+        (text, False, "SELECT 42", None, "合成业务库"),
+        (text, True, None, None, None),
+        ("chart", False, None, '[{"value":42}]', None),
     ]
+    with psycopg.connect(url) as conn:
+        analytics = conn.execute(
+            sql.SQL(
+                "SELECT target_db FROM {}.conversation_analytics WHERE id=%s"
+            ).format(sql.Identifier(frontend)),
+            (first.analytics_id,),
+        ).fetchone()
+    assert analytics == ("合成业务库",)
 
 
 def test_failed_flag_write_rolls_back_message_and_analytics(

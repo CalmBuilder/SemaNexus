@@ -10,9 +10,11 @@ Tests for process_table taxonomy compilation."""
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Iterator
+from contextlib import nullcontext
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -34,6 +36,12 @@ from semanexus.semantic.visit_enter import (
     reset_sampling_breaker,
 )
 from semanexus.utils.sql_identifiers import qualified_name
+
+
+@pytest.fixture(autouse=True)
+def mock_write_transaction() -> Iterator[None]:
+    with patch("semanexus.semantic.visit_enter.write_transaction", new=nullcontext):
+        yield
 
 
 @pytest.fixture(autouse=True)

@@ -61,6 +61,8 @@ import re
 import threading
 from collections.abc import Set
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -71,6 +73,7 @@ from semanexus.connectors import get_connectors
 from semanexus.connectors.base import SQLDatabase
 from semanexus.utils.sql_limits import with_row_limit
 from semanexus.dal.attributes import (
+    SemanticFkEvidence,
     fetch_attr_column_contexts,
     fetch_semantic_fk_join_groups,
     fetch_value_key_candidates,
@@ -91,6 +94,7 @@ from semanexus.semantic.fk_values import (
     is_padded,
     is_value_search_ambiguous,
 )
+from semanexus.semantic.language import rationale_language
 from semanexus.semantic.visit_enter import (
     KEY_DISTINCT_VALUES_LIMIT,
     execute_capped,
@@ -200,20 +204,26 @@ the schema context is genuinely insufficient. Never invent an ID.
 """
 
 
-def resolve_semantic_fks(database_name: str) -> int:
-    """Create SEMANTIC_FK edges for all unlinked FK columns.
+def resolve_semantic_fks(
+    database_name: str, *, excluded_table_ids: frozenset[str] = frozenset()
+) -> int:
+    """Create SEMANTIC_FK edges for unlinked columns not deferred by failures.
 
     Runs after the taxonomy while-loop in ``compile_semantic_layer``.
     Returns the total number of SEMANTIC_FK edges created.
     """
-    created = _resolve_semantic_fks(database_name)
+    created = _resolve_semantic_fks(database_name, excluded_table_ids)
     select_semantic_fk_join_defaults(database_name)
     return created
 
 
-def _resolve_semantic_fks(database_name: str) -> int:
+def _resolve_semantic_fks(
+    database_name: str, excluded_table_ids: frozenset[str]
+) -> int:
     """Create missing semantic FK edges before default selection."""
-    candidates = find_unlinked_fk_columns(database_name)
+    candidates = find_unlinked_fk_columns(
+        database_name, excluded_table_ids=excluded_table_ids
+    )
     if not candidates:
         logger.info("resolve_semantic_fks: no unlinked FK columns found")
         return 0
@@ -282,7 +292,9 @@ def _resolve_semantic_fks(database_name: str) -> int:
                 # FK, whose target is always a column in the same connected
                 # database, but treat "not written" the same as "no attribute
                 # found" rather than assume.
-                if merge_semantic_fk(col["id"], attr_id):
+                if merge_semantic_fk(
+                    col["id"], attr_id, SemanticFkEvidence(method="declared")
+                ):
                     declared_written += 1
                     logger.debug(
                         "resolve_semantic_fks [declared]: %s.%s → attr %s",
@@ -334,12 +346,16 @@ def _resolve_semantic_fks(database_name: str) -> int:
 
     def _resolve_one(index: int, col: dict[str, Any]) -> bool:
         _log_start(index, col)
+        trace = _Trace()
         try:
-            attr_id = _resolve_via_vdb(col, retriever, database_name, keys, families)
+            attr_id = _resolve_via_vdb(
+                col, retriever, database_name, keys, families, trace=trace
+            )
             if attr_id and keys is not None:
                 if not _join_returns_rows(keys, col, attr_id):
                     return False
-                if not _passes_coincidence_guard(keys, col, attr_id):
+                trace.join_verified = True
+                if not _passes_coincidence_guard(keys, col, attr_id, trace=trace):
                     return False
             # The VDB where-filter already scopes hits to database_name, but
             # it's a query-time filter over a collection shared by every
@@ -347,7 +363,7 @@ def _resolve_semantic_fks(database_name: str) -> int:
             # mechanism that let Term nodes leak across databases elsewhere.
             # merge_semantic_fk verifies against the catalog before writing
             # rather than trust the filter alone, and logs its own rejection.
-            if attr_id and merge_semantic_fk(col["id"], attr_id):
+            if attr_id and merge_semantic_fk(col["id"], attr_id, trace.evidence()):
                 logger.debug(
                     "resolve_semantic_fks [resolved]: %s.%s → attr %s",
                     col.get("table_name"),
@@ -364,7 +380,8 @@ def _resolve_semantic_fks(database_name: str) -> int:
 
     with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
         futures = {
-            pool.submit(_resolve_one, index, col): col for index, col in llm_queue
+            pool.submit(copy_context().run, _resolve_one, index, col): col
+            for index, col in llm_queue
         }
         for future in as_completed(futures):
             if future.result():
@@ -702,12 +719,63 @@ class _Families:
 _NO_FAMILIES = _Families([])
 
 
+@dataclass
+class _Trace:
+    """What one column's resolution measured, filled in as it goes.
+
+    The resolvers return only the chosen attribute id; a caller that wants to
+    store how it was chosen passes a trace and reads it back afterwards.
+    """
+
+    method: str | None = None
+    containment: float | None = None
+    vector_distance: float | None = None
+    join_verified: bool | None = None
+    rationale: str | None = None
+
+    def evidence(self) -> SemanticFkEvidence | None:
+        if self.method is None:
+            return None
+        return SemanticFkEvidence(
+            method=self.method,
+            containment=self.containment,
+            vector_distance=self.vector_distance,
+            join_verified=self.join_verified,
+            rationale=self.rationale,
+        )
+
+    def confirmed(
+        self,
+        hits: list[dict[str, Any]],
+        attribute_id: str,
+        selected: str | None,
+        share: float | None,
+    ) -> None:
+        self.method = "value_confirmed"
+        self.containment = share
+        self.vector_distance = _hit_distance(hits, attribute_id)
+        if attribute_id != selected:
+            # The model's reason argued for a different column.
+            self.rationale = None
+
+
+def _hit_distance(hits: list[dict[str, Any]], attribute_id: str) -> float | None:
+    """The retriever distance of the hit for *attribute_id*, if it has one."""
+    for hit in hits:
+        if (hit.get("metadata") or {}).get("id") == attribute_id:
+            score = _hit_score(hit)
+            return None if score == float("inf") else score
+    return None
+
+
 def _resolve_via_vdb(
     col: dict[str, Any],
     retriever: Retriever,
     database_name: str,
     keys: _KeyIndex | None = None,
     families: _Families = _NO_FAMILIES,
+    *,
+    trace: _Trace | None = None,
 ) -> str | None:
     """Return the id of the ColumnAttribute *col* references, or ``None``.
 
@@ -719,6 +787,9 @@ def _resolve_via_vdb(
 
     A candidate that is another family's copy of a table the column's own
     family has is never offered (:meth:`_Families.crosses`).
+
+    *trace*, when given, records which of these paths chose the result and
+    what it measured.
     """
     hits = [
         hit
@@ -727,19 +798,24 @@ def _resolve_via_vdb(
             col.get("table_id"), (hit.get("metadata") or {}).get("table_id")
         )
     ]
-    selected = _llm_pick_hit(col, hits) if hits else None
-    if keys is None:
-        return selected
-    fk_values = parse_sample_values(col.get("distinct_values"))
-    if not fk_values:
+    selected = _llm_pick_hit(col, hits, trace=trace) if hits else None
+    fk_values = (
+        parse_sample_values(col.get("distinct_values")) if keys is not None else None
+    )
+    if keys is None or not fk_values:
+        if selected and trace is not None:
+            trace.method = "llm_pick"
+            trace.vector_distance = _hit_distance(hits, selected)
         return selected
     rejected: set[str] = set()
     confirmed = _confirm_by_values(
-        col, fk_values, hits, selected, keys, rejected=rejected
+        col, fk_values, hits, selected, keys, rejected=rejected, trace=trace
     )
     if confirmed:
         return confirmed
-    return _match_by_values_only(col, fk_values, keys, families, rejected=rejected)
+    return _match_by_values_only(
+        col, fk_values, keys, families, rejected=rejected, trace=trace
+    )
 
 
 def _vector_hits(
@@ -802,6 +878,7 @@ def _confirm_by_values(
     keys: _KeyIndex,
     *,
     rejected: set[str] | None = None,
+    trace: _Trace | None = None,
 ) -> str | None:
     """The first hit — the LLM's pick, then by distance — whose values hold *col*'s.
 
@@ -820,9 +897,12 @@ def _confirm_by_values(
     search does not offer them again on their stored values.
     """
     ordered = [selected] if selected else []
-    if is_value_search_ambiguous(str(col.get("name") or ""), fk_values):
-        hits = []
-    for hit in sorted(hits, key=_hit_score):
+    # An ambiguous column may only confirm the pick; *hits* stays whole so the
+    # pick's distance can still be recorded.
+    fallbacks = (
+        [] if is_value_search_ambiguous(str(col.get("name") or ""), fk_values) else hits
+    )
+    for hit in sorted(fallbacks, key=_hit_score):
         hit_id = (hit.get("metadata") or {}).get("id")
         if hit_id and hit_id not in ordered and not _on_own_table(col, hit):
             ordered.append(hit_id)
@@ -836,6 +916,8 @@ def _confirm_by_values(
             if attribute_id != selected or not truncated:
                 continue
         elif attribute_id == selected and share is not None:
+            if trace is not None:
+                trace.confirmed(hits, attribute_id, selected, share)
             return attribute_id
         # Either the stored values cannot be compared (the FK's lowest values
         # lie beyond the key's stored ones), or this hit would overrule the
@@ -863,6 +945,10 @@ def _confirm_by_values(
                     trim=trim,
                 )
             ):
+                if trace is not None:
+                    trace.confirmed(
+                        hits, attribute_id, selected, counts.matched / counts.total
+                    )
                 return attribute_id
             logger.info(
                 "resolve_semantic_fks [values]: %s.%s — hit %s holds %s of its "
@@ -889,6 +975,10 @@ def _confirm_by_values(
                 selected,
                 full * 100,
             )
+        if trace is not None:
+            # A capped count's share is over an arbitrary subset of the values.
+            share = full if counts and counts.complete else None
+            trace.confirmed(hits, attribute_id, selected, share)
         return attribute_id
     if selected:
         logger.info(
@@ -908,6 +998,7 @@ def _match_by_values_only(
     families: _Families,
     *,
     rejected: Set[str] = frozenset(),
+    trace: _Trace | None = None,
 ) -> str | None:
     """Pick among the key columns whose stored values hold *col*'s.
 
@@ -948,7 +1039,14 @@ def _match_by_values_only(
         candidates,
         system_prompt=_VALUE_SYSTEM_PROMPT,
         source="matched by values",
+        trace=trace,
     )
+    if selected and trace is not None:
+        trace.method = "value_match"
+        trace.containment = next(
+            share for share, row, _ in scored if row["attribute_id"] == selected
+        )
+        trace.vector_distance = None
     if selected:
         logger.info(
             "resolve_semantic_fks [values-only]: %s.%s → attr %s, from %d candidate(s)",
@@ -1013,7 +1111,11 @@ def _join_returns_rows(keys: _KeyIndex, col: dict[str, Any], attribute_id: str) 
 
 
 def _passes_coincidence_guard(
-    keys: _KeyIndex, col: dict[str, Any], attribute_id: str
+    keys: _KeyIndex,
+    col: dict[str, Any],
+    attribute_id: str,
+    *,
+    trace: _Trace | None = None,
 ) -> bool:
     """Whether an inferred edge survives the check for coincidental values.
 
@@ -1021,7 +1123,8 @@ def _passes_coincidence_guard(
     FK's range, passes as before. Otherwise its values prove nothing, and the
     meaning-only LLM judgement decides. A PII-tagged FK's range is never read,
     as compilation reads none of its values: unless the names share a word,
-    the meaning decides.
+    the meaning decides. An edge the meaning keeps is traced as
+    ``meaning_judged``, with the judgement's reason.
     """
     target = keys.target(attribute_id)
     if target is None:
@@ -1052,6 +1155,9 @@ def _passes_coincidence_guard(
         "kept" if accepted else "not stored",
         rationale or "no rationale",
     )
+    if accepted and trace is not None:
+        trace.method = "meaning_judged"
+        trace.rationale = (rationale or "").strip() or None
     return accepted
 
 
@@ -1190,7 +1296,7 @@ def _judge_by_meaning(
         result = invoke_with_structured_output(
             get_llm_client(max_tokens=4096),
             [
-                SystemMessage(content=_MEANING_SYSTEM_PROMPT),
+                SystemMessage(content=_MEANING_SYSTEM_PROMPT + rationale_language()),
                 HumanMessage(content=human_text),
             ],
             FkMeaningJudgement,
@@ -1556,11 +1662,13 @@ def _llm_pick_hit(
     *,
     system_prompt: str = _SYSTEM_PROMPT,
     source: str = "from vector search",
+    trace: _Trace | None = None,
 ) -> str | None:
     """Ask the LLM which candidate column the foreign key references.
 
     Returns the ``column_id`` from the chosen hit's metadata, or ``None`` when
-    the LLM is not confident enough to pick any candidate.
+    the LLM is not confident enough to pick any candidate. A valid pick's
+    stated reason goes to *trace*.
 
     The ``column_id`` label only has to be internally consistent between the
     candidate list and the instruction that references it — but it *is* part of
@@ -1593,7 +1701,10 @@ def _llm_pick_hit(
 
     result = invoke_with_structured_output(
         get_llm_client(max_tokens=4096),
-        [SystemMessage(content=system_prompt), HumanMessage(content=human_text)],
+        [
+            SystemMessage(content=system_prompt + rationale_language()),
+            HumanMessage(content=human_text),
+        ],
         FkHitSelection,
     )
     if result is None:
@@ -1612,4 +1723,6 @@ def _llm_pick_hit(
         )
         return None
 
+    if trace is not None:
+        trace.rationale = (result.rationale or "").strip() or None
     return selected

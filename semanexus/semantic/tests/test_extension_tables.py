@@ -8,8 +8,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from semanexus.semantic.extension_tables import (
     accept_extensions,
@@ -17,6 +19,7 @@ from semanexus.semantic.extension_tables import (
     shortlist_parents,
 )
 from semanexus.semantic.models import ExtensionParentSelection
+from semanexus.semantic.language import compilation_language
 
 _MODULE = "semanexus.semantic.extension_tables"
 
@@ -122,7 +125,7 @@ def _resolve(
         patch(f"{_MODULE}.invoke_with_structured_output", return_value=selection),
         patch(
             f"{_MODULE}.demote_extension_key",
-            side_effect=lambda column_id, ids, parent_id: list(ids),
+            side_effect=lambda column_id, ids, parent_id, **_: list(ids),
         ) as delete,
     ):
         count = resolve_extension_tables("warehouse", embedder)
@@ -139,9 +142,39 @@ def test_resolve_points_a_confirmed_extension_at_its_parent() -> None:
 
     assert count == 1
     delete.assert_called_once_with(
-        "c:dim_customer.id", ["a:dim_customer.id"], "a:customers.id"
+        "c:dim_customer.id",
+        ["a:dim_customer.id"],
+        "a:customers.id",
+        rationale="dimension over customers",
     )
     embedder.vdb.delete_by_id.assert_called_once_with("a:dim_customer.id")
+
+
+@pytest.mark.parametrize(
+    ("language", "instruction"),
+    [("zh-CN", "请用简体中文填写 rationale"), ("en", "Write the rationale in English")],
+)
+def test_extension_worker_keeps_compilation_language(
+    language: Literal["zh-CN", "en"], instruction: str
+) -> None:
+    rows = [_row("customers", protected=True), _row("dim_customer")]
+    with (
+        compilation_language(language),
+        patch(f"{_MODULE}.fetch_extension_candidates", return_value=rows),
+        patch(f"{_MODULE}.fetch_table_families", return_value=[]),
+        patch(f"{_MODULE}.fetch_family_candidates", return_value=[]),
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(
+            f"{_MODULE}.invoke_with_structured_output",
+            return_value=ExtensionParentSelection(
+                parent_table_id="t:customers", rationale="关联理由"
+            ),
+        ) as invoke,
+        patch(f"{_MODULE}.demote_extension_key", return_value=["a:dim_customer.id"]),
+    ):
+        assert resolve_extension_tables("warehouse") == 1
+
+    assert instruction in invoke.call_args.args[1][0].content
 
 
 def test_resolve_skips_an_extension_whose_edge_is_refused() -> None:

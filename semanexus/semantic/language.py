@@ -49,6 +49,14 @@ def localized_prompt(english: str, chinese: str) -> str:
     return chinese if content_language() == "zh-CN" else english
 
 
+def rationale_language() -> str:
+    """Tell relationship judges which language to use for persisted reasons."""
+    return localized_prompt(
+        "\nWrite the rationale in English; preserve table names, column names and IDs.",
+        "\n请用简体中文填写 rationale（判断理由），表名、字段名和 ID 等技术标识保持原样。",
+    )
+
+
 def valid_generated_text(text: str, *, description: bool = False) -> bool:
     if not text.strip():
         return False

@@ -309,6 +309,7 @@ def _format_result(result: Any, locale: str | None = None) -> dict[str, Any]:
         )
         final = _error_response(f"{prefix}{message}")
         final["sql_code"] = result.pql or ""
+        final["answered"] = False
         return final
 
     parts = [

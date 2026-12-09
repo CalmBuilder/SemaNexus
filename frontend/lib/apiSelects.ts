@@ -32,6 +32,7 @@ export const messageSelect = {
 	content: true,
 	sql_code: true,
 	sql_response: true,
+	target_db: true,
 	flag: { select: { is_error: true } },
 	created_at: true,
 } as const;
@@ -60,5 +61,6 @@ export const analyticsSelect = {
 	response: true,
 	response_timestamp: true,
 	sql: true,
+	target_db: true,
 	user: { select: { id: true, name: true, email: true, role: true } },
 } as const;

@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 Step = Callable[[AgentState], Dict[str, Any]]
 StepEvent = tuple[Literal["start", "end"], str, Dict[str, Any] | None]
 
+UNCONSTRUCTABLE_STEP = "unconstructable_sql_response"
+
 
 def route_react(state: AgentState) -> str | None:
     """A query is formatted, and a prediction or an information answer is
@@ -42,7 +44,7 @@ def route_react(state: AgentState) -> str | None:
         return "format_and_respond"
     if state.get("decision") in ("predicted", "information_answer"):
         return None
-    return "unconstructable_sql_response"
+    return UNCONSTRUCTABLE_STEP
 
 
 def log_step_visit(state, step_name: str):
@@ -62,7 +64,7 @@ def create_steps() -> dict[str, Step]:
     return {
         REACT_STEP: agent_wrapper(ReactSQLAgent()),
         "format_and_respond": agent_wrapper(ResponseAgent()),
-        "unconstructable_sql_response": agent_wrapper(SQLUnconstructableAgent()),
+        UNCONSTRUCTABLE_STEP: agent_wrapper(SQLUnconstructableAgent()),
     }
 
 

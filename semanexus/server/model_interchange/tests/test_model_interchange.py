@@ -349,6 +349,32 @@ def test_assemble_export_document_keeps_in_scope_references() -> None:
     assert document.semantic_layer.terms[0].represents == ["tbl-1"]
 
 
+def test_ossie_round_trip_preserves_semantic_fk_evidence() -> None:
+    rows = _in_scope_export_rows()
+    evidence = {
+        "method": "value_confirmed",
+        "containment": 0.95,
+        "vector_distance": 0.13,
+        "join_verified": True,
+        "rationale": "合成字段值已核对",
+    }
+    rows["semantic_fks"][0].update(evidence)
+    document = assemble_export_document(
+        rows,
+        dialect_by_db_name={"retail": "sqlite"},
+        sql_column_resolver=lambda _sql, _db: [],
+    )
+    native = yaml.safe_dump(document.model_dump(mode="python"), allow_unicode=True)
+
+    restored = yaml.safe_load(
+        convert_ossie_to_semanexus(convert_semanexus_to_ossie(native))
+    )
+
+    [fk] = restored["semantic_layer"]["semantic_fks"]
+    assert {key: fk[key] for key in evidence} == evidence
+    assert fk["use_in_join_paths"] is False
+
+
 def test_assemble_export_document_keeps_term_generation_provenance() -> None:
     rows = _export_rows()
     rows["terms"][0]["generation_status"] = "fallback"

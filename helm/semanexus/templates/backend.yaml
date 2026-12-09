@@ -66,6 +66,7 @@ spec:
         {{- include "semanexus.waitForDeps" . | nindent 8 }}
         {{- include "semanexus.waitForCatalogSchema" . | nindent 8 }}
         {{- include "semanexus.waitForSchema" . | nindent 8 }}
+        {{- include "semanexus.waitForFrontendColumns" . | nindent 8 }}
       containers:
         - name: backend
           image: "{{ include "semanexus.image" .Values.backend.image }}"

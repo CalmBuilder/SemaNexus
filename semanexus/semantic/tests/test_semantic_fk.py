@@ -11,17 +11,24 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Any, Literal
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
 
+from semanexus.dal.attributes import SemanticFkEvidence
 from semanexus.semantic import semantic_fk
 from semanexus.semantic.embed import _build_rows
-from semanexus.semantic.models import SemanticFkJoinDefaultSelection
+from semanexus.semantic.language import compilation_language
+from semanexus.semantic.models import (
+    FkHitSelection,
+    SemanticFkJoinDefaultSelection,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -360,6 +367,28 @@ def test_a_capped_count_backs_the_pick_but_not_its_chance_check(
 
     assert selected == ("player-id" if taken else None)
     beats.assert_not_called()
+
+
+def test_a_pick_backed_by_a_capped_count_records_no_containment() -> None:
+    keys = _keys([_key_row("player-id", "table-2", [f"aa{i:02d}" for i in range(20)])])
+    values = ["actama99", "adairbi99"]
+    trace = semantic_fk._Trace()
+    with patch(
+        "semanexus.semantic.semantic_fk._full_counts",
+        return_value=semantic_fk._Counts(950, 1000, complete=False),
+    ):
+        selected = semantic_fk._confirm_by_values(
+            _fk_column(values),
+            values,
+            [_hit("player-id", "table-2")],
+            "player-id",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "player-id"
+    assert trace.method == "value_confirmed"
+    assert trace.containment is None
 
 
 def test_pick_beyond_the_stored_values_is_decided_by_the_full_columns() -> None:
@@ -1156,6 +1185,44 @@ def test_guard_reads_the_range_of_a_numeric_fk(
     assert judge.called is judged
 
 
+def test_an_edge_the_meaning_keeps_is_traced_as_meaning_judged() -> None:
+    keys = _guard_keys(
+        pd.DataFrame({"low": [203], "high": [205]}), pd.DataFrame({"held": [3]})
+    )
+    trace = semantic_fk._Trace(
+        method="value_confirmed",
+        containment=1.0,
+        vector_distance=0.2,
+        join_verified=True,
+        rationale="the pick's reason",
+    )
+
+    with patch(
+        "semanexus.semantic.semantic_fk._judge_by_meaning",
+        return_value=(True, " a category row per value "),
+    ):
+        assert semantic_fk._passes_coincidence_guard(
+            keys, _fk_column([203, 205], name="prod_category_id"), "attr", trace=trace
+        )
+
+    assert trace.evidence() == SemanticFkEvidence(
+        method="meaning_judged",
+        containment=1.0,
+        vector_distance=0.2,
+        join_verified=True,
+        rationale="a category row per value",
+    )
+
+
+def test_an_edge_whose_names_share_a_word_keeps_its_traced_method() -> None:
+    trace = semantic_fk._Trace(method="value_confirmed", rationale="pick")
+
+    assert semantic_fk._passes_coincidence_guard(
+        _guard_keys(), _fk_column([1]), "attr", trace=trace
+    )
+    assert (trace.method, trace.rationale) == ("value_confirmed", "pick")
+
+
 def test_guard_passes_when_the_range_query_fails() -> None:
     keys = _guard_keys(RuntimeError("bad"))
     col = _fk_column([1], name="prod_category_id")
@@ -1557,7 +1624,11 @@ def test_resolution_always_normalizes_join_defaults() -> None:
 
 
 def _run_inferred_resolution(
-    *, join_ok: bool, prevented: bool = False, guard_ok: bool = True
+    *,
+    join_ok: bool,
+    prevented: bool = False,
+    guard_ok: bool = True,
+    resolve: Callable[..., str] | None = None,
 ) -> tuple[int, MagicMock, MagicMock, MagicMock]:
     candidates = [{"id": "col-1", "name": "customer_ref", "table_name": "orders"}]
     with (
@@ -1585,7 +1656,11 @@ def _run_inferred_resolution(
             "semanexus.semantic.semantic_fk.fetch_value_key_candidates",
             return_value=[],
         ),
-        patch("semanexus.semantic.semantic_fk._resolve_via_vdb", return_value="attr"),
+        patch(
+            "semanexus.semantic.semantic_fk._resolve_via_vdb",
+            return_value="attr",
+            side_effect=resolve,
+        ),
         patch(
             "semanexus.semantic.semantic_fk._join_returns_rows",
             return_value=join_ok,
@@ -1611,7 +1686,7 @@ def test_inferred_fk_is_stored_when_the_join_returns_rows() -> None:
 
     assert created == 1
     join.assert_called_once()
-    merge.assert_called_once_with("col-1", "attr")
+    merge.assert_called_once_with("col-1", "attr", None)
 
 
 def test_inferred_fk_is_dropped_when_the_join_returns_nothing() -> None:
@@ -1638,7 +1713,7 @@ def test_prevented_db_queries_store_the_pick_without_validation() -> None:
     assert created == 1
     resolve_connector.assert_not_called()
     join.assert_not_called()
-    merge.assert_called_once_with("col-1", "attr")
+    merge.assert_called_once_with("col-1", "attr", None)
 
 
 @pytest.mark.parametrize(
@@ -1676,7 +1751,9 @@ def test_declared_fk_is_trusted_without_a_join(name: str, target: str) -> None:
     ):
         assert semantic_fk.resolve_semantic_fks("database") == 1
 
-    merge.assert_called_once_with("col-1", "attr")
+    merge.assert_called_once_with(
+        "col-1", "attr", SemanticFkEvidence(method="declared")
+    )
     join.assert_not_called()
 
 
@@ -1766,3 +1843,299 @@ def test_build_retriever_reads_embed_settings_when_called(
         ),
     )
     assert semantic_fk._build_retriever("db") is not None
+
+
+# --------------------------------------------------------------------------
+# Evidence recorded on each resolution path
+# --------------------------------------------------------------------------
+
+
+def _llm_answers(
+    *selections: FkHitSelection,
+) -> tuple[AbstractContextManager[Any], AbstractContextManager[Any]]:
+    """Patch the model so successive picks return *selections* in order."""
+    return (
+        patch("semanexus.semantic.semantic_fk.get_llm_client"),
+        patch(
+            "semanexus.semantic.semantic_fk.invoke_with_structured_output",
+            side_effect=list(selections),
+        ),
+    )
+
+
+def test_unchecked_pick_records_llm_pick_with_distance_and_reason() -> None:
+    trace = semantic_fk._Trace()
+    client, invoke = _llm_answers(
+        FkHitSelection(selected_id="picked", rationale="  name and type match ")
+    )
+    with client, invoke:
+        selected = semantic_fk._resolve_via_vdb(
+            _fk_column([100, 101]),
+            _retriever(_hit("picked", "table-2", score=0.25)),
+            "database",
+            trace=trace,
+        )
+
+    assert selected == "picked"
+    assert trace.evidence() == SemanticFkEvidence(
+        method="llm_pick", vector_distance=0.25, rationale="name and type match"
+    )
+
+
+def test_confirmed_pick_records_containment_and_keeps_the_reason() -> None:
+    keys = _keys([_key_row("picked", "table-2", [100, 101, 102])])
+    trace = semantic_fk._Trace()
+    client, invoke = _llm_answers(
+        FkHitSelection(selected_id="picked", rationale="references the key")
+    )
+    with client, invoke:
+        selected = semantic_fk._resolve_via_vdb(
+            _fk_column([100, 102]),
+            _retriever(_hit("picked", "table-2", score=0.4)),
+            "database",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "picked"
+    assert trace.evidence() == SemanticFkEvidence(
+        method="value_confirmed",
+        containment=1.0,
+        vector_distance=0.4,
+        rationale="references the key",
+    )
+
+
+def test_a_hit_confirmed_instead_of_the_pick_drops_the_pick_s_reason() -> None:
+    keys = _keys(
+        [
+            _key_row("picked", "table-2", [900, 901]),
+            _key_row("near", "table-4", [100, 101, 102]),
+        ]
+    )
+    trace = semantic_fk._Trace()
+    client, invoke = _llm_answers(
+        FkHitSelection(selected_id="picked", rationale="argues for picked")
+    )
+    with (
+        client,
+        invoke,
+        patch(
+            "semanexus.semantic.semantic_fk._full_counts",
+            return_value=semantic_fk._Counts(19, 20),
+        ),
+    ):
+        selected = semantic_fk._resolve_via_vdb(
+            _fk_column([100, 101]),
+            _retriever(
+                _hit("picked", "table-2", score=0.1),
+                _hit("near", "table-4", score=0.3),
+            ),
+            "database",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "near"
+    assert trace.evidence() == SemanticFkEvidence(
+        method="value_confirmed", containment=0.95, vector_distance=0.3
+    )
+
+
+def test_a_pick_confirmed_over_the_full_columns_records_their_share() -> None:
+    """The stored values are cut at the key's lowest 20, so the full count decides."""
+    keys = _keys([_key_row("picked", "table-2", list(range(2, 42, 2)))])
+    trace = semantic_fk._Trace()
+    with patch(
+        "semanexus.semantic.semantic_fk._full_counts",
+        return_value=semantic_fk._Counts(47, 50),
+    ):
+        selected = semantic_fk._confirm_by_values(
+            _fk_column([3, 4, 30], name="customer_id"),
+            [3, 4, 30],
+            [_hit("picked", "table-2", score=0.2)],
+            "picked",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "picked"
+    assert trace.method == "value_confirmed"
+    assert trace.containment == pytest.approx(0.94)
+    assert trace.vector_distance == 0.2
+
+
+def test_a_pick_kept_by_the_chance_check_records_its_low_share() -> None:
+    keys = _keys([_key_row("case-id", "table-2", list(range(2, 42, 2)))])
+    trace = semantic_fk._Trace()
+    with (
+        patch(
+            "semanexus.semantic.semantic_fk._full_counts",
+            return_value=semantic_fk._Counts(30, 100),
+        ),
+        patch("semanexus.semantic.semantic_fk._beats_chance", return_value=True),
+    ):
+        selected = semantic_fk._confirm_by_values(
+            _fk_column([3, 4, 30], name="case_id"),
+            [3, 4, 30],
+            [_hit("case-id", "table-2", score=0.2)],
+            "case-id",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "case-id"
+    assert trace.method == "value_confirmed"
+    assert trace.containment == pytest.approx(0.3)
+
+
+def test_value_only_match_records_its_share_and_its_own_reason() -> None:
+    keys = _keys(
+        [
+            _key_row("vector-hit", "table-2", [900, 901]),
+            _key_row("holder", "table-3", [1000, 1001, 1002, 1003]),
+        ]
+    )
+    trace = semantic_fk._Trace()
+    client, invoke = _llm_answers(
+        FkHitSelection(selected_id="vector-hit", rationale="looks like it"),
+        FkHitSelection(selected_id="holder", rationale="holds every value"),
+    )
+    with client, invoke:
+        selected = semantic_fk._resolve_via_vdb(
+            _fk_column([1000, 1003]),
+            _retriever(_hit("vector-hit", "table-2", score=0.2)),
+            "database",
+            keys,
+            trace=trace,
+        )
+
+    assert selected == "holder"
+    assert trace.evidence() == SemanticFkEvidence(
+        method="value_match", containment=1.0, rationale="holds every value"
+    )
+
+
+def test_an_ambiguous_column_confirming_the_pick_keeps_its_distance() -> None:
+    keys = _keys([_key_row("comments-id", "table-2", list(range(1, 21)))])
+    column = _fk_column([1, 2, 3, 5, 8], name="VoteTypeId")
+    trace = semantic_fk._Trace()
+
+    selected = semantic_fk._confirm_by_values(
+        column,
+        [1, 2, 3, 5, 8],
+        [_hit("comments-id", "table-2", score=0.1)],
+        "comments-id",
+        keys,
+        trace=trace,
+    )
+
+    assert selected == "comments-id"
+    assert trace.vector_distance == 0.1
+
+
+def test_an_empty_trace_has_no_evidence() -> None:
+    assert semantic_fk._Trace().evidence() is None
+
+
+def _tracing(**fields: Any) -> Callable[..., str]:
+    def resolve(*_args: Any, trace: semantic_fk._Trace, **_kwargs: Any) -> str:
+        for name, value in fields.items():
+            setattr(trace, name, value)
+        return "attr"
+
+    return resolve
+
+
+def test_an_unvalidated_fk_is_stored_with_the_evidence_its_resolution_traced() -> None:
+    created, _connector, join, merge = _run_inferred_resolution(
+        join_ok=False,
+        prevented=True,
+        resolve=_tracing(
+            method="llm_pick", vector_distance=0.2, rationale="named after the key"
+        ),
+    )
+
+    assert created == 1
+    join.assert_not_called()
+    merge.assert_called_once_with(
+        "col-1",
+        "attr",
+        SemanticFkEvidence(
+            method="llm_pick", vector_distance=0.2, rationale="named after the key"
+        ),
+    )
+
+
+def test_an_inferred_fk_whose_join_returned_rows_records_it() -> None:
+    created, _connector, _join, merge = _run_inferred_resolution(
+        join_ok=True,
+        resolve=_tracing(method="value_confirmed", containment=0.9),
+    )
+
+    assert created == 1
+    merge.assert_called_once_with(
+        "col-1",
+        "attr",
+        SemanticFkEvidence(
+            method="value_confirmed", containment=0.9, join_verified=True
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "instruction"),
+    [("zh-CN", "请用简体中文填写 rationale"), ("en", "Write the rationale in English")],
+)
+def test_inferred_fk_worker_keeps_compilation_language(
+    language: Literal["zh-CN", "en"], instruction: str
+) -> None:
+    def resolve(
+        col: dict[str, Any], *_args: Any, trace: semantic_fk._Trace, **_kwargs: Any
+    ) -> str | None:
+        return semantic_fk._llm_pick_hit(
+            col, [_hit("attr", "other-table")], trace=trace
+        )
+
+    with (
+        compilation_language(language),
+        patch("semanexus.semantic.semantic_fk.get_llm_client"),
+        patch(
+            "semanexus.semantic.semantic_fk.invoke_with_structured_output",
+            return_value=FkHitSelection(selected_id="attr", rationale="关系理由"),
+        ) as invoke,
+    ):
+        created, _, _, _ = _run_inferred_resolution(
+            join_ok=False, prevented=True, resolve=resolve
+        )
+
+    assert created == 1
+    assert instruction in invoke.call_args.args[1][0].content
+
+
+@pytest.mark.parametrize(
+    ("language", "instruction"),
+    [("zh-CN", "请用简体中文填写 rationale"), ("en", "Write the rationale in English")],
+)
+def test_meaning_judgement_requests_the_configured_rationale_language(
+    language: Literal["zh-CN", "en"], instruction: str
+) -> None:
+    with (
+        compilation_language(language),
+        patch(
+            "semanexus.semantic.semantic_fk.fetch_attr_column_contexts", return_value={}
+        ),
+        patch("semanexus.semantic.semantic_fk.get_llm_client"),
+        patch(
+            "semanexus.semantic.semantic_fk.invoke_with_structured_output",
+            return_value=semantic_fk.FkMeaningJudgement(
+                references=True, rationale="理由"
+            ),
+        ) as invoke,
+    ):
+        accepted, _ = semantic_fk._judge_by_meaning(
+            _fk_column([1]), "attr", {"table_name": "customers", "column_name": "id"}
+        )
+
+    assert accepted
+    assert instruction in invoke.call_args.args[1][0].content
