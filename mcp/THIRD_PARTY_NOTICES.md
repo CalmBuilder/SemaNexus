@@ -23,6 +23,7 @@ build artifact — see `pyproject.toml`, `frontend/package.json`, and the
 | Component | Version | License | Project URL |
 | --- | --- | --- | --- |
 | Alembic | >=1.19.1 | MIT | https://github.com/sqlalchemy/alembic |
+| azure-identity (optional Fabric connector) | >=1.27.0 | MIT | https://github.com/Azure/azure-sdk-for-python |
 | semanexus-ossie-converter | 0.1.5 | Apache-2.0 | https://github.com/CalmBuilder/semanexus-ossie-converter |
 | cryptography | >=50.0.1 | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography |
 | databricks-sql-connector (`databricks-sql-connector[pyarrow]`) | >=4.4.0 | Apache-2.0 | https://github.com/databricks/databricks-sql-python |
@@ -38,10 +39,12 @@ build artifact — see `pyproject.toml`, `frontend/package.json`, and the
 | mysql-connector-python | >=26.7.0 | GPL-2.0 with Universal FOSS Exception — see note below | https://github.com/mysql/mysql-connector-python |
 | NumPy | >=2.5.2 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://github.com/numpy/numpy |
 | openai | >=2.44.0,<3 | Apache-2.0 | https://github.com/openai/openai-python |
+| oracledb | >=26.1.0 | UPL-1.0 OR Apache-2.0 | https://github.com/oracle/python-oracledb |
 | pandas | >=2.3.3,<3 | BSD-3-Clause | https://github.com/pandas-dev/pandas |
 | psycopg (`psycopg[binary]`) | >=3.3.4 | LGPL-3.0-only — see note below | https://github.com/psycopg/psycopg |
 | psycopg-pool | >=3.3.1 | LGPL-3.0-only | https://github.com/psycopg/psycopg |
 | pure-sasl | >=0.6.2 | MIT | https://github.com/thobbs/pure-sasl |
+| pyodbc (optional Fabric connector) | >=5.3.0 | MIT-0 | https://github.com/mkleehammer/pyodbc |
 | Pydantic | >=2.13.5 | MIT | https://github.com/pydantic/pydantic |
 | pyheavydb | >=8.0.1.post1 | Apache-2.0 | https://github.com/heavyai/pyheavydb |
 | PyHive (`pyhive[hive-pure-sasl]`) | >=0.7.0 | Apache-2.0 | https://github.com/dropbox/PyHive |
@@ -86,6 +89,8 @@ licenses such as Apache-2.0. It is used unmodified.
 copyright, license, and notice files. `kumo-relational-engine`
 bundles Mermaid (MIT); its license text ships in the wheel as
 `kumo_relational_engine/rfm/assets/MERMAID_LICENSE`.
+
+The optional `fabric` extra installs `azure-identity` and `pyodbc`; its dependencies `azure-core`, `msal` and `msal-extensions` use the MIT license. The extra is not installed by default.
 
 ### Backend development dependencies (not redistributed)
 
@@ -219,3 +224,6 @@ The tables above list the **direct** dependencies declared in
 closure. When adding, removing, or upgrading a direct dependency, update
 the corresponding row in the same change. For the resolved closure and its
 pinned versions, see `uv.lock` and `frontend/pnpm-lock.yaml`.
+
+- **UPL-1.0** — https://opensource.org/license/upl
+- **MIT-0** — https://spdx.org/licenses/MIT-0.html

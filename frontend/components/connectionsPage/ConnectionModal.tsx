@@ -8,7 +8,7 @@
 
 import { useI18n } from '@/i18n';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { connectionsApi } from '@/api/connections';
 import { ModalWithSteps, type StepperFooterAction } from '@/common/modal';
 import { ConnectionConnectStep } from '@/components/connectionsPage/steps/ConnectionConnectStep';
@@ -37,6 +37,8 @@ const SCHEMA_SELECTION_TYPES: ReadonlySet<ConnectionType> = new Set([
 	ConnectionType.SNOWFLAKE,
 	ConnectionType.KYUUBI,
 	ConnectionType.TRINO,
+	ConnectionType.FABRIC,
+	ConnectionType.ORACLE,
 ]);
 
 type FieldValues = Partial<Record<ConnectionFieldKey, string>>;
@@ -51,11 +53,20 @@ const defaultFieldValues = (type: ConnectionType): FieldValues =>
 /** The form stores every value as a string; a checkbox is 'true'/''. */
 const toFieldValue = (raw: unknown): string => {
 	if (typeof raw === 'boolean') return raw ? 'true' : '';
+	if (typeof raw === 'number' && Number.isFinite(raw)) return String(raw);
 	if (Array.isArray(raw)) {
 		return raw.filter((value): value is string => typeof value === 'string').join('\n');
 	}
 	return typeof raw === 'string' ? raw : '';
 };
+
+/**
+ * A checkbox's stored value as 'true'/''. A connection saved through the API
+ * can hold a flag as a string ('1', 'yes', 'TRUE'), which the backend reads as
+ * on; reading only `true` here would untick it and turn it off on save.
+ */
+const toBooleanFieldValue = (raw: unknown): string =>
+	raw === true || ['1', 'true', 'yes'].includes(String(raw).trim().toLowerCase()) ? 'true' : '';
 
 const toFieldValues = (params: ConnectionParams): FieldValues => {
 	const stored = params as Record<string, unknown>;
@@ -74,7 +85,9 @@ const toFieldValues = (params: ConnectionParams): FieldValues => {
 				field.key,
 				normalized[field.key] == null
 					? (field.defaultValue ?? '')
-					: toFieldValue(normalized[field.key]),
+					: field.boolean
+						? toBooleanFieldValue(normalized[field.key])
+						: toFieldValue(normalized[field.key]),
 			]),
 	);
 };
@@ -101,6 +114,7 @@ export const ConnectionModal = ({
 
 	const [loading, setLoading] = useState(false);
 	const [testingConnection, setTestingConnection] = useState(false);
+	const testRevisionRef = useRef(0);
 	const [isConnectionTested, setIsConnectionTested] = useState(false);
 	const [testSuccessMessage, setTestSuccessMessage] = useState<string | null>(null);
 	const [activeStep, setActiveStep] = useState(0);
@@ -242,6 +256,7 @@ export const ConnectionModal = ({
 	}, [initialSchemas]);
 
 	const handleSelectType = (type: ConnectionType): void => {
+		testRevisionRef.current += 1;
 		setConnectionType(type);
 		setValues(defaultFieldValues(type));
 		setAlert(null);
@@ -252,6 +267,7 @@ export const ConnectionModal = ({
 	};
 
 	const handleFieldChange = (key: ConnectionFieldKey, value: string): void => {
+		testRevisionRef.current += 1;
 		setValues((prev) => ({ ...prev, [key]: value }));
 		setIsConnectionTested(false);
 		setTestSuccessMessage(null);
@@ -261,6 +277,7 @@ export const ConnectionModal = ({
 	};
 
 	const handleTestConnection = useCallback(async (): Promise<void> => {
+		const testRevision = testRevisionRef.current;
 		setTestingConnection(true);
 		setAlert(null);
 		setTestSuccessMessage(null);
@@ -270,6 +287,7 @@ export const ConnectionModal = ({
 			connection?.database_name,
 		);
 		setTestingConnection(false);
+		if (testRevision !== testRevisionRef.current) return;
 
 		if ('error' in res && res.error) {
 			setIsConnectionTested(false);
@@ -350,7 +368,9 @@ export const ConnectionModal = ({
 				return (
 					<div className="flex flex-col gap-2">
 						<p className="px-2 text-xs text-secondary dark:text-zinc-400">
-							{t('Leave empty to ingest all schemas.')}
+							{connectionType === ConnectionType.ORACLE
+								? t('Leave empty to ingest only the connecting user’s own schema.')
+								: t('Leave empty to ingest all schemas.')}
 						</p>
 						<ConnectionSelectDataStep
 							availableDatabases={availableSchemas}

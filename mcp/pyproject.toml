@@ -13,7 +13,7 @@
 
 [project]
 name = "semanexus-mcp"
-version = "0.2.4"
+version = "0.2.5"
 description = "MCP server exposing the SemaNexus semantic layer to agent harnesses"
 readme = "README.md"
 requires-python = ">=3.11"

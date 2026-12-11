@@ -30,6 +30,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 - **统一含义**。为指标、实体和关系提供业务解释，协调各系统中不一致的定义。
 - **验证**。用真实问题检验初稿，对照目录和已检索的定义检查查询，并随回答返回 SQL 和执行步骤。
 - **提供上下文**。通过 MCP、命令行和 API 接入智能体。
+- **连接数据**。支持 PostgreSQL、MySQL、Oracle Database、Microsoft Fabric 等数据源；连接条件和可选驱动见[数据连接说明](./docs/connections.md)。
 - **持续改进**。把经过认证的修正和使用经验反馈到本体。
 
 当问题多样或有歧义、数据跨多个来源、不同系统的定义有冲突、多个团队需要复用含义，或用户只知道业务术语而不知道数据位置时，本体尤其有帮助。如果只有一个建模完善的数据源和一组固定问题，直接使用 SQL 也可能已经足够。
@@ -255,7 +256,7 @@ for line in response.iter_lines(decode_unicode=True):
 
 #### 数据源
 
-支持 PostgreSQL、MySQL、Databricks、Snowflake、ClickHouse、Trino、Google BigQuery、Apache Kyuubi、HeavyDB、DuckDB 和 SQLite。可通过「设置 → 连接」添加，也可填写 `CONNECTION_STRINGS`。连接 URL、数据范围与凭据存储见 [docs/connections.md](./docs/connections.md)。
+支持 PostgreSQL、MySQL、Oracle Database、Microsoft Fabric、Databricks、Snowflake、ClickHouse、Trino、Google BigQuery、Apache Kyuubi、HeavyDB、DuckDB 和 SQLite。多数连接可通过「设置 → 连接」添加，也可填写 `CONNECTION_STRINGS`；DuckDB 和 SQLite 当前仅支持连接字符串。Fabric 需要额外驱动。连接 URL、数据范围与凭据存储见 [docs/connections.md](./docs/connections.md)。
 
 #### 模型
 
@@ -655,10 +656,12 @@ in the [OpenAPI spec](./docs/openapi/semanexus-api.json).
 
 ### Sources
 
-SemaNexus connects to 11 engines:
+SemaNexus connects to 13 engines:
 
 - PostgreSQL
 - MySQL
+- Oracle Database
+- Microsoft Fabric (optional drivers)
 - Databricks
 - Snowflake
 - ClickHouse
@@ -669,9 +672,10 @@ SemaNexus connects to 11 engines:
 - DuckDB
 - SQLite
 
-Add connections under **Settings → Connections**, or list them in
-`CONNECTION_STRINGS`. See [docs/connections.md](./docs/connections.md) for
-URL schemes, scoping, and credential storage.
+Add supported connections under **Settings → Connections**, or list them in
+`CONNECTION_STRINGS`. DuckDB and SQLite currently use connection strings only;
+Fabric requires optional drivers. See [docs/connections.md](./docs/connections.md)
+for URL schemes, scoping, and credential storage.
 
 ### Models
 

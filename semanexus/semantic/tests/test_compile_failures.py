@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import semanexus.semantic.compile as compile_mod
+from semanexus.dal.attributes import SemanticFkEvidence
 from semanexus.semantic import pipeline, semantic_fk, unmatched_fks
 from semanexus.semantic.models import ProcessTableResult
 from semanexus.semantic.pipeline import TableCompilationError
@@ -149,7 +150,7 @@ def test_fk_stages_skip_tables_that_failed_compilation(
     resolve_candidates.assert_called_once_with("wwi", excluded_table_ids=excluded)
     attach_candidates.assert_called_once_with("wwi", excluded_table_ids=excluded)
     write_edge.assert_called_once_with(
-        "healthy", "attr", semantic_fk.SemanticFkEvidence(method="declared")
+        "healthy", "attr", SemanticFkEvidence(method="declared")
     )
     assert attached == ["healthy"]
 

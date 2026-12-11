@@ -6,7 +6,7 @@
 
 [project]
 name = "semanexus-server"
-version = "0.2.4"
+version = "0.2.5"
 description = "SemaNexus semantic layer, ingestion service, and query API"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -62,10 +62,15 @@ dependencies = [
     "regex>=2026.7.19",
     "google-cloud-bigquery>=3.30.0",
     "semanexus-ossie-converter @ git+https://github.com/CalmBuilder/semanexus-ossie-converter.git@v0.1.5",
+    "oracledb>=26.1.0",
 ]
 
 [project.optional-dependencies]
 kumo = ["kumo-relational-client[relational]>=1.0.0,<2"]
+fabric = [
+    "azure-identity>=1.27.0",
+    "pyodbc>=5.3.0",
+]
 
 [build-system]
 requires = ["hatchling"]

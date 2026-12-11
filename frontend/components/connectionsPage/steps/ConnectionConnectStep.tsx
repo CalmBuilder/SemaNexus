@@ -166,10 +166,32 @@ export const ConnectionConnectStep = ({
 									className={`${inputClassName} file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1 file:text-sm dark:file:bg-zinc-800 dark:file:text-body`}
 								/>
 								{encoded !== '' && (
-									<span className="text-xs text-secondary dark:text-zinc-400">
+									<span className="flex items-center gap-2 text-xs text-secondary dark:text-zinc-400">
 										{t('Loaded {size} KB', {
 											size: Math.round((encoded.length * 3) / 4 / 1024),
 										})}
+										{field.optional && (
+											// An edit form restores the saved file with the input
+											// itself empty, so leaving the input alone keeps it;
+											// this is the only way back to no file.
+											<Button
+												theme={ButtonTheme.Minimal}
+												size={Size.SMALL}
+												type="button"
+												onClick={({ currentTarget }) => {
+													const input = currentTarget
+														.closest('label')
+														?.querySelector<HTMLInputElement>(
+															'input[type="file"]',
+														);
+													if (input) input.value = '';
+													onFieldChange(field.key, '');
+												}}
+												data-testid={`connection-field-${field.key}-remove`}
+											>
+												{t('Remove')}
+											</Button>
+										)}
 									</span>
 								)}
 								{field.hint != null && (

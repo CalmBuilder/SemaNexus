@@ -25,16 +25,35 @@ describe('backend proxy', () => {
 			expect.stringContaining('/api/model/import?replace=true'),
 			expect.objectContaining({
 				method: 'POST',
-				body: 'data_layer: {}',
 				headers: expect.objectContaining({ 'x-semanexus-user-id': 'authenticated-user' }),
 			}),
 		);
+		const init = fetchBackend.mock.calls[0][1];
+		expect(new TextDecoder().decode(init.body)).toBe('data_layer: {}');
 		expect(response.status).toBe(503);
 		expect(response.headers.get('retry-after')).toBe('5');
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 		expect(await response.json()).toEqual({
 			detail: 'Another model import is still in progress',
 		});
+	});
+
+	it('forwards uploaded bytes without corrupting them', async () => {
+		const fetchBackend = vi.fn().mockResolvedValue(new Response('{}'));
+		vi.stubGlobal('fetch', fetchBackend);
+		const bytes = new Uint8Array([0x00, 0x80, 0xff, 0x61, 0x0a]);
+		const request = new Request('http://localhost:3000/api/conversation-uploads', {
+			method: 'POST',
+			headers: { 'content-type': 'multipart/form-data; boundary=synthetic' },
+			body: bytes,
+		});
+
+		await proxyToBackend(request, { userId: 'authenticated-user' });
+
+		const init = fetchBackend.mock.calls[0][1];
+		expect([...new Uint8Array(init.body)]).toEqual([...bytes]);
+		expect(init.headers['Content-Type']).toBe('multipart/form-data; boundary=synthetic');
+		expect(init.headers['x-semanexus-user-id']).toBe('authenticated-user');
 	});
 
 	it('preserves structured model conflicts and their status', async () => {

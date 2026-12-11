@@ -33,6 +33,9 @@ from semanexus.catalog.model import CatalogNode
 from semanexus.catalog.store.queries import add_query
 from semanexus.dal import schema as s
 from semanexus.dal import session
+from semanexus.dal.column_attribute_reviews import (
+    mark_column_reviews_of_attributes,
+)
 from semanexus.dal.custom_analyses import (
     detach_existing_sql_edges as detach_ca_sql_edges,
 )
@@ -2608,6 +2611,8 @@ def _import_column_attributes(
 
     _link(s.column__has_attribute, has_attribute_rows)
     _link(s.column_attribute__term, property_of_rows)
+    # A refresh would not reach a relinked attribute: its catalog is unchanged.
+    mark_column_reviews_of_attributes(changed)
 
 
 _SEMANTIC_FK_EVIDENCE = (

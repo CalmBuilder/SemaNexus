@@ -748,7 +748,10 @@ def build_denials(
     adjudication pass, which already emits ``contradicts``. No new machinery
     downstream.
     """
-    from semanexus.conversations.semantic.extract import NodeDraft
+    from semanexus.conversations.semantic.extract import (
+        DescriptionSource,
+        NodeDraft,
+    )
     from semanexus.utils.llm_invoke import (
         get_llm_client,
         invoke_with_structured_output,
@@ -867,6 +870,18 @@ def build_denials(
             )
             continue
 
+        description = result.description.strip()
+        # Written with the claim's and the taken statements' descriptions in
+        # view, so it can carry their words as well as the denying turn's.
+        written_from = {item.turn_index}
+        for shown in (claim, *taken):
+            written_from |= {
+                index
+                for source in shown.description_sources
+                for index in source.turn_indexes
+            }
+            if shown.description and not shown.description_sources:
+                written_from |= shown.turn_indexes
         built.append(
             NodeDraft(
                 name=result.name.strip(),
@@ -875,7 +890,12 @@ def build_denials(
                 # a reading and not an event: it has no value to track over time
                 # and nothing happened on a date.
                 kinds=["fact"],
-                description=result.description.strip(),
+                description=description,
+                description_sources=(
+                    [DescriptionSource(description, tuple(sorted(written_from)))]
+                    if description
+                    else []
+                ),
                 key=claim.key,
                 value=result.value.strip() if claim.key else "",
                 turn_indexes={item.turn_index},

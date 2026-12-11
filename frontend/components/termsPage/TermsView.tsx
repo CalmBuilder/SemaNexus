@@ -800,6 +800,7 @@ export const TermsView = () => {
 					? {
 							...attr,
 							certified: res.data.certified,
+							review_status: res.data.review_status,
 						}
 					: attr,
 			),
@@ -845,7 +846,13 @@ export const TermsView = () => {
 			record(`column:${rowId}`, certified);
 			setColumnAttrs((prev) =>
 				prev.map((attr) =>
-					attr.id === rowId ? { ...attr, certified: res.data.certified } : attr,
+					attr.id === rowId
+						? {
+								...attr,
+								certified: res.data.certified,
+								review_status: res.data.review_status,
+							}
+						: attr,
 				),
 			);
 			applyTermCertification(focusId, res.term_certification);
@@ -1004,6 +1011,22 @@ export const TermsView = () => {
 						body: attr.description ?? '',
 						editable: true,
 					},
+					...(attr.review_status === 'incompatible'
+						? [
+								{
+									type: ComposerSectionKind.TEXT_CARD as const,
+									id: 'review-status',
+									title: t('Source schema changed'),
+									body: primaryColumn
+										? t(
+												'A column this attribute was certified against was renamed, retyped, moved or relinked, or its source was reset. Check it against the current schema, then certify it again.',
+											)
+										: t(
+												'This attribute is no longer linked to a column: the source dropped or renamed it, or a model import removed the link. Link it again by re-ingesting or compiling the source, or importing a model that declares it, then certify it again.',
+											),
+								},
+							]
+						: []),
 					{
 						type: ComposerSectionKind.TAG_LIST,
 						id: 'sample_values',
@@ -1123,7 +1146,7 @@ export const TermsView = () => {
 								{
 									type: ComposerSectionKind.TEXT_CARD as const,
 									id: 'review-status',
-									title: t('Source schema changed'),
+									title: t(t('Source schema changed')),
 									body: t(
 										'This definition is unavailable to the query agent. Check the SQL against the current schema, then certify it again.',
 									),

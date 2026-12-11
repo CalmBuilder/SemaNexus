@@ -43,6 +43,8 @@ logger = logging.getLogger(__name__)
 
 _INVALID = {"unnamed", "unknown", "none", ""}
 _COLUMN_BATCH_SIZE = 20
+# Reasoning models may use part of this budget before producing structured JSON.
+_STRUCTURED_MAX_TOKENS = 8192
 
 
 def _table_reference(table: dict[str, Any]) -> str:
@@ -275,6 +277,34 @@ def _sanitize_result(
     return table_result
 
 
+def _column_reference(value: str, allowed: set[str]) -> str:
+    """Accept a copied prompt prefix only when it resolves to an exact column.
+
+    A physical column can itself start with this prefix, so exact names win.
+    Unknown or ambiguous references remain unchanged for normal validation.
+    """
+    if value in allowed:
+        return value
+    prefix = "source_column="
+    if value.startswith(prefix) and value[len(prefix) :] in allowed:
+        return value[len(prefix) :]
+    return value
+
+
+def _normalize_term_column_references(
+    result: RawTableTermsResult, specs: list[ColumnAttributeSpec]
+) -> None:
+    allowed = {spec.source_column for spec in specs}
+    for term in result.terms:
+        term.group_columns = [
+            _column_reference(name, allowed) for name in term.group_columns
+        ]
+        for attribute in term.attributes:
+            attribute.source_column = _column_reference(
+                attribute.source_column, allowed
+            )
+
+
 def generate_column_display_names(
     table_name: str,
     term_name: str,
@@ -295,12 +325,13 @@ def generate_column_display_names(
             spec.source_column: spec
             for spec in specs[start : start + _COLUMN_BATCH_SIZE]
         }
+        allowed = set(pending)
         for _ in range(attempts):
             if not pending:
                 break
             evidence = "\n".join(_format_spec_line(spec) for spec in pending.values())
             result = invoke_with_structured_output(
-                get_llm_client(temperature=0.0, max_tokens=4096),
+                get_llm_client(temperature=0.0, max_tokens=_STRUCTURED_MAX_TOKENS),
                 [
                     SystemMessage(content=system),
                     HumanMessage(
@@ -311,11 +342,12 @@ def generate_column_display_names(
             )
             if result:
                 for attribute in result.attributes:
-                    if attribute.source_column in pending and (
+                    column = _column_reference(attribute.source_column, allowed)
+                    if column in pending and (
                         name := _generated_label(attribute.display_name)
                     ):
-                        names[attribute.source_column] = name
-                        del pending[attribute.source_column]
+                        names[column] = name
+                        del pending[column]
     return names
 
 
@@ -545,8 +577,10 @@ def extract_term(
             "其他列全部归首个术语。字段显示名会在后续按批生成。",
         )
     messages = [SystemMessage(content=system), HumanMessage(content=prompt)]
-    client = get_llm_client(temperature=0.0, max_tokens=4096)
+    client = get_llm_client(temperature=0.0, max_tokens=_STRUCTURED_MAX_TOKENS)
     result = invoke_with_structured_output(client, messages, RawTableTermsResult)
+    if result:
+        _normalize_term_column_references(result, specs)
     errors = (
         _proposal_errors(result, specs, wide=wide) if result and result.terms else []
     )
@@ -559,6 +593,7 @@ def extract_term(
             )
         retry = invoke_with_structured_output(client, messages, RawTableTermsResult)
         if retry and retry.terms:
+            _normalize_term_column_references(retry, specs)
             result = retry
     if result is None:
         return _fallback_result(table, specs, "the model returned no structured result")

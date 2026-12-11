@@ -199,16 +199,16 @@ jobs:
 
       # A skip guard naming the wrong dependency turns a suite off silently and
       # still reports green -- which is how the golden replay and the live
-      # connector tests sat unrun. Only the two live-warehouse tests
-      # requiring live Databricks or MySQL connections may skip here.
+      # connector tests sat unrun. Only the three live-warehouse tests
+      # requiring live Databricks, MySQL or Fabric connections may skip here.
       - name: Fail if the fixture-backed tests silently skipped
         run: |
           skipped=$(grep -c '^SKIPPED' "$RUNNER_TEMP/pytest-results.log" || true)
           echo "skipped: $skipped"
-          if [ "$skipped" -gt 2 ]; then
-            echo "::error::$skipped tests skipped; expected at most 2 (live" \
-                 "Databricks and MySQL). A fixture is probably unreachable, so" \
-                 "this run proved less than it appears to."
+          unexpected=$(grep '^SKIPPED' "$RUNNER_TEMP/pytest-results.log" \
+            | grep -Ev '^SKIPPED \[1\] semanexus/connectors/tests/test_(databricks|mysql|fabric)\.py:[0-9]+:' || true)
+          if [ "$skipped" -gt 3 ] || [ -n "$unexpected" ]; then
+            echo "::error::Unexpected skipped tests; a fixture may be unreachable."
             grep '^SKIPPED' "$RUNNER_TEMP/pytest-results.log" || true
             exit 1
           fi

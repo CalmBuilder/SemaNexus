@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 from semanexus.connectors.connection_string_factory import build_connection_string
 from semanexus.catalog.table_filter import FILTER_KEYS, from_connection
 from semanexus.connectors.registry import (
+    CONNECTOR_REGISTRY,
+    schema_filter,
     configured_connection_strings,
     create_connector,
     invalidate_connectors_cache,
@@ -121,9 +123,24 @@ def _ingest_scope(connection: dict[str, Any]) -> list[str]:
     re-ingest — otherwise a newly excluded table stays in the catalog and
     retrieval keeps offering it, which is exactly what the operator used the
     pattern to prevent.
+
+    A connector can add other fields through
+    :meth:`~semanexus.connectors.base.SQLDatabase.ingest_scope_terms`;
+    Oracle adds the connecting user when there is no allowlist.
+
+    The allowlist is read the way the connector receives it, blank names
+    dropped, so ``[" "]`` is no allowlist here either.
     """
-    schemas = sorted(str(schema) for schema in (connection.get("schemas") or []))
-    return schemas + [f"{key}={str(connection.get(key) or '')}" for key in FILTER_KEYS]
+    schemas = sorted(schema_filter(connection) or [])
+    scope = schemas + [f"{key}={str(connection.get(key) or '')}" for key in FILTER_KEYS]
+    # Read the type the way ``build_connection_string`` does: the create path
+    # stores it as sent, so ``"Oracle"`` is a valid Oracle connection too.
+    connector_class = CONNECTOR_REGISTRY.get(
+        str(connection.get("type") or "").strip().lower()
+    )
+    if connector_class is not None:
+        scope += connector_class.ingest_scope_terms(connection, schemas)
+    return scope
 
 
 def _refresh_connection_caches() -> None:
@@ -188,7 +205,13 @@ def test_connection(
             raise LookupError(f"No connection found for database {replacing!r}")
         if database_name != replacing:
             raise ValueError("A connection's database name cannot be changed")
-        connection = _with_stored_secrets(connection, stored)
+        stored_type = str(stored.get("type") or "").strip()
+        incoming_type = str(connection.get("type") or "").strip()
+        if incoming_type and stored_type and incoming_type != stored_type:
+            raise ValueError("A connection's type cannot be changed")
+        connection = _with_stored_secrets(
+            {**connection, "type": stored_type or incoming_type}, stored
+        )
 
     requested_schema = str(connection.get("schema") or "").strip()
 
@@ -220,6 +243,12 @@ def test_connection(
         connector.close()
 
 
+def _validate_required_fields(connection: dict[str, Any]) -> None:
+    """Reject invalid Fabric settings before they can break the registry load."""
+    if str(connection.get("type") or "").strip().lower() == "fabric":
+        build_connection_string(connection)
+
+
 def create_connection(
     *,
     connection: dict[str, Any],
@@ -238,6 +267,7 @@ def create_connection(
     # Raises InvalidTableFilterError (a ValueError) -> 422, rather than storing
     # a pattern that can never be honoured.
     from_connection(connection)
+    _validate_required_fields(connection)
 
     if _database_already_connected(database_name):
         raise ValueError(f"A connection for database {database_name!r} already exists")
@@ -300,6 +330,7 @@ def update_connection(
         },
         stored,
     )
+    _validate_required_fields(updated)
 
     if is_vault_configured():
         write_secret(database_name, updated)

@@ -142,6 +142,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | 最多采样 1,000 行；样本值至少 95% 不同时将列标记为唯一（`distinct_ratio`）；保留疑似键列中排序最靠前的一部分不同值 | SQL | 开启 | 需要可用的实时连接 |
 | 读取低基数列的不同值 | SQL | 开启 | **设置 → 语义编译 → 不同值扫描** |
+| 标记全空列：对样本中全为空的候选列分批计数；只有整张表确认无值时才记录空列表，问数时可看到该事实 | SQL | 开启 | 受不同值扫描和列样本值设置控制；未确认时不标为空 |
 | 根据样本推断日期格式 | 规则（`semantic/date_format.py`） | 开启 | — |
 | 查找候选外键，标记关联表 | LLM，与已声明的键合并（`semantic/fk_suggester.py`） | 开启 | — |
 | 生成列描述 | LLM（`semantic/deterministic.py`） | 开启 | — |
@@ -271,6 +272,7 @@ ReAct 智能体不会主动提出澄清问题。
 | `TEXT_TO_SQL_REACT_MAX_SIBLING_COUNTS` | 4 | 一次 `retrieve` 为近似副本表执行的行数统计次数 |
 | `TEXT_TO_SQL_REACT_SIBLING_COUNT_TIMEOUT_S` | 5 | 单次行数统计允许执行的秒数 |
 | `TEXT_TO_SQL_REACT_SIBLINGS` | 开启 | 设为 `false` 可阻止 `retrieve` 展示近似副本表及其行数 |
+| `TEXT_TO_SQL_REACT_CLIP_CATALOG` | 开启 | 控制 `retrieve` 是否截短目录描述、定义 SQL 和样本值；设为 `false` 显示完整内容 |
 | `TEXT_TO_SQL_REACT_MAX_PAGE_ROWS` | 100000 | `grep` 从单个结果中保存的行数 |
 
 完全相同的重复工具调用不会再次执行；模型会收到之前的结果，重复调用仍计入工具调用额度。
@@ -459,6 +461,7 @@ time. All LLM calls in compilation use the `REASONING` model, capped at
 | --- | --- | --- | --- |
 | Sample up to 1,000 rows; mark a column unique when at least 95% of its sampled values are distinct (`distinct_ratio`); keep the lowest distinct values of suspected key columns | SQL | On | Needs a live connection |
 | Distinct values of low-cardinality columns | SQL | On | **Settings → Semantic Compilation → Distinct Value Scanning** |
+| Mark truly empty columns: count candidates that are null in the sample over the whole table, and record an empty sample list only when no values are present | SQL | On | Gated by distinct-value probing and column samples; unproven columns are not marked empty |
 | Infer date formats from samples | Rules (`semantic/date_format.py`) | On | — |
 | Find foreign key candidates; mark junction tables | LLM, merged with declared keys (`semantic/fk_suggester.py`) | On | — |
 | Write column descriptions | LLM (`semantic/deterministic.py`) | On | — |
@@ -627,6 +630,7 @@ The ReAct agent doesn't ask clarifying questions.
 | `TEXT_TO_SQL_REACT_MAX_SIBLING_COUNTS` | 4 | Row counts one `retrieve` runs for near-copy tables |
 | `TEXT_TO_SQL_REACT_SIBLING_COUNT_TIMEOUT_S` | 5 | Seconds one of those row counts may run |
 | `TEXT_TO_SQL_REACT_SIBLINGS` | on | `false` stops `retrieve` from showing near-copy tables and their row counts |
+| `TEXT_TO_SQL_REACT_CLIP_CATALOG` | on | `false` shows catalog descriptions, SQL definitions and samples without clipping |
 | `TEXT_TO_SQL_REACT_MAX_PAGE_ROWS` | 100000 | Rows `grep` saves from one result |
 
 A repeated identical tool call isn't run again; the model is pointed to the

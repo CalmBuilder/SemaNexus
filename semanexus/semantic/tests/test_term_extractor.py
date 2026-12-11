@@ -538,3 +538,99 @@ def test_missing_narrow_group_assignment_does_not_fall_into_primary_term(monkeyp
     with compilation_language("zh-CN"), pytest.raises(ValueError, match="reviewer_id"):
         term_extractor.extract_term({"name": "files"}, {}, specs)
     assert calls == [RawTableTermsResult, RawTableTermsResult]
+
+
+def test_prompt_prefix_is_accepted_only_for_an_exact_existing_column(monkeypatch):
+    specs = [
+        ColumnAttributeSpec(source_column="id", name="id"),
+        ColumnAttributeSpec(source_column="source_column=literal", name="literal"),
+    ]
+    proposal = RawTableTermsResult(
+        table_description="虚构订单的记录。",
+        terms=[
+            RawTermProposal(
+                name="订单",
+                description="每行记录一笔订单。",
+                attributes=[
+                    TermColumnRef(
+                        source_column="source_column=id", display_name="编号"
+                    ),
+                    TermColumnRef(
+                        source_column="source_column=literal", display_name="原列"
+                    ),
+                ],
+            )
+        ],
+    )
+    monkeypatch.setattr(term_extractor, "get_llm_client", lambda **_: object())
+    monkeypatch.setattr(
+        term_extractor, "invoke_with_structured_output", lambda *a, **k: proposal
+    )
+    with compilation_language("zh-CN"):
+        result = term_extractor.extract_term({"name": "orders"}, {}, specs)
+    assert [a.source_column for a in result.terms[0].attributes] == [
+        "id",
+        "source_column=literal",
+    ]
+    assert result.fallback_reason is None
+
+
+def test_unknown_prefixed_column_is_still_rejected(monkeypatch):
+    proposal = RawTableTermsResult(
+        terms=[
+            RawTermProposal(
+                name="订单",
+                description="订单记录。",
+                attributes=[
+                    TermColumnRef(
+                        source_column="source_column=not_real", display_name="编号"
+                    )
+                ],
+            )
+        ]
+    )
+    monkeypatch.setattr(term_extractor, "get_llm_client", lambda **_: object())
+    monkeypatch.setattr(
+        term_extractor, "invoke_with_structured_output", lambda *a, **k: proposal
+    )
+    with compilation_language("zh-CN"), pytest.raises(ValueError, match="not_real"):
+        term_extractor.extract_term(
+            {"name": "orders"}, {}, [ColumnAttributeSpec(source_column="id", name="id")]
+        )
+
+
+def test_generated_display_name_accepts_exact_prefixed_column(monkeypatch):
+    response = ColumnDisplayNamesResult(
+        attributes=[
+            TermColumnRef(source_column="source_column=id", display_name="编号")
+        ]
+    )
+    monkeypatch.setattr(term_extractor, "get_llm_client", lambda **_: object())
+    monkeypatch.setattr(
+        term_extractor, "invoke_with_structured_output", lambda *a, **k: response
+    )
+    with compilation_language("zh-CN"):
+        actual = term_extractor.generate_column_display_names(
+            "orders", "订单", [ColumnAttributeSpec(source_column="id", name="id")]
+        )
+    assert actual == {"id": "编号"}
+
+
+def test_display_names_do_not_reinterpret_a_real_prefixed_column(monkeypatch):
+    response = ColumnDisplayNamesResult(
+        attributes=[
+            TermColumnRef(source_column="source_column=id", display_name="真实字段"),
+            TermColumnRef(source_column="source_column=id", display_name="重复字段"),
+        ]
+    )
+    monkeypatch.setattr(term_extractor, "get_llm_client", lambda **_: object())
+    monkeypatch.setattr(
+        term_extractor, "invoke_with_structured_output", lambda *a, **k: response
+    )
+    specs = [
+        ColumnAttributeSpec(source_column="source_column=id", name="real"),
+        ColumnAttributeSpec(source_column="id", name="id"),
+    ]
+    with compilation_language("zh-CN"):
+        actual = term_extractor.generate_column_display_names("orders", "订单", specs)
+    assert actual == {"source_column=id": "真实字段"}

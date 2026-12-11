@@ -5,6 +5,45 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	'Leave empty to ingest only the connecting user’s own schema.':
+		'留空时只采集连接用户自己的模式。',
+	'Only this user’s own schema is ingested unless you pick other schemas in the next step.':
+		'除非在下一步选择其他模式，否则只采集当前用户自己的模式。',
+	'Service Name': '服务名',
+	'The service name of the database or pluggable database, not a SID. Requires Oracle Database 12.1 or later.':
+		'数据库或可插拔数据库的服务名，不是 SID。需要 Oracle Database 12.1 或更高版本。',
+	'Set tcps to connect over TLS. The server certificate is always verified, and a TLS connection that fails verification fails rather than falling back to tcp.':
+		'设置 tcps 可使用 TLS 连接。系统始终验证服务器证书，验证失败时不会降级为普通 TCP。',
+	'CA Certificate (PEM or DER)': 'CA 证书（PEM 或 DER）',
+	'Only with tcps. Upload the CA that signed the server certificate when it is not publicly trusted. Leave empty to use the system trust store.':
+		'仅用于 tcps。如果服务器证书未受公开信任，请上传签发它的 CA 证书；留空则使用系统信任库。',
+	'Server Certificate DN': '服务器证书 DN',
+	'Only with tcps, when the certificate does not name the host you connect to. The certificate subject must then match this DN exactly.':
+		'仅用于 tcps，且证书未包含连接主机名的情况；证书主题必须与此 DN 完全一致。',
+	'SQL Endpoint': 'SQL 终结点',
+	'Client ID': '客户端 ID',
+	'Client Secret': '客户端密钥',
+	'Warehouse or Lakehouse': '仓库或湖仓',
+	'Tenant ID': '租户 ID',
+	'Fetch Entra Token in Process': '在进程内获取 Entra 令牌',
+	'Ingest Query History': '采集查询历史',
+	'The SQL connection string from the warehouse or lakehouse settings. Uses TLS.':
+		'填写仓库或湖仓设置中的 SQL 连接地址，连接使用 TLS。',
+	'Leave empty to use the port in the SQL endpoint, or 1433 if none is specified.':
+		'留空时使用 SQL 地址中的端口；地址中也未指定时使用 1433。',
+	'The application (client) ID of an Entra ID service principal with the Viewer role on the workspace.':
+		'填写在工作区具有查看者角色的 Entra ID 服务主体的应用（客户端）ID。',
+	'The Entra ID directory (tenant) ID. Required only when fetching the token in process.':
+		'Entra ID 目录（租户）ID，仅在进程内获取令牌时必填。',
+	'Acquire the access token with azure-identity and pass it to the driver, instead of letting the ODBC driver sign in as the service principal.':
+		'通过 azure-identity 获取访问令牌并传给驱动，而不是由 ODBC 驱动使用服务主体登录。',
+	'Off by default. Query Insights can include other users’ SQL and sensitive literal values, which are stored in the catalog and used in embeddings. Schema and table filters do not restrict this history.':
+		'默认关闭。查询历史可能包含其他用户的 SQL 和敏感字面值，系统会保存到目录并用于向量化；模式和表过滤条件不限制这些历史。',
+	'Source schema changed': '源数据结构已变化',
+	'A column this attribute was certified against was renamed, retyped, moved or relinked, or its source was reset. Check it against the current schema, then certify it again.':
+		'该属性认证时关联的列已改名、改类型、移动或重新关联，或者数据源已重置。请核对当前结构后重新认证。',
+	'This attribute is no longer linked to a column: the source dropped or renamed it, or a model import removed the link. Link it again by re-ingesting or compiling the source, or importing a model that declares it, then certify it again.':
+		'该属性已不再关联列：源列可能被删除、改名，或导入模型时移除了关联。请重新接入或编译数据源，或导入包含此关联的模型，然后重新认证。',
 	Actions: '操作',
 	Name: '名称',
 	Token: '令牌',

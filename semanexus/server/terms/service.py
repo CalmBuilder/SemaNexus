@@ -15,6 +15,8 @@ from typing import Any
 from semanexus.dal import attributes as attributes_dal
 from semanexus.dal import sql_attributes as sql_attr_dal
 from semanexus.dal import terms as terms_dal
+from semanexus.dal.column_attribute_reviews import record_column_review
+from semanexus.dal.session import write_transaction
 from semanexus.dal.users import resolve_accessible_catalog_ids
 from semanexus.semantic.embed import build_semantic_embedder
 from semanexus.server.datasources import service as datasources_service
@@ -121,8 +123,12 @@ def update_column_attribute(
     the attribute embeds its column's description — so an update touching only
     those skips the VDB refresh entirely.
 
+    Certifying records the owning column the attribute is reviewed against, in
+    the same transaction, so a later refresh can tell when it changes.
+
     Raises ``ValueError`` when the owning Column's declared SQL type does not
-    accept hand-written samples.
+    accept hand-written samples, or when certifying an attribute that has no
+    owning Column.
     """
     if sample_values is not None:
         # Refused ahead of the metadata write below, so a rejected patch does
@@ -135,17 +141,21 @@ def update_column_attribute(
             if error is not None:
                 raise ValueError(error)
 
-    row = attributes_dal.update_column_attribute(
-        attr_id,
-        term_id,
-        name=name,
-        description=description,
-        certified=certified,
-        modified_by=modified_by,
-        touch=touch,
-    )
-    if row is None:
-        return None
+    with write_transaction():
+        row = attributes_dal.update_column_attribute(
+            attr_id,
+            term_id,
+            name=name,
+            description=description,
+            certified=certified,
+            modified_by=modified_by,
+            touch=touch,
+        )
+        if row is None:
+            return None
+        if certified is True:
+            record_column_review(attr_id)
+            row = {**row, "review_status": "current", "certified": True}
 
     if name is None and sample_values is None:
         row["sample_values"] = stringify_sample_values(row.get("sample_values"))

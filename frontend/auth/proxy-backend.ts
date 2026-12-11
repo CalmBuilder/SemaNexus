@@ -56,7 +56,8 @@ export async function proxyToBackend(
 	if (userId) Object.assign(headers, buildInternalIdentityHeaders(userId));
 
 	const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-	const body = hasBody ? await req.text() : undefined;
+	// Preserve multipart and other binary payloads byte-for-byte.
+	const body = hasBody ? await req.arrayBuffer() : undefined;
 
 	const upstream = await fetch(target, { method: req.method, headers, body });
 

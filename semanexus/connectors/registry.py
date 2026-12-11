@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from typing import Any, Mapping
 from urllib.parse import unquote_plus, urlparse
 
 from semanexus.catalog.table_filter import TableFilter, from_connection
@@ -22,9 +23,11 @@ from semanexus.connectors.bigquery import BigQueryDatabase
 from semanexus.connectors.clickhouse import ClickHouseDatabase
 from semanexus.connectors.databricks import DatabricksDatabase
 from semanexus.connectors.duckdb import DuckDBDatabase
+from semanexus.connectors.fabric import FabricDatabase
 from semanexus.connectors.heavydb import HeavyDBDatabase
 from semanexus.connectors.kyuubi import KyuubiDatabase
 from semanexus.connectors.mysql import MySQLDatabase
+from semanexus.connectors.oracle import OracleDatabase
 from semanexus.connectors.postgres import PostgresDatabase
 from semanexus.connectors.snowflake import SnowflakeDatabase
 from semanexus.connectors.sqlite import SQLiteDatabase
@@ -49,8 +52,10 @@ CONNECTOR_REGISTRY: dict[str, type[SQLDatabase]] = {
     "postgres": PostgresDatabase,
     "postgresql": PostgresDatabase,
     "mysql": MySQLDatabase,
+    "oracle": OracleDatabase,
     "databricks": DatabricksDatabase,
     "duckdb": DuckDBDatabase,
+    "fabric": FabricDatabase,
     "snowflake": SnowflakeDatabase,
     "clickhouse": ClickHouseDatabase,
     "heavydb": HeavyDBDatabase,
@@ -124,7 +129,7 @@ def redact_connection_string(connection_string: str) -> str:
     return parsed._replace(netloc=f"{username}:***@{hostinfo}").geturl()
 
 
-def _schema_filter(connection: dict) -> list[str] | None:
+def schema_filter(connection: Mapping[str, Any]) -> list[str] | None:
     """Clean optional ``schemas`` ingestion allowlist off a connection dict.
 
     Returns a list of non-empty schema names, or ``None`` when absent (meaning
@@ -176,8 +181,8 @@ def create_connector(
 
     *schemas* is an optional ingestion allowlist. It is only honoured by
     connectors that support schema filtering (currently Databricks, Snowflake,
-    Kyuubi, Trino, and BigQuery); for others it is ignored so their behaviour is
-    unchanged.
+    Kyuubi, Trino, BigQuery, Fabric, and Oracle); for others it is ignored so
+    their behaviour is unchanged.
 
     *table_filter* is the connection's regex allow/deny pair. Unlike *schemas*
     it applies to every connector, because it is enforced centrally in
@@ -195,10 +200,7 @@ def create_connector(
         connector_class = CONNECTOR_REGISTRY.get(connector_type)
 
         if connector_class is None:
-            raise ValueError(
-                f"Unsupported database type: {connector_type!r}. "
-                f"Connection string: {connection_string}"
-            )
+            raise ValueError(f"Unsupported database type: {connector_type!r}")
 
         if schemas and connector_class in (
             DatabricksDatabase,
@@ -206,6 +208,8 @@ def create_connector(
             KyuubiDatabase,
             TrinoDatabase,
             BigQueryDatabase,
+            FabricDatabase,
+            OracleDatabase,
         ):
             connector = connector_class(connection_string, schemas=schemas)
         else:
@@ -277,7 +281,7 @@ def get_connectors_for_subject_token(
         )
         connector = create_connector(
             connection_string,
-            schemas=_schema_filter(conn),
+            schemas=schema_filter(conn),
             table_filter=_table_filter(conn),
         )
         federated_names.add(connector.database_name)
@@ -309,14 +313,14 @@ def get_connectors() -> list[SQLDatabase]:
 
         # Each spec is (connection_string, schema_allowlist, table_filter). The
         # schema filter is honoured only during ingestion introspection
-        # (Databricks, Snowflake, Kyuubi, Trino, and BigQuery); it is inert for retrieval,
-        # which executes SQL rather than introspecting. The table filter is
+        # (Databricks, Snowflake, Kyuubi, Trino, BigQuery, Fabric, and Oracle); it is
+        # inert for retrieval, which executes SQL rather than introspecting. The table filter is
         # likewise ingestion-only, but applies to every connector.
         try:
             specs: list[tuple[str, list[str] | None, TableFilter]] = [
                 (
                     build_connection_string(conn),
-                    _schema_filter(conn),
+                    schema_filter(conn),
                     _table_filter(conn),
                 )
                 for conn in list_connections()

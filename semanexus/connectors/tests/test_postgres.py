@@ -37,7 +37,7 @@ def test_fetch_frame_preserves_duplicate_column_values() -> None:
     seen_row_factory: list[Any] = []
 
     class _Cursor:
-        description = [("id",), ("id",), ("name",), ("name",)]
+        description = [("id", None), ("id", None), ("name", None), ("name", None)]
 
         def __enter__(self) -> "_Cursor":
             return self
@@ -69,7 +69,7 @@ def test_fetch_frame_preserves_duplicate_column_values() -> None:
 
 def test_fetch_frame_keeps_column_names_on_empty_result() -> None:
     class _Cursor:
-        description = [("id",), ("name",)]
+        description = [("id", None), ("name", None)]
 
         def __enter__(self) -> "_Cursor":
             return self
@@ -139,6 +139,35 @@ def test_query_history_excludes_other_databases(pagila: PostgresDatabase) -> Non
 
     assert any(own_marker in query for query in queries)
     assert not any(foreign_marker in query for query in queries)
+
+
+def test_integer_column_with_nulls_keeps_exact_values(pagila: PostgresDatabase) -> None:
+    rows = pagila.execute(
+        "SELECT * FROM (VALUES (NULL::bigint), (9007199254740993), "
+        "(175928847299117063), (175928847299117064)) AS t (id)"
+    )
+
+    assert rows.id.tolist() == [
+        None,
+        9007199254740993,
+        175928847299117063,
+        175928847299117064,
+    ]
+
+
+def test_float_column_with_nulls_stays_float(pagila: PostgresDatabase) -> None:
+    rows = pagila.execute("SELECT * FROM (VALUES (NULL::float8), (1.5)) AS t (x)")
+
+    assert rows.x.dtype == "float64"
+    assert rows.x.iloc[1] == 1.5
+
+
+def test_json_numbers_with_nulls_stay_float(pagila: PostgresDatabase) -> None:
+    rows = pagila.execute(
+        "SELECT * FROM (VALUES ('1'::jsonb), (NULL), ('0.5'::jsonb)) AS t (j)"
+    )
+
+    assert rows.j.dtype == "float64"
 
 
 def test_partitioned_parent_is_catalogued(public_tables) -> None:

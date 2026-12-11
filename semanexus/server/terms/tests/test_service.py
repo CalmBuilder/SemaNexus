@@ -9,11 +9,20 @@ Tests for Term service orchestration."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from semanexus.server.terms import service
+
+
+@pytest.fixture(autouse=True)
+def _no_store_transaction() -> Iterator[None]:
+    """The DAL is mocked, so the write transaction must not open a connection."""
+    with patch.object(service, "write_transaction", nullcontext):
+        yield
 
 
 @patch("semanexus.dal.attributes.update_column_attribute")

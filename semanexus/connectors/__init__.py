@@ -14,9 +14,11 @@ from semanexus.connectors.bigquery import BigQueryDatabase
 from semanexus.connectors.clickhouse import ClickHouseDatabase
 from semanexus.connectors.databricks import DatabricksDatabase
 from semanexus.connectors.duckdb import DuckDBDatabase
+from semanexus.connectors.fabric import FabricDatabase
 from semanexus.connectors.heavydb import HeavyDBDatabase
 from semanexus.connectors.kyuubi import KyuubiDatabase
 from semanexus.connectors.mysql import MySQLDatabase
+from semanexus.connectors.oracle import OracleDatabase
 from semanexus.connectors.postgres import PostgresDatabase
 from semanexus.connectors.registry import (
     get_connectors,
@@ -32,9 +34,11 @@ __all__ = [
     "ClickHouseDatabase",
     "DatabricksDatabase",
     "DuckDBDatabase",
+    "FabricDatabase",
     "HeavyDBDatabase",
     "KyuubiDatabase",
     "MySQLDatabase",
+    "OracleDatabase",
     "PostgresDatabase",
     "SnowflakeDatabase",
     "SQLiteDatabase",
