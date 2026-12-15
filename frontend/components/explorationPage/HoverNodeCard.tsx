@@ -56,7 +56,9 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2">
 						<h2 className="truncate text-sm font-semibold text-heading">{node.name}</h2>
-						{detail && <CertificationBadge status={detail.certification} iconOnly decorative />}
+						{detail && (
+							<CertificationBadge status={detail.certification} iconOnly decorative />
+						)}
 						<span className="shrink-0 text-xs capitalize text-secondary">
 							{node.layer === ExplorationLayer.Semantic
 								? t('Term')
