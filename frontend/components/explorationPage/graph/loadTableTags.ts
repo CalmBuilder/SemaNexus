@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { datasources } from '@/api/datasources';
 
 export type MissingTable = { id: string; schemaId?: string; databaseName?: string };
