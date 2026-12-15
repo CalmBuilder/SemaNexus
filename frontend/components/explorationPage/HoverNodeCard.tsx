@@ -6,6 +6,10 @@
 
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
+import { termsApi } from '@/api/terms';
+import { CertificationBadge } from '@/common/CertificationBadge';
+import { Tag } from '@/common/Tag';
 import { Icon, IconName } from '@/common/icons';
 import { catalogNodeInfo } from '@/components/dataPage/catalog-node-utils';
 import { ExplorationLayer } from '@/enums/exploration';
@@ -23,6 +27,12 @@ type HoverNodeCardProps = {
 export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 	const { t } = useI18n();
 	const isSemantic = node.layer === ExplorationLayer.Semantic;
+	const { data: response } = useQuery({
+		queryKey: ['exploration-term-detail', node.id],
+		queryFn: () => termsApi.get(node.id),
+		enabled: isSemantic,
+	});
+	const detail = response && !response.error ? response.data : null;
 
 	return (
 		<aside
@@ -46,6 +56,7 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2">
 						<h2 className="truncate text-sm font-semibold text-heading">{node.name}</h2>
+						{detail && <CertificationBadge status={detail.certification} iconOnly decorative />}
 						<span className="shrink-0 text-xs capitalize text-secondary">
 							{node.layer === ExplorationLayer.Semantic
 								? t('Term')
@@ -114,6 +125,14 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 			)}
 
 			<ZonesRow zones={node.zones} />
+			{detail && detail.tags.length > 0 && (
+				<div className="mt-2 flex flex-wrap items-center gap-1">
+					<span className="mr-1 text-xs text-secondary">{t('Tags')}</span>
+					{detail.tags.map((tag) => (
+						<Tag key={tag.id} label={tag.name} />
+					))}
+				</div>
+			)}
 		</aside>
 	);
 };

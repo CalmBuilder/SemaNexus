@@ -60,6 +60,7 @@ const ownerOption = (owner: Owner): ComposerOwnerOption => ({
 	name: owner.name,
 	kind: owner.kind,
 	color: owner.color,
+	image: owner.image,
 });
 
 const FIXED_PANEL_TITLES = new Set(['Owner', 'Tags', 'Created By', 'Last Modified']);

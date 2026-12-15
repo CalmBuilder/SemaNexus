@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { tagsApi } from '@/api/tags';
 import { CertificationBadge } from '@/common/CertificationBadge';
+import { Textarea } from '@/common/Input';
 import { Icon, IconName } from '@/common/icons';
 import { OwnersSelect } from '@/common/OwnersSelect';
 import { TagPicker } from '@/common/TagPicker';
@@ -108,7 +109,7 @@ export const TermEditCard = ({
 						className="h-6 w-6 shrink-0 text-[#2b3036] dark:text-[#f0f0f3]"
 					/>
 					<span className="truncate text-xl leading-5 font-semibold text-[#252a30] dark:text-white">
-						{term.name}
+						{draft.name ?? term.name}
 					</span>
 					<CertificationBadge status={term.certification} iconOnly focusable={false} />
 				</div>
@@ -136,14 +137,15 @@ export const TermEditCard = ({
 
 			{/* "Background/Text Edit" with a dashed "Text/Text Edit" border, as in the design. */}
 			<div className="mt-1 rounded-lg border border-dashed border-[var(--color-text-edit)] bg-[var(--color-surface-text-edit)] px-2 py-1">
-				<textarea
+				<Textarea
+					autoGrow
 					value={description}
 					readOnly={disabled}
 					onChange={(event) => onChange({ description: event.target.value })}
 					rows={Math.max(1, description.split('\n').length)}
 					placeholder={t('Add a description')}
-					aria-label={t('Description of {name}', { name: term.name })}
-					className="block w-full resize-none bg-transparent text-sm text-[#2b3036] outline-none placeholder:text-[#5a5e64] dark:text-[#f0f0f3] dark:placeholder:text-[#b8b8c1]"
+					aria-label={t('Description of {name}', { name: draft.name ?? term.name })}
+					fieldClassName="block resize-none overflow-hidden border-transparent! bg-transparent! px-0! py-px! leading-5 focus:border-transparent! focus:ring-0!"
 				/>
 			</div>
 

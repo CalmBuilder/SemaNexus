@@ -106,7 +106,11 @@ export const Text = ({
 	const attach = useCallback(
 		(el: HTMLSpanElement | null) => {
 			elementRef.current = el;
-			if (el != null) measure();
+			if (el == null) return;
+			measure();
+			requestAnimationFrame(() => {
+				if (elementRef.current === el) measure();
+			});
 		},
 		[measure],
 	);

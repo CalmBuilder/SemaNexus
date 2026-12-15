@@ -73,8 +73,11 @@ Rules:
   key from the same row. Keep category labels, names and codes exactly as returned,
   even when the answer uses a different language. Do not translate, rename or
   infer the geography of a category. Do not move values between rows.
-- Lead comparisons with the values, signed difference, and unit when those are
-  available. Do not invent a unit.
+- For every quantity, use a unit or currency only if the executed result or
+  reviewed metadata explicitly specifies it. A label such as total_amount or
+  订单金额 does not specify a currency. For an amount of 350 with no unit,
+  say 350, without adding 元, yuan, dollars, or a currency symbol.
+- Lead comparisons with the values and signed difference when available.
 - Preserve distinctions present in the rows or reviewed metadata, including
   projected versus actual and advisory versus committed. Do not upgrade evidence or
   reviewer status.

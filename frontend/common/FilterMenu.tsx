@@ -13,7 +13,7 @@ import type { Owner } from '@/types/owners';
 import { useI18n } from '@/i18n';
 
 /** One choice in a filter group. */
-export type FilterOption = { value: string; label: string; owner?: Owner };
+export type FilterOption = { value: string; label: string; owner?: Owner; icon?: IconName };
 
 /** One "Filter By" group: its label, its choices, and whether only one may be chosen. */
 export type FilterGroup = {
@@ -22,6 +22,8 @@ export type FilterGroup = {
 	options: FilterOption[];
 	/** Choosing an option replaces the current one instead of adding to it. */
 	single?: boolean;
+	/** Keep search available even when this group has only a few options. */
+	searchable?: boolean;
 };
 
 type FilterMenuProps = {
@@ -50,33 +52,46 @@ const FilterDropdown = ({
 	options,
 	selected,
 	single,
+	searchable: forceSearchable = false,
 	onChange,
 }: {
 	options: FilterOption[];
 	selected: string[];
 	single: boolean;
+	searchable?: boolean;
 	onChange: (values: string[]) => void;
 }) => {
 	const { t } = useI18n();
 	const [query, setQuery] = useState('');
-	const searchable = options.length > SEARCH_THRESHOLD;
+	const searchable = forceSearchable || options.length > SEARCH_THRESHOLD || query !== '';
 	const needle = query.trim().toLowerCase();
 	const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
 	return (
 		<div className="absolute top-full right-0 left-0 z-10 mt-1 rounded-lg bg-white shadow-menu dark:bg-[var(--color-surface-default)]">
-			{searchable && (
+			{(searchable || (!single && selected.length > 0)) && (
 				<>
-					<div className="py-1.5 pr-4 pl-4 text-sm">
+					<div className="flex items-center justify-between py-1.5 pr-4 pl-4 text-sm">
 						<span className="text-[#5a5e64] dark:text-[#b8b8c1]">{t('Filter By')}</span>
+						{!single && selected.length > 0 && (
+							<button
+								type="button"
+								className={LINK_BUTTON}
+								onClick={() => onChange([])}
+							>
+								{t('Deselect All')}
+							</button>
+						)}
 					</div>
-					<div className="px-2 pb-1.5">
-						<InputsSearch
-							value={query}
-							onChange={setQuery}
-							aria-label={t('Search filter options')}
-							className="w-full"
-						/>
-					</div>
+					{searchable && (
+						<div className="px-2 pb-1.5">
+							<InputsSearch
+								value={query}
+								onChange={setQuery}
+								aria-label={t('Search filter options')}
+								className="w-full"
+							/>
+						</div>
+					)}
 				</>
 			)}
 			<div role="menu" className="max-h-64 overflow-y-auto py-1.5">
@@ -105,7 +120,16 @@ const FilterDropdown = ({
 							{option.owner ? (
 								<OwnerLabel owner={option.owner} inheritColor />
 							) : (
-								<span className="truncate">{option.label}</span>
+								<span className="flex min-w-0 items-center gap-1">
+									{option.icon && (
+										<Icon
+											name={option.icon}
+											className="h-6 w-6 shrink-0"
+											aria-hidden
+										/>
+									)}
+									<span className="truncate">{option.label}</span>
+								</span>
 							)}
 							{selected.includes(option.value) && (
 								<Icon name={IconName.Checked} className="h-6 w-6 shrink-0" />
@@ -203,6 +227,7 @@ export const FilterMenu = ({ groups, selected, onChange, onReset }: FilterMenuPr
 										options={group.options}
 										selected={chosen}
 										single={group.single ?? false}
+										searchable={group.searchable}
 										onChange={(values) => onChange(group.key, values)}
 									/>
 								)}

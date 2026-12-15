@@ -4,6 +4,8 @@
 // @Software: PyCharm
 // SPDX-License-Identifier: Apache-2.0
 
+import { TableType } from '@/enums/datasources';
+
 export type NodeType =
 	| 'term'
 	| 'table'
@@ -42,4 +44,11 @@ export const NODE_TYPE_ACCENT_COLOR: Record<NodeType, string> = {
 	sqlAttribute: SQL_ATTRIBUTE_OBJECT_ICON_COLOR,
 	sql: SQL_OBJECT_ICON_COLOR,
 	customAnalysis: CUSTOM_ANALYSIS_OBJECT_ICON_COLOR,
+};
+
+/** Keep data-object kinds distinguishable using the same colors as the legend. */
+export const DATA_TABLE_TYPE_COLOR: Record<TableType, string> = {
+	[TableType.BASE_TABLE]: TABLE_OBJECT_ICON_COLOR,
+	[TableType.VIEW]: '#3971bd',
+	[TableType.MATERIALIZED_VIEW]: '#9255b5',
 };

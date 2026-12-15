@@ -10,6 +10,8 @@ import { useState } from 'react';
 import { Icon, IconName } from '@/common/icons';
 import { initials } from '@/common/OwnerLabel';
 import { Popover } from '@/common/Popover';
+import { UserAvatar } from '@/common/UserAvatar';
+import { groupColorClass, groupColorStyle } from '@/lib/owners';
 import { PopoverAlign } from '@/enums/popover';
 import type { OwnerKind } from '@/types/owners';
 import { useI18n } from '@/i18n';
@@ -19,6 +21,7 @@ export type OwnerOption = {
 	name: string;
 	kind: OwnerKind;
 	color: string | null;
+	image?: string | null;
 };
 
 const UNASSIGNED_LABEL = 'Unassigned';
@@ -36,7 +39,21 @@ const Avatar = ({ owner }: { owner: OwnerOption | null }) => {
 		);
 	}
 	if (owner.kind === 'group') {
-		return <Icon name={IconName.Users} className="h-6 w-6 shrink-0" />;
+		return (
+			<span
+				className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-light ${groupColorClass(owner.color)}`}
+				style={groupColorStyle(owner.color)}
+			>
+				<Icon name={IconName.Users} className="h-5 w-5" />
+			</span>
+		);
+	}
+	if (owner.image) {
+		return (
+			<UserAvatar size="md" image={owner.image}>
+				{initials(owner.name)}
+			</UserAvatar>
+		);
 	}
 	return (
 		<span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#205ca8] text-[10px] font-semibold text-white">

@@ -27,6 +27,7 @@ export type CrumbIconName =
 	| 'rules'
 	| 'semantic-input'
 	| 'users'
+	| 'key'
 	| 'sso'
 	| 'import-export'
 	| 'theme'
@@ -62,6 +63,7 @@ const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
 	rules: IconName.Pencil,
 	'semantic-input': IconName.SemanticFabric,
 	users: IconName.Users,
+	key: IconName.Key,
 	sso: IconName.Access,
 	'import-export': IconName.Upload,
 	theme: IconName.Theme,

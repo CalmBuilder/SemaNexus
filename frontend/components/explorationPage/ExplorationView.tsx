@@ -7,6 +7,7 @@
 'use client';
 
 import { useI18n } from '@/i18n';
+import { useQuery } from '@tanstack/react-query';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -16,10 +17,18 @@ import { datasources } from '@/api/datasources';
 import { explorationApi } from '@/api/exploration';
 import { termsApi } from '@/api/terms';
 import { catalogNodeInfo } from '@/components/dataPage/catalog-node-utils';
+import { getTableType } from '@/components/dataPage/get-table-type';
 import { SelectButton } from '@/common/Button';
 import { EmptyState } from '@/common/EmptyState';
+import { FilterMenu, type FilterGroup } from '@/common/FilterMenu';
+import { HighlightedMatch } from '@/common/HighlightedMatch';
+import { Popover } from '@/common/Popover';
+import { Toggle } from '@/common/Toggle/Toggle';
+import { CERTIFICATION_LABEL } from '@/common/CertificationBadge';
 import { SelectButtonTheme } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
+import { CertificationStatus } from '@/enums/certification';
+import { tagQueries } from '@/lib/queries/tags';
 import { Icon, IconName } from '@/common/icons';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
 import { InputsSearch } from '@/common/InputsSearch';
@@ -37,6 +46,7 @@ import type {
 	ExpansionEntity,
 	ExplorationDataNode,
 	ExplorationGraph,
+	ExplorationLink,
 	ExplorationLinkPathHopDto,
 	ExplorationTermNode,
 } from '@/types/exploration';
@@ -47,11 +57,14 @@ import type {
 	HighlightedPath,
 	HoveredNode,
 } from './graph/GraphCanvas';
-import { NODE_TYPE_ACCENT_COLOR } from './graph/nodeTypeColors';
+import { DATA_TABLE_TYPE_COLOR, NODE_TYPE_ACCENT_COLOR } from './graph/nodeTypeColors';
 import type { NodeType } from './graph/nodeTypeColors';
+import { filterNodeIds } from './graph/filterNodes';
+import { loadTableTags } from './graph/loadTableTags';
 import { ViewToggle } from './graph/ViewToggle';
 import { ZoomControls } from './graph/ZoomControls';
 import { DatabaseFilter } from './DatabaseFilter';
+import { ConnectionQueryModal } from './ConnectionQueryModal';
 import { ActiveExpansionCard } from './ActiveExpansionCard';
 import { HoverNodeCard } from './HoverNodeCard';
 import { ActiveDataCard, buildDataGraph } from './ExplorationData';
@@ -162,14 +175,16 @@ const LegendItem = ({
 	icon,
 	label,
 	count,
+	colorOverride,
 }: {
 	kind: NodeType;
 	icon: IconName;
 	label: string;
 	count?: number;
+	colorOverride?: string;
 }) => {
 	const { t } = useI18n();
-	const color = NODE_TYPE_ACCENT_COLOR[kind];
+	const color = colorOverride ?? NODE_TYPE_ACCENT_COLOR[kind];
 	return (
 		<span className="flex items-center gap-1.5 text-xs font-semibold text-body">
 			<span
@@ -211,6 +226,63 @@ export const ExplorationView = () => {
 	const [search, setSearch] = useState('');
 	/** One database id, or null for the unfiltered (500-node) graphs. */
 	const [selectedDatabaseId, setSelectedDatabaseId] = useState<string | null>(null);
+	const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+	const [selectedSchemaIds, setSelectedSchemaIds] = useState<string[]>([]);
+	const [selectedCertifications, setSelectedCertifications] = useState<string[]>([]);
+	const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+	const [showGrid, setShowGrid] = useState(true);
+	const [showEdges, setShowEdges] = useState(true);
+	const [showDetails, setShowDetails] = useState(false);
+	const [termFilterError, setTermFilterError] = useState<string | null>(null);
+	const [filteredTerms, setFilteredTerms] = useState<{
+		key: string;
+		ids: ReadonlySet<string>;
+	} | null>(null);
+	const appliedTermFiltersRef = useRef({ tags: [] as string[], certifications: [] as string[] });
+	const { data: tagList = [] } = useQuery(tagQueries.vocabulary());
+	const termFilterKey = JSON.stringify([layer, selectedCertifications, selectedTagIds]);
+	const [answeredKey, setAnsweredKey] = useState(termFilterKey);
+	if (answeredKey !== termFilterKey) {
+		setAnsweredKey(termFilterKey);
+		setFilteredTerms(null);
+	}
+	const hasTermFilters =
+		layer === ExplorationLayer.Semantic &&
+		(selectedCertifications.length > 0 || selectedTagIds.length > 0);
+	useEffect(() => {
+		if (!hasTermFilters) {
+			appliedTermFiltersRef.current = { tags: [], certifications: [] };
+			return undefined;
+		}
+		let cancelled = false;
+		void termsApi
+			.list({
+				filterCertifications: selectedCertifications as CertificationStatus[],
+				filterTagIds: selectedTagIds,
+			})
+			.then((response) => {
+				if (cancelled) return;
+				if (response.error) {
+					setTermFilterError(response.message ?? 'Failed to filter the terms.');
+					setSelectedCertifications(appliedTermFiltersRef.current.certifications);
+					setSelectedTagIds(appliedTermFiltersRef.current.tags);
+					return;
+				}
+				appliedTermFiltersRef.current = {
+					tags: selectedTagIds,
+					certifications: selectedCertifications,
+				};
+				setFilteredTerms({
+					key: termFilterKey,
+					ids: new Set((response.terms ?? []).map((term) => term.id)),
+				});
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [hasTermFilters, selectedCertifications, selectedTagIds, termFilterKey]);
+	const matchingTermIds =
+		hasTermFilters && filteredTerms?.key === termFilterKey ? filteredTerms.ids : null;
 	const [activeNodeId, setActiveNodeId] = useState<string | null>(activeNodeIdFromUrl);
 
 	const activeNodeIdRef = useRef<string | null>(activeNodeId);
@@ -219,6 +291,7 @@ export const ExplorationView = () => {
 	}, [activeNodeId]);
 	const [hoveredNodePosition, setHoveredNodePosition] = useState<HoveredNode | null>(null);
 	const [selectedSemanticEdgeId, setSelectedSemanticEdgeId] = useState<string | null>(null);
+	const [selectedDataLink, setSelectedDataLink] = useState<ExplorationLink | null>(null);
 	// The real hop chain behind each currently-expanded connection (see
 	// `expandSemanticConnection`), keyed by edge id — fetched from
 	// `explorationApi.getSemanticLinkPath`. A missing key means that edge's
@@ -311,6 +384,52 @@ export const ExplorationView = () => {
 	const [expandedNodesById, setExpandedNodesById] = useState<Map<string, ExpansionEntity>>(
 		new Map(),
 	);
+	// Expansions from terms, columns and SQL may omit table tags. Fetch the
+	// missing catalog metadata before relying on it for the data-layer filter.
+	const missingTableTagsKey = useMemo(() => {
+		if (layer !== ExplorationLayer.Data || selectedTagIds.length === 0) return '[]';
+		const baseIds = new Set(dataGraph.nodes.map((node) => node.id));
+		return JSON.stringify(
+			Array.from(expandedNodesById.values())
+				.filter(
+					(entity) =>
+						entity.kind === 'table' && entity.tagIds == null && !baseIds.has(entity.id),
+				)
+				.map((entity) => ({
+					id: entity.id,
+					schemaId: entity.schemaId,
+					databaseName: entity.databaseName,
+				})),
+		);
+	}, [dataGraph.nodes, expandedNodesById, layer, selectedTagIds.length]);
+	useEffect(() => {
+		const missing: { id: string; schemaId?: string; databaseName?: string }[] =
+			JSON.parse(missingTableTagsKey);
+		if (missing.length === 0) return undefined;
+		let cancelled = false;
+		void (async () => {
+			try {
+				const results = await loadTableTags(missing);
+				if (cancelled) return;
+				setExpandedNodesById((previous) => {
+					const next = new Map(previous);
+					results.forEach(({ id, tags }) => {
+						const entity = next.get(id);
+						if (entity && entity.tagIds == null)
+							next.set(id, { ...entity, tagIds: tags });
+					});
+					return next;
+				});
+			} catch {
+				if (cancelled) return;
+				setSelectedTagIds([]);
+				setTermFilterError('Failed to load table tags. The tag filter was cleared.');
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [missingTableTagsKey]);
 	// Mirrors `expandedNodesById` for the same reason `controllerRef` mirrors
 	// `controller` (see its own comment above): `handleDoubleClickNode` reads
 	// this to tell whether a double-clicked node is a term grafted on by a
@@ -494,7 +613,11 @@ export const ExplorationView = () => {
 	const mergeExpandedNodes = useCallback((newEntities: Map<string, ExpansionEntity>) => {
 		setExpandedNodesById((previous) => {
 			const next = new Map(previous);
-			newEntities.forEach((value, key) => next.set(key, value));
+			newEntities.forEach((value, key) => {
+				const tagIds = value.tagIds ?? previous.get(key)?.tagIds;
+				const filterSchemaId = value.filterSchemaId ?? previous.get(key)?.filterSchemaId;
+				next.set(key, { ...value, tagIds, filterSchemaId });
+			});
 			return next;
 		});
 	}, []);
@@ -709,6 +832,7 @@ export const ExplorationView = () => {
 						kind: 'table',
 						name: table.name,
 						description: null,
+						tableType: table.table_type ? getTableType(table.table_type) : undefined,
 						viewHref: catalogPathFromFocusId(
 							`${table.database_id}|${table.schema_id}|${table.id}`,
 						),
@@ -784,6 +908,7 @@ export const ExplorationView = () => {
 						// no Column owns it.
 						databaseId: attribute.primary_column?.db_id,
 						schemaId: attribute.primary_column?.schema_id,
+						filterSchemaId: attribute.primary_column?.schema_id,
 						tableId: attribute.primary_column?.table_id,
 						tableName: attribute.primary_column?.table_name,
 						columnId: attribute.primary_column?.id,
@@ -873,6 +998,7 @@ export const ExplorationView = () => {
 						kind: 'table',
 						name: table.name,
 						description: table.description ?? null,
+						tableType: table.table_type ? getTableType(table.table_type) : undefined,
 						viewHref: catalogPathFromFocusId(
 							`${schemaEntity.databaseId}|${schemaEntity.schemaId}|${table.id}`,
 						),
@@ -886,6 +1012,7 @@ export const ExplorationView = () => {
 						databaseName: schemaEntity.databaseName,
 						schemaId: schemaEntity.schemaId,
 						schemaName: schemaEntity.name,
+						tagIds: (table.tags ?? []).map((tag) => tag.id),
 					});
 				});
 			}
@@ -1432,6 +1559,7 @@ export const ExplorationView = () => {
 						kind: 'table',
 						name: table.name ?? '',
 						description: null,
+						tableType: table.table_type ? getTableType(table.table_type) : undefined,
 						viewHref:
 							table.database_id != null && table.schema_id != null
 								? catalogPathFromFocusId(
@@ -1877,10 +2005,8 @@ export const ExplorationView = () => {
 		[collapseExpansion],
 	);
 
-	// Only ever fires for a Semantic-layer (Term↔Term) edge — a Data-layer
-	// (Table↔Table) one is drawn with the click-inert `structural` kind
-	// instead (see `buildGraphologyGraph` in `GraphCanvas.tsx`), since that
-	// edge's own SQL query/foreign key details are no longer surfaced here.
+	// Data connections open their SQL and foreign keys; semantic connections
+	// expand the related path on the graph.
 	// Clicking a connection toggles its own expansion exactly like
 	// double-clicking a node does (see `handleDoubleClickNode`): clicking an
 	// already-expanded connection collapses it back down, and clicking a
@@ -1890,6 +2016,13 @@ export const ExplorationView = () => {
 	const handleSelectEdge = useCallback(
 		(edgeId: string) => {
 			setActiveNodeId(null);
+			if (layer === ExplorationLayer.Data) {
+				setSelectedDataLink(
+					dataGraph.links.find((link) => `${link.source}:${link.target}` === edgeId) ??
+						null,
+				);
+				return;
+			}
 			if (expandedConnectionIdsRef.current.has(edgeId)) {
 				collapseSemanticConnection(edgeId);
 				if (selectedSemanticEdgeIdRef.current === edgeId) {
@@ -1914,7 +2047,13 @@ export const ExplorationView = () => {
 			setHighlightedPath({ nodeIds: [link.source, link.target], edgeKeys: [edgeId] });
 			void expandSemanticConnection(link.source, link.target, edgeId);
 		},
-		[semanticGraph.links, expandSemanticConnection, collapseSemanticConnection],
+		[
+			layer,
+			dataGraph.links,
+			semanticGraph.links,
+			expandSemanticConnection,
+			collapseSemanticConnection,
+		],
 	);
 
 	// `GraphCanvas`'s own effect tears down and rebuilds its `graphology`/
@@ -1938,6 +2077,7 @@ export const ExplorationView = () => {
 		setActiveNodeId(null);
 		setHoveredNodePosition(null);
 		setSelectedSemanticEdgeId(null);
+		setSelectedDataLink(null);
 		setHighlightedPath(null);
 		setRelationshipsNodeId(null);
 		setDataDetailsType(null);
@@ -1951,6 +2091,7 @@ export const ExplorationView = () => {
 
 	const handleToggleLayer = useCallback(() => {
 		setSearch('');
+		setSelectedTypes([]);
 		clearGraphInteraction();
 		router.replace(
 			layer === ExplorationLayer.Semantic ? '/exploration?view=data' : '/exploration',
@@ -1961,6 +2102,7 @@ export const ExplorationView = () => {
 	const handleDatabaseFilterChange = useCallback(
 		(next: string | null) => {
 			setSelectedDatabaseId(next);
+			setSelectedSchemaIds([]);
 			clearGraphInteraction();
 			router.replace(
 				layer === ExplorationLayer.Data ? '/exploration?view=data' : '/exploration',
@@ -1981,26 +2123,102 @@ export const ExplorationView = () => {
 	const graph = layer === ExplorationLayer.Semantic ? semanticGraph : dataGraph;
 	const loading = layer === ExplorationLayer.Semantic ? semanticLoading : dataLoading;
 	const error = layer === ExplorationLayer.Semantic ? semanticError : dataError;
+	const filterGroups = useMemo<FilterGroup[]>(() => {
+		const groups: FilterGroup[] = [
+			{
+				key: 'types',
+				label: 'Object type',
+				options:
+					layer === ExplorationLayer.Data
+						? [
+								{ value: TableType.BASE_TABLE, label: t('Tables') },
+								{ value: TableType.VIEW, label: t('Views') },
+								{ value: TableType.MATERIALIZED_VIEW, label: t('Materialized') },
+							]
+						: [
+								{ value: 'term', label: t('Terms') },
+								{ value: 'customAnalysis', label: t('Custom Analysis') },
+							],
+			},
+			{
+				key: 'tags',
+				label: 'Tags',
+				searchable: true,
+				options: tagList.map((tag) => ({ value: tag.id, label: tag.name })),
+			},
+		];
+		if (layer === ExplorationLayer.Data) {
+			const schemas = new Map(
+				dataGraph.nodes
+					.filter((node) => node.layer === ExplorationLayer.Data)
+					.map((node) => [node.schemaId, `${node.databaseName} • ${node.schemaName}`]),
+			);
+			groups.unshift({
+				key: 'schemas',
+				label: 'Schemas',
+				options: [...schemas].map(([value, label]) => ({
+					value,
+					label,
+					icon: IconName.Schema,
+				})),
+			});
+		} else {
+			groups.unshift({
+				key: 'certifications',
+				label: 'Certification',
+				options: Object.values(CertificationStatus).map((value) => ({
+					value,
+					label: t(CERTIFICATION_LABEL[value]),
+				})),
+			});
+		}
+		return groups;
+	}, [dataGraph.nodes, layer, tagList, t]);
+	const hiddenNodeIds = useMemo(
+		() =>
+			filterNodeIds({
+				nodes: graph.nodes,
+				expanded: expandedNodesById,
+				layer,
+				schemaIds: selectedSchemaIds,
+				tagIds: selectedTagIds,
+				types: selectedTypes,
+				matchingTermIds,
+			}),
+		[
+			graph.nodes,
+			expandedNodesById,
+			layer,
+			selectedSchemaIds,
+			selectedTagIds,
+			selectedTypes,
+			matchingTermIds,
+		],
+	);
+	const visibleActiveNodeId =
+		activeNodeId != null && hiddenNodeIds.has(activeNodeId) ? null : activeNodeId;
 
 	const filteredNodes = useMemo(() => {
 		const query = search.trim().toLowerCase();
 		if (query === '') return [];
-		return graph.nodes.filter((node) => node.name.toLowerCase().includes(query));
-	}, [graph.nodes, search]);
+		return graph.nodes.filter(
+			(node) => !hiddenNodeIds.has(node.id) && node.name.toLowerCase().includes(query),
+		);
+	}, [graph.nodes, search, hiddenNodeIds]);
 
 	const activeNode = useMemo(
-		() => graph.nodes.find((node) => node.id === activeNodeId) ?? null,
-		[activeNodeId, graph.nodes],
+		() => graph.nodes.find((node) => node.id === visibleActiveNodeId) ?? null,
+		[visibleActiveNodeId, graph.nodes],
 	);
 	// Schema/Column/Term/Table nodes grafted on by `expandTableNode`/
 	// `expandTermNode` aren't part of `graph.nodes`, so they fall back to the
 	// lookup map populated alongside the graph mutation itself.
 	const activeExpansionEntity = useMemo(
 		() =>
-			activeNode == null && activeNodeId != null
-				? (expandedNodesById.get(activeNodeId) ?? null)
+			activeNode == null && visibleActiveNodeId != null
+				? (expandedNodesById.get(visibleActiveNodeId) ?? null)
 				: null,
-		[activeNode, activeNodeId, expandedNodesById],
+		[activeNode, visibleActiveNodeId, expandedNodesById],
 	);
 	// A Term expansion entity (see `expandTableNode`) only ever carries its
 	// bare name/description — `semanticGraph` is loaded unconditionally up
@@ -2128,17 +2346,18 @@ export const ExplorationView = () => {
 			[TableType.MATERIALIZED_VIEW]: 0,
 		};
 		graph.nodes.forEach((node) => {
-			if (node.layer === ExplorationLayer.Data) counts[node.nodeType] += 1;
+			if (node.layer === ExplorationLayer.Data && !hiddenNodeIds.has(node.id))
+				counts[node.nodeType] += 1;
 		});
 		return counts;
-	}, [graph.nodes, layer]);
+	}, [graph.nodes, layer, hiddenNodeIds]);
 
 	const graphBackground =
 		'bg-[radial-gradient(circle,#e4e4e7_1px,transparent_1px)] bg-[size:8px_8px] dark:bg-[radial-gradient(circle,#3f3f46_1px,transparent_1px)]';
 
 	return (
 		<main
-			className={`relative h-full min-h-0 w-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 ${graphBackground}`}
+			className={`relative h-full min-h-0 w-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 ${showGrid ? graphBackground : ''}`}
 		>
 			{/* `pointer-events-none` on the row (re-enabled per child below) so the
 			empty space `justify-between` leaves in the middle of this strip lets
@@ -2186,7 +2405,9 @@ export const ExplorationView = () => {
 														: 'text-[#3b82b6]'
 												}`}
 											/>
-											<Text text={node.name} />
+											<Text text={node.name}>
+												<HighlightedMatch text={node.name} query={search} />
+											</Text>
 										</SelectButton>
 									</li>
 								))}
@@ -2196,6 +2417,73 @@ export const ExplorationView = () => {
 					<ViewToggle layer={layer} onToggle={handleToggleLayer} />
 				</div>
 				<div className="pointer-events-auto flex items-start gap-2">
+					<FilterMenu
+						groups={filterGroups}
+						selected={{
+							tags: selectedTagIds,
+							schemas: selectedSchemaIds,
+							certifications: selectedCertifications,
+							types: selectedTypes,
+						}}
+						onChange={(key, values) => {
+							if (key === 'tags') setSelectedTagIds(values);
+							if (key === 'schemas') setSelectedSchemaIds(values);
+							if (key === 'certifications') setSelectedCertifications(values);
+							if (key === 'types') setSelectedTypes(values);
+						}}
+						onReset={() => {
+							setSelectedTagIds([]);
+							setSelectedSchemaIds([]);
+							setSelectedCertifications([]);
+							setSelectedTypes([]);
+						}}
+					/>
+					<Popover
+						trigger={({ open, toggle }) => (
+							<button
+								type="button"
+								aria-label={t('Display settings')}
+								aria-expanded={open}
+								onClick={toggle}
+								className="flex h-9 items-center gap-1 rounded-lg border border-zinc-200 bg-surface-default px-2 text-sm shadow-menu dark:border-zinc-700"
+							>
+								<Icon name={IconName.Settings} className="h-5 w-5" />
+								{t('Display settings')}
+							</button>
+						)}
+						panelClassName="w-52 p-3"
+					>
+						{() => (
+							<div className="flex flex-col gap-3 text-sm">
+								{layer === ExplorationLayer.Data && (
+									<div className="flex items-center justify-between gap-3">
+										<span>{t('Show database and schema')}</span>
+										<Toggle
+											aria-label={t('Show database and schema')}
+											checked={showDetails}
+											onChange={setShowDetails}
+										/>
+									</div>
+								)}
+								<div className="flex items-center justify-between gap-3">
+									<span>{t('Show grid')}</span>
+									<Toggle
+										aria-label={t('Show grid')}
+										checked={showGrid}
+										onChange={setShowGrid}
+									/>
+								</div>
+								<div className="flex items-center justify-between gap-3">
+									<span>{t('Show relationships')}</span>
+									<Toggle
+										aria-label={t('Show relationships')}
+										checked={showEdges}
+										onChange={setShowEdges}
+									/>
+								</div>
+							</div>
+						)}
+					</Popover>
 					<DatabaseFilter
 						selected={selectedDatabaseId}
 						onChange={handleDatabaseFilterChange}
@@ -2203,8 +2491,35 @@ export const ExplorationView = () => {
 					<ZoomControls controller={controller} />
 				</div>
 			</div>
+			{termFilterError && (
+				<div
+					role="alert"
+					className="absolute left-4 top-16 z-30 rounded-lg bg-surface-default p-3 text-error shadow-menu"
+				>
+					{t(termFilterError)}{' '}
+					<button
+						type="button"
+						onClick={() => setTermFilterError(null)}
+						aria-label={t('Close')}
+					>
+						×
+					</button>
+				</div>
+			)}
 
 			{loading && <ExplorationLoader overlay />}
+			{selectedDataLink && (
+				<ConnectionQueryModal
+					link={selectedDataLink}
+					tables={dataGraph.nodes.filter(
+						(node): node is ExplorationDataNode =>
+							node.layer === ExplorationLayer.Data &&
+							(node.id === selectedDataLink.source ||
+								node.id === selectedDataLink.target),
+					)}
+					onClose={() => setSelectedDataLink(null)}
+				/>
+			)}
 
 			{!loading && error != null && (
 				<div className="flex h-full items-center justify-center px-6 text-center">
@@ -2233,7 +2548,10 @@ export const ExplorationView = () => {
 			{!loading && error == null && graph.nodes.length > 0 && (
 				<GraphCanvas
 					graph={graph}
-					activeNodeId={activeNodeId}
+					hiddenNodeIds={hiddenNodeIds}
+					showEdges={showEdges}
+					showDetails={showDetails}
+					activeNodeId={visibleActiveNodeId}
 					highlightedPath={highlightedPath}
 					onSelectNode={handleSelectNode}
 					onSelectEdge={handleSelectEdge}
@@ -2328,7 +2646,7 @@ export const ExplorationView = () => {
 							kind="term"
 							icon={IconName.Terms}
 							label="Terms"
-							count={graph.nodes.length}
+							count={graph.nodes.filter((node) => !hiddenNodeIds.has(node.id)).length}
 						/>
 						<div className="flex items-center gap-3">
 							<LegendItem
@@ -2375,6 +2693,7 @@ export const ExplorationView = () => {
 								<LegendItem
 									key={item.type}
 									kind="table"
+									colorOverride={DATA_TABLE_TYPE_COLOR[item.type]}
 									icon={catalogNodeInfo[item.type].icon}
 									label={item.label}
 									count={dataLayerTableTypeCounts?.[item.type] ?? 0}

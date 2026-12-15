@@ -9,6 +9,8 @@
 import { Dropdown, TextInput, Textarea } from '@/common/Input';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Checkbox } from '@/common/Checkbox';
+import { InputsSearch } from '@/common/InputsSearch';
+import { SortMenu } from '@/common/SortMenu';
 import { Text } from '@/common/Text';
 import { TextVariant } from '@/enums/text';
 import Image from 'next/image';
@@ -27,12 +29,18 @@ import { Role } from '@/enums/auth';
 import type { User } from '@/types/auth';
 import { MAX_GROUP_NAME_LENGTH, type Group } from '@/types/groups';
 import type { TableColumn } from '@/types/table';
+import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
 import { invalidateOwners } from '@/lib/queries/owners';
 import { useI18n } from '@/i18n';
 
 const DEFAULT_GROUP_COLOR = '#6bacdb';
 
 const labelClassName = 'mb-1.5 block text-sm font-semibold text-heading';
+type GroupSortKey = 'name' | 'members';
+const GROUP_SORT_OPTIONS: SortMenuOption<GroupSortKey>[] = [
+	{ key: 'name', label: 'Name' },
+	{ key: 'members', label: 'Members' },
+];
 
 type Draft = {
 	id: string | null;
@@ -90,6 +98,10 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 	const [pendingDelete, setPendingDelete] = useState<Group | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
+	const [groupQuery, setGroupQuery] = useState('');
+	const [memberQuery, setMemberQuery] = useState('');
+	const [sortBy, setSortBy] = useState<GroupSortKey>('name');
+	const [direction, setDirection] = useState<SortDirection>('asc');
 
 	const load = useCallback(
 		async (isCurrent: () => boolean = () => true) => {
@@ -126,14 +138,38 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 			),
 		[users],
 	);
+	const visibleUsers = useMemo(() => {
+		const query = memberQuery.trim().toLowerCase();
+		return sortedUsers.filter((user) =>
+			[user.name, user.email].some((value) => value?.toLowerCase().includes(query)),
+		);
+	}, [memberQuery, sortedUsers]);
+	const visibleGroups = useMemo(() => {
+		const query = groupQuery.trim().toLowerCase();
+		return groups
+			.filter((group) =>
+				[group.name, group.description].some((value) =>
+					value.toLowerCase().includes(query),
+				),
+			)
+			.sort((left, right) => {
+				const result =
+					sortBy === 'members'
+						? left.users.length - right.users.length
+						: left.name.localeCompare(right.name);
+				return direction === 'asc' ? result : -result;
+			});
+	}, [groups, groupQuery, sortBy, direction]);
 
 	const openCreate = () => {
 		setSubmitError(null);
+		setMemberQuery('');
 		setDraft(emptyDraft());
 	};
 
 	const openEdit = (group: Group) => {
 		setSubmitError(null);
+		setMemberQuery('');
 		setDraft({
 			id: group.id,
 			name: group.name,
@@ -242,7 +278,7 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 			header: t('Role'),
 			width: 'w-28',
 			nowrap: true,
-			cell: (group) => (group.role === Role.Admin ? 'Admin' : 'Viewer'),
+			cell: (group) => t(group.role === Role.Admin ? 'Admin' : 'Viewer'),
 		},
 		{
 			key: 'members',
@@ -376,13 +412,34 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 						</Button>
 					}
 				>
+					<div className="mb-3 flex items-center gap-2">
+						<InputsSearch
+							value={groupQuery}
+							onChange={setGroupQuery}
+							placeholder={t('Search groups…')}
+							aria-label={t('Search groups')}
+							className="min-w-0 flex-1"
+						/>
+						<SortMenu
+							bordered
+							options={GROUP_SORT_OPTIONS}
+							sortBy={sortBy}
+							direction={direction}
+							onChange={(nextSort, nextDirection) => {
+								setSortBy(nextSort);
+								setDirection(nextDirection);
+							}}
+						/>
+					</div>
 					<Table
 						containerClassName={TABLE_CARD_CONTAINER_CLASSNAME}
 						columns={columns}
-						rows={groups}
+						rows={visibleGroups}
 						rowKey={(group) => group.id}
 						layout="auto"
-						emptyMessage={t('No Groups Found')}
+						emptyMessage={
+							groupQuery ? t('No groups match the search') : t('No Groups Found')
+						}
 						emptyIcon={IconName.Users}
 					/>
 				</SettingsSection>
@@ -463,32 +520,41 @@ export const GroupsSection = ({ users, usersLoading, refreshToken }: GroupsSecti
 							) : sortedUsers.length === 0 ? (
 								<p className="text-xs text-secondary">{t('No users to add.')}</p>
 							) : (
-								<ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-[var(--color-menu-divider)] p-2">
-									{sortedUsers.map((user) => {
-										const checked = draft.userIds.includes(user.id);
-										const label = user.name || user.email;
-										const showEmail =
-											Boolean(user.name) && user.name !== user.email;
-										return (
-											<li key={user.id}>
-												<label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-system">
-													<Checkbox
-														checked={checked}
-														onChange={() => toggleMember(user.id)}
-													/>
-													<span className="min-w-0 truncate text-heading">
-														{label}
-													</span>
-													{showEmail ? (
-														<span className="truncate text-xs text-secondary">
-															{user.email}
+								<>
+									<InputsSearch
+										value={memberQuery}
+										onChange={setMemberQuery}
+										placeholder={t('Search members…')}
+										aria-label={t('Search members')}
+										className="mb-2 w-full"
+									/>
+									<ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-[var(--color-menu-divider)] p-2">
+										{visibleUsers.map((user) => {
+											const checked = draft.userIds.includes(user.id);
+											const label = user.name || user.email;
+											const showEmail =
+												Boolean(user.name) && user.name !== user.email;
+											return (
+												<li key={user.id}>
+													<label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-system">
+														<Checkbox
+															checked={checked}
+															onChange={() => toggleMember(user.id)}
+														/>
+														<span className="min-w-0 truncate text-heading">
+															{label}
 														</span>
-													) : null}
-												</label>
-											</li>
-										);
-									})}
-								</ul>
+														{showEmail ? (
+															<span className="truncate text-xs text-secondary">
+																{user.email}
+															</span>
+														) : null}
+													</label>
+												</li>
+											);
+										})}
+									</ul>
+								</>
 							)}
 						</div>
 					</>

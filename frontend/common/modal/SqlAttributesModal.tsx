@@ -74,6 +74,7 @@ export const SqlAttributesModal = ({ term, onClose }: SqlAttributesModalProps) =
 		error,
 		hasMore,
 		loadMore,
+		reload,
 	} = useInfiniteList(fetchPage, {
 		enabled: termId != null,
 		itemKey: (attribute) => attribute.id,
@@ -114,7 +115,12 @@ export const SqlAttributesModal = ({ term, onClose }: SqlAttributesModalProps) =
 						<SkeletonSqlBlocks withHeading />
 					</div>
 				) : error != null && attributes.length === 0 ? (
-					<p className="text-sm text-red-600 dark:text-red-300">{t(error)}</p>
+					<div className="flex items-center gap-3">
+						<p className="text-sm text-red-600 dark:text-red-300">{t(error)}</p>
+						<Button theme={ButtonTheme.Secondary} size={Size.SMALL} onClick={reload}>
+							{t('Retry')}
+						</Button>
+					</div>
 				) : attributes.length === 0 ? (
 					<EmptyState variant={EmptyStateVariant.Inline} title={t('No SQL Attributes')} />
 				) : (

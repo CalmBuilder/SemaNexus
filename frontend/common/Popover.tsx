@@ -21,6 +21,7 @@ const openPopovers: symbol[] = [];
 
 /** Distance between the trigger and the panel, in pixels. */
 const GAP = 4;
+const EDGE_MARGIN = 8;
 
 type PanelPosition = {
 	top?: number;
@@ -243,6 +244,19 @@ export const Popover = ({
 			});
 		}
 	}, [placement, position, triggerRect]);
+
+	// Keep the panel inside the viewport even when its trigger is near an edge.
+	useLayoutEffect(() => {
+		const panel = panelRef.current;
+		if (position == null || position.width != null || panel == null) return;
+		const rect = panel.getBoundingClientRect();
+		if (rect.width > window.innerWidth - 2 * EDGE_MARGIN) return;
+		const left = Math.max(
+			EDGE_MARGIN,
+			Math.min(rect.left, window.innerWidth - EDGE_MARGIN - rect.width),
+		);
+		if (Math.abs(left - rect.left) > 0.5) setPosition({ ...position, right: undefined, left });
+	}, [position]);
 
 	// A panel that is open when the popover is disabled closes.
 	const [wasDisabled, setWasDisabled] = useState(disabled);

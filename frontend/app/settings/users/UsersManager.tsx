@@ -299,7 +299,15 @@ export const UsersManager = () => {
 			header: t('Status'),
 			width: 'w-28',
 			nowrap: true,
-			cell: (invitation) => t(invitationStatusLabel[invitation.status]),
+			cell: (invitation) =>
+				invitation.status === InvitationStatus.Expired ? (
+					<span className="inline-flex items-center gap-1 text-secondary">
+						<Icon name={IconName.Info} className="h-4 w-4 shrink-0" aria-hidden />
+						{t(invitationStatusLabel[invitation.status])}
+					</span>
+				) : (
+					t(invitationStatusLabel[invitation.status])
+				),
 		},
 		{
 			key: 'expires',

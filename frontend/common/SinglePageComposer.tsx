@@ -35,8 +35,10 @@ import { CertificationStatus } from '@/enums/certification';
 import { fieldStatus } from '@/lib/certification';
 import { CertificationBadge } from '@/common/CertificationBadge';
 import { CertificationSelect } from '@/common/CertificationSelect';
+import { BulkCertificationMenu } from '@/common/BulkCertificationMenu';
 import { EmptyState } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
+import { Textarea } from '@/common/Input';
 import { TagInput } from '@/common/TagInput';
 import { TagOverflow } from '@/common/TagOverflow';
 import { Table } from '@/common/Table';
@@ -175,7 +177,7 @@ export type SinglePageComposerProps = {
 		sectionId: string,
 		rowId: string,
 		certified: boolean,
-	) => void | Promise<void>;
+	) => void | boolean | Promise<void | boolean>;
 	/**
 	 * Whether this row's certification dropdown is offered. `ownerId` is the
 	 * row's `owner_id`, or null when that cell is empty.
@@ -543,14 +545,15 @@ const EditableTextCard = ({
 			>
 				{/* "Background/Text Edit" with a dashed "Text/Text Edit" border, full width as in the design. */}
 				<div className="rounded-b-[7px] border border-dashed border-[var(--color-text-edit)] bg-[var(--color-surface-text-edit)] p-3">
-					<textarea
+					<Textarea
 						ref={textareaRef}
+						autoGrow
 						value={value}
 						onChange={handleChange}
-						rows={Math.max(3, value.split('\n').length)}
+						rows={Math.max(1, value.split('\n').length)}
 						placeholder={t('Enter Description Text')}
 						aria-label={section.title}
-						className="block min-h-[60px] w-full resize-none bg-transparent text-sm text-[#2b3036] outline-none placeholder:text-[#5a5e64] dark:text-[#f0f0f3] dark:placeholder:text-[#b8b8c1]"
+						fieldClassName="block resize-none overflow-hidden border-transparent! bg-transparent! px-0! py-px! leading-5 focus:border-transparent! focus:ring-0!"
 					/>
 				</div>
 				{section.suggestable === true && onSuggest != null && (
@@ -800,6 +803,7 @@ const ownerOption = (owner: Owner): ComposerOwnerOption => ({
 	name: owner.name,
 	kind: owner.kind,
 	color: owner.color,
+	image: owner.image,
 });
 
 /**
@@ -910,7 +914,7 @@ function renderComposerSection(
 		sectionId: string,
 		rowId: string,
 		certified: boolean,
-	) => void | Promise<void>,
+	) => void | boolean | Promise<void | boolean>,
 	canCertifyDataTableRow?: (sectionId: string, rowId: string, ownerId: string | null) => boolean,
 	catalog = false,
 ): ReactNode {
@@ -1076,6 +1080,32 @@ function renderComposerSection(
 		case ComposerSectionKind.DATA_TABLE: {
 			const isClickable =
 				section.rowIdKey != null && onDataTableRowClick != null && section.rowIdKey !== '';
+			const certificationColumn = section.columns.find(
+				(col) => col.type === ComposerColumnType.CERTIFICATION,
+			);
+			const eligibleRows =
+				!catalog || isEditingActive
+					? section.rows.flatMap((row) => {
+							const id = section.rowIdKey ? row[section.rowIdKey] : undefined;
+							if (typeof id !== 'string' || id === '') return [];
+							const ownerId =
+								typeof row.owner_id === 'string' && row.owner_id !== ''
+									? row.owner_id
+									: null;
+							const allowed = canCertifyDataTableRow
+								? canCertifyDataTableRow(section.id, id, ownerId)
+								: isEditingActive;
+							if (!allowed || !certificationColumn) return [];
+							return [
+								{
+									id,
+									certified:
+										row[certificationColumn.key] ===
+										CertificationStatus.Certified,
+								},
+							];
+						})
+					: [];
 			const buildTable = (rows: ComposerDataTableSection['rows']) => (
 				<Table
 					className={catalog ? undefined : 'mt-4'}
@@ -1127,7 +1157,26 @@ function renderComposerSection(
 							: col.width;
 						return {
 							key: col.key,
-							header: col.label,
+							header:
+								col.type === ComposerColumnType.CERTIFICATION &&
+								eligibleRows.length > 0 &&
+								onDataTableCertificationChange ? (
+									<div className="inline-flex items-center">
+										{col.label}
+										<BulkCertificationMenu
+											rows={eligibleRows}
+											onChange={(id, certified) =>
+												onDataTableCertificationChange(
+													section.id,
+													id,
+													certified,
+												)
+											}
+										/>
+									</div>
+								) : (
+									col.label
+								),
 							width,
 							nowrap: catalog ? true : undefined,
 							headerClassName: catalog
@@ -1213,13 +1262,13 @@ function renderComposerSection(
 													certified={
 														status === CertificationStatus.Certified
 													}
-													onChange={(next) =>
-														onDataTableCertificationChange(
+													onChange={async (next) => {
+														await onDataTableCertificationChange(
 															section.id,
 															rowIdText,
 															next,
-														)
-													}
+														);
+													}}
 												/>
 											</span>
 										) : (

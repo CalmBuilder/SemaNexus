@@ -49,11 +49,15 @@ describing what the column represents in business terms.
 Rules:
 - Use the column name, data type, and sample values as evidence.
 - Keep each description to a single, factual sentence — no speculation.
+- Never infer currency, units, precision, identifier formats, dates, or business rules \
+  unless they are explicitly present in the input. Omit unknown details.
 - Return exactly one entry per column provided, using the physical column name."""
 
 _DESCRIPTION_SYSTEM_ZH = """\
 为语义层中的每个字段写一句简体中文的业务描述。依据字段名、类型及给出的样例，\
 只说明能确认的含义，保留业务单位、技术缩写以及给出的数据格式。\
+没有明确提供的信息一律省略：不得猜测币种、金额单位、小数位数、编号格式、日期含义或业务规则，\
+也不要编造样例。字段名是 order_amount 时只能说明订单金额，不能推断人民币或元。\
 每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 

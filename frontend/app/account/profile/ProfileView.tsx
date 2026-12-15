@@ -21,6 +21,7 @@ import { ButtonTheme, Size } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
 import { TextVariant } from '@/enums/text';
 import { ToastVariant } from '@/enums/toast';
+import { Role } from '@/enums/auth';
 import type { Group } from '@/types/groups';
 import { MAX_PHOTO_BYTES, photoToDataUrl } from './profile-photo';
 import { initials } from '@/lib/initials';
@@ -65,8 +66,10 @@ const ProfileForm = ({
 	const fileRef = useRef<HTMLInputElement>(null);
 
 	const userId = user.id;
+	const canSeeGroups = user.role === Role.Admin;
 
 	useEffect(() => {
+		if (!canSeeGroups) return;
 		let cancelled = false;
 		void groupsApi.getAll().then((result) => {
 			if (cancelled) return;
@@ -76,7 +79,7 @@ const ProfileForm = ({
 		return () => {
 			cancelled = true;
 		};
-	}, [userId]);
+	}, [userId, canSeeGroups]);
 
 	const trimmedName = name.trim();
 	const dirty =
@@ -134,7 +137,7 @@ const ProfileForm = ({
 	};
 
 	return (
-		<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-surface-system p-10">
+		<main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-surface-system p-10">
 			<div className="mx-auto w-full max-w-[900px] space-y-5">
 				<div className="flex items-center gap-3">
 					<Icon name={IconName.UserRole} className="h-6 w-6 shrink-0 text-body" />
@@ -214,6 +217,16 @@ const ProfileForm = ({
 						{editing ? (
 							<div className="flex flex-col items-start gap-2">
 								<div className="flex items-center gap-2">
+									<Button
+										theme={ButtonTheme.Outline}
+										size={Size.REGULAR}
+										type="button"
+										iconPosition="left"
+										onClick={() => fileRef.current?.click()}
+									>
+										<Icon name={IconName.Edit} className="h-6 w-6" />
+										{image ? t('Change Photo') : t('Add Photo')}
+									</Button>
 									{image ? (
 										<Button
 											theme={ButtonTheme.Outline}
@@ -332,40 +345,44 @@ const ProfileForm = ({
 					)}
 				</SettingsSection>
 
-				<SettingsSection
-					title={t('My Groups')}
-					hint={t('The groups you are a member of. Your access comes from their roles.')}
-					bodyClassName="flex flex-col gap-3"
-				>
-					{groups == null ? (
-						<ProductSpinner aria-label={t('Loading groups')} />
-					) : groups.length === 0 ? (
-						<EmptyState
-							variant={EmptyStateVariant.Inline}
-							title={t('Not A Member Of Any Group Yet')}
-							icon={IconName.Users}
-							className={`w-full ${TABLE_CARD_CONTAINER_CLASSNAME}`}
-						/>
-					) : (
-						groups.map((group) => (
-							<SettingsRow
-								key={group.id}
-								title={group.name}
-								description={
-									group.description ||
-									t('Role: {role}', { role: t(roleLabel(group.role)) })
-								}
-								leading={
-									<span
-										aria-hidden="true"
-										className="h-4 w-4 shrink-0 rounded"
-										style={{ backgroundColor: group.color }}
-									/>
-								}
+				{canSeeGroups && (
+					<SettingsSection
+						title={t('My Groups')}
+						hint={t(
+							'The groups you are a member of. Your access comes from their roles.',
+						)}
+						bodyClassName="flex flex-col gap-3"
+					>
+						{groups == null ? (
+							<ProductSpinner aria-label={t('Loading groups')} />
+						) : groups.length === 0 ? (
+							<EmptyState
+								variant={EmptyStateVariant.Inline}
+								title={t('Not A Member Of Any Group Yet')}
+								icon={IconName.Users}
+								className={`w-full ${TABLE_CARD_CONTAINER_CLASSNAME}`}
 							/>
-						))
-					)}
-				</SettingsSection>
+						) : (
+							groups.map((group) => (
+								<SettingsRow
+									key={group.id}
+									title={group.name}
+									description={
+										group.description ||
+										t('Role: {role}', { role: t(roleLabel(group.role)) })
+									}
+									leading={
+										<span
+											aria-hidden="true"
+											className="h-4 w-4 shrink-0 rounded"
+											style={{ backgroundColor: group.color }}
+										/>
+									}
+								/>
+							))
+						)}
+					</SettingsSection>
+				)}
 			</div>
 		</main>
 	);

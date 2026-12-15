@@ -1570,6 +1570,13 @@
             ],
             "title": "Table Type"
           },
+          "tag_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Ids",
+            "type": "array"
+          },
           "terms_count": {
             "anyOf": [
               {
@@ -7225,7 +7232,7 @@
   },
   "info": {
     "title": "SemaNexus API",
-    "version": "0.2.5"
+    "version": "0.2.6"
   },
   "openapi": "3.1.0",
   "paths": {

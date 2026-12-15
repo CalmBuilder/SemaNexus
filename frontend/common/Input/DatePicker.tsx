@@ -14,7 +14,7 @@ import { useI18n } from '@/i18n';
 
 /** A day as the form stores it: YYYY-MM-DD, with no time or zone. */
 const STORED = 'YYYY-MM-DD';
-const SHOWN = 'DD/MM/YYYY';
+const SHOWN = 'MMMM D, YYYY';
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const YEAR_SPAN = 120;
@@ -361,7 +361,7 @@ export const DatePicker = ({
 					<span className="min-w-0 flex-1 truncate">
 						{day
 							? day.format(locale === 'zh-CN' ? STORED : SHOWN)
-							: (placeholder ?? (locale === 'zh-CN' ? STORED : SHOWN))}
+							: (placeholder ?? (locale === 'zh-CN' ? STORED : 'Select a date'))}
 					</span>
 					<Icon
 						name={IconName.Date}

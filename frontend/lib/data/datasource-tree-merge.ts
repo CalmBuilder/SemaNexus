@@ -234,7 +234,7 @@ export function catalogStructureFingerprint(databases: Database[]): string {
 					return `${schema.id}:${tables.length}:${schema.description ?? ''}:${tablesPart}`;
 				})
 				.join(';');
-			return `${database.id}:${(database.schemas ?? []).length}:${database.description ?? ''}:${schemasPart}`;
+			return `${database.id}:${(database.schemas ?? []).length}:${database.description ?? ''}:${database.owner_id ?? ''}:${schemasPart}`;
 		})
 		.join('|');
 }

@@ -164,6 +164,7 @@ export const TermsView = () => {
 	const focusId = searchParams.get('focus');
 	const sqlAttrId = searchParams.get('sqlAttr');
 	const colAttrId = searchParams.get('colAttr');
+	const initialTagId = searchParams.get('tag');
 	const celebrate = useCelebrateOnSave();
 	const resetCelebration = celebrate.reset;
 	useEffect(() => {
@@ -176,7 +177,9 @@ export const TermsView = () => {
 	const [hasLoadedTerms, setHasLoadedTerms] = useState(false);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [viewMode, setViewMode] = useState<TermsViewMode>(TermsViewMode.Card);
-	const [filters, setFilters] = useState<TermFilters>(EMPTY_TERM_FILTERS);
+	const [filters, setFilters] = useState<TermFilters>(() =>
+		initialTagId ? { ...EMPTY_TERM_FILTERS, tagIds: [initialTagId] } : EMPTY_TERM_FILTERS,
+	);
 	const [sortBy, setSortBy] = useState<TermSortKey>(TermSortKey.Name);
 	const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
 	const [sortChosen, setSortChosen] = useState(false);
@@ -771,7 +774,11 @@ export const TermsView = () => {
 			return;
 		}
 		setWriteError(null);
-		record(`term:${focusId}:${id}`, certified);
+		record(
+			`term:${focusId}:${id}`,
+			certified,
+			res.data.certification === CertificationStatus.Certified,
+		);
 		patchTerm(focusId, {
 			name_certified: res.data.name_certified,
 			description_certified: res.data.description_certified,
@@ -835,15 +842,19 @@ export const TermsView = () => {
 		certified: boolean,
 	) => {
 		if (sectionId === 'column_attributes') {
-			if (focusId == null) return;
+			if (focusId == null) return false;
 			const record = celebrate.begin();
 			const res = await termsApi.updateColumnAttribute(focusId, rowId, { certified });
 			if (res.error) {
 				setWriteError(res.message ?? t('Failed to update certification'));
-				return;
+				return false;
 			}
 			setWriteError(null);
-			record(`column:${rowId}`, certified);
+			record(
+				`column:${rowId}`,
+				certified,
+				res.term_certification === CertificationStatus.Certified,
+			);
 			setColumnAttrs((prev) =>
 				prev.map((attr) =>
 					attr.id === rowId
@@ -857,19 +868,26 @@ export const TermsView = () => {
 			);
 			applyTermCertification(focusId, res.term_certification);
 			setSqlAttrsEpoch((prev) => prev + 1);
+			return true;
 		} else if (sectionId === 'sql_attributes') {
 			const record = celebrate.begin();
 			const res = await sqlAttributesApi.patch(rowId, { certified });
 			if (res.error) {
 				setWriteError(res.message ?? t('Failed to update certification'));
-				return;
+				return false;
 			}
 			setWriteError(null);
-			record(`sql:${rowId}`, certified);
+			record(
+				`sql:${rowId}`,
+				certified,
+				res.term_certification === CertificationStatus.Certified,
+			);
 			setSqlAttrs((prev) => prev.map((attr) => (attr.id === rowId ? res.data : attr)));
 			applyTermCertification(res.data.term_id, res.term_certification);
 			setSqlAttrsEpoch((prev) => prev + 1);
+			return true;
 		}
+		return false;
 	};
 
 	const trimmedSqlEditValue = sqlEditValue.trim();
@@ -1215,6 +1233,13 @@ export const TermsView = () => {
 			const term = res.data;
 			const termAttrs = attrsRes?.data ?? [];
 			const termSqlAttrs = sqlAttrsRes?.data ?? [];
+			const attributes = [...termAttrs, ...termSqlAttrs];
+			const certified = attributes.filter((attribute) => attribute.certified).length;
+			const attributesLoaded =
+				attrsRes?.data != null &&
+				sqlAttrsRes?.data != null &&
+				(attrsRes.total ?? termAttrs.length) === termAttrs.length &&
+				(sqlAttrsRes.total ?? termSqlAttrs.length) === termSqlAttrs.length;
 			// The header reads this when the term isn't on a page the list loaded,
 			// which is the normal case for a link straight into a term.
 			setFocusedTermDetail(term);
@@ -1248,6 +1273,39 @@ export const TermsView = () => {
 						body: term.description ?? '',
 						editable: true,
 						certification: { certified: term.description_certified },
+					},
+					{
+						type: ComposerSectionKind.INFO_GRID,
+						id: 'certification_summary',
+						title: t('Certification'),
+						items: [
+							{
+								label: t('Name'),
+								value: t(
+									CERTIFICATION_LABEL[
+										term.name_certified
+											? CertificationStatus.Certified
+											: CertificationStatus.Pending
+									],
+								),
+							},
+							{
+								label: t('Description'),
+								value: t(
+									CERTIFICATION_LABEL[
+										term.description_certified
+											? CertificationStatus.Certified
+											: CertificationStatus.Pending
+									],
+								),
+							},
+							{
+								label: t('Attributes certified'),
+								value: attributesLoaded
+									? `${certified} / ${attributes.length}`
+									: '—',
+							},
+						],
 					},
 					{
 						type: ComposerSectionKind.TAG_LIST,
@@ -1407,6 +1465,12 @@ export const TermsView = () => {
 				);
 				continue;
 			}
+			const nextName = draft.name?.trim();
+			if (draft.name !== undefined && !nextName) {
+				failed[termId] = draft;
+				messages.push(`${term.name}: ${t('Term name cannot be blank')}`);
+				continue;
+			}
 			// Tags go first: attaching or detaching one is authorised by the term's current
 			// owner, so writing the owner change first could lock the editor out of the
 			// tag change it started with.
@@ -1425,7 +1489,8 @@ export const TermsView = () => {
 					messages.push(`${term.name}: ${tagError}`);
 				}
 			}
-			const patch: { description?: string; owner_id?: string | null } = {};
+			const patch: { name?: string; description?: string; owner_id?: string | null } = {};
+			if (nextName !== undefined && nextName !== term.name.trim()) patch.name = nextName;
 			if (draft.description !== undefined && draft.description !== (term.description ?? '')) {
 				patch.description = draft.description;
 			}
@@ -1443,6 +1508,7 @@ export const TermsView = () => {
 					continue;
 				}
 				patchTerm(termId, {
+					name: res.data.name,
 					description: res.data.description,
 					owner_id: res.data.owner_id,
 				});

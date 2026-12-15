@@ -11,6 +11,11 @@ import NextLink from 'next/link';
 
 import { datasources } from '@/api/datasources';
 import { explorationApi } from '@/api/exploration';
+import { termsApi } from '@/api/terms';
+import { CertificationBadge } from '@/common/CertificationBadge';
+import { TagOverflow } from '@/common/TagOverflow';
+import type { CertificationStatus } from '@/enums/certification';
+import type { TagChip } from '@/types/tags';
 import { Icon, IconName } from '@/common/icons';
 import { Button } from '@/common/Button';
 import { EmptyState } from '@/common/EmptyState';
@@ -54,7 +59,12 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 		terms: [],
 		terms_total: 0,
 	});
+	const [detailsTargetId, setDetailsTargetId] = useState<string | null>(null);
 	const [columnsTotal, setColumnsTotal] = useState(0);
+	const [termMeta, setTermMeta] = useState<{
+		key: string;
+		items: Record<string, { certification: CertificationStatus; tags: TagChip[] } | null>;
+	} | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// Columns are read a page at a time, so `columns` already holds one page.
@@ -112,6 +122,7 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 				setError(response.message ?? 'Failed to load details');
 			} else {
 				setDetails(response.data);
+				setDetailsTargetId(target.id);
 			}
 			setLoading(false);
 		};
@@ -121,6 +132,37 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 			cancelled = true;
 		};
 	}, [type, target, termsPage.skip, termsPage.pageSize]);
+
+	const termMetaKey = `${target?.id ?? ''}:${details.terms.map((term) => term.id).join(',')}`;
+	useEffect(() => {
+		if (
+			target == null ||
+			target.id !== detailsTargetId ||
+			type !== 'terms' ||
+			details.terms.length === 0
+		)
+			return undefined;
+		let cancelled = false;
+		const terms = details.terms;
+		void Promise.allSettled(terms.map((term) => termsApi.get(term.id))).then((responses) => {
+			if (cancelled) return;
+			const items: Record<
+				string,
+				{ certification: CertificationStatus; tags: TagChip[] } | null
+			> = {};
+			responses.forEach((response, index) => {
+				const value = response.status === 'fulfilled' ? response.value : null;
+				items[terms[index].id] =
+					value && !value.error && value.data
+						? { certification: value.data.certification, tags: value.data.tags ?? [] }
+						: null;
+			});
+			setTermMeta({ key: termMetaKey, items });
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [type, target, detailsTargetId, details.terms, termMetaKey]);
 
 	const title = t(type === 'columns' ? 'Columns' : type === 'queries' ? 'SQL Queries' : 'Terms');
 
@@ -160,6 +202,24 @@ export const DataDetailsModal = ({ target, type, onClose }: DataDetailsModalProp
 			cell: (row) => row.description || t('No Description'),
 			title: (row) => row.description ?? '',
 			truncate: true,
+		},
+		{
+			key: 'certification',
+			header: t('Certification'),
+			width: 'w-28',
+			cell: (row) => {
+				const meta = termMeta?.key === termMetaKey ? termMeta.items[row.id] : undefined;
+				return meta ? <CertificationBadge status={meta.certification} iconOnly /> : '—';
+			},
+		},
+		{
+			key: 'tags',
+			header: t('Tags'),
+			width: 'w-40',
+			cell: (row) => {
+				const meta = termMeta?.key === termMetaKey ? termMeta.items[row.id] : undefined;
+				return meta ? <TagOverflow tags={meta.tags.map((tag) => tag.name)} /> : '—';
+			},
 		},
 		{
 			key: 'link',

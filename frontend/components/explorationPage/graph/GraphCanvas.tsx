@@ -21,8 +21,9 @@ import type {
 } from 'sigma/rendering';
 
 import { ExplorationLayer } from '@/enums/exploration';
+import type { TableType } from '@/enums/datasources';
 import type { ExplorationGraph } from '@/types/exploration';
-import { NODE_TYPE_ACCENT_COLOR } from './nodeTypeColors';
+import { DATA_TABLE_TYPE_COLOR, NODE_TYPE_ACCENT_COLOR } from './nodeTypeColors';
 import type { NodeType } from './nodeTypeColors';
 import { useI18n } from '@/i18n';
 
@@ -412,6 +413,8 @@ type GraphNodeAttributes = {
 	y: number;
 	size: number;
 	label: string;
+	detail?: string;
+	tableType?: TableType;
 	color: string;
 	type: 'circle';
 	kind: NodeType;
@@ -541,27 +544,30 @@ const buildGraphologyGraph = (
 			y: 0,
 			size: getNodeSize(kind, node.relationshipCount),
 			label: node.layer === ExplorationLayer.Data ? node.name.toUpperCase() : node.name,
+			detail:
+				node.layer === ExplorationLayer.Data
+					? `${node.databaseName} • ${node.schemaName}`
+					: undefined,
+			tableType: node.layer === ExplorationLayer.Data ? node.nodeType : undefined,
 			color: nodeTypeColor[kind],
 			type: 'circle',
 			kind,
-			borderColor: NODE_TYPE_BORDER_COLOR[kind],
+			borderColor:
+				node.layer === ExplorationLayer.Data
+					? DATA_TABLE_TYPE_COLOR[node.nodeType]
+					: NODE_TYPE_BORDER_COLOR[kind],
 		});
 	});
 
 	graph.links.forEach((link) => {
 		if (!graphology.hasNode(link.source) || !graphology.hasNode(link.target)) return;
 		if (link.source === link.target || graphology.hasEdge(link.source, link.target)) return;
-		// A Data-layer (Table↔Table) edge used to open its own `LinkPathCard`
-		// with the SQL query/foreign key behind it — no longer wanted, so
-		// these are drawn as plain `structural` edges instead: click-inert,
-		// so hover keeps the canvas `grab` cursor rather than `pointer` (see
-		// `syncCanvasCursor`). A Semantic-layer (Term↔Term) edge still
-		// opens its own `connection` card, so it keeps the `relationship` kind.
-		const isDataLayerEdge = graphology.getNodeAttribute(link.source, 'kind') === 'table';
+		// Base graph connections can be inspected on both layers; expansion-only
+		// structural links remain click-inert.
 		graphology.addEdgeWithKey(`${link.source}:${link.target}`, link.source, link.target, {
 			color: edgeColor,
 			size: 1.5,
-			kind: isDataLayerEdge ? 'structural' : 'relationship',
+			kind: 'relationship',
 		});
 	});
 
@@ -608,6 +614,10 @@ type GraphCanvasProps = {
 	graph: ExplorationGraph;
 	activeNodeId: string | null;
 	highlightedPath: HighlightedPath | null;
+	/** Filtering changes visibility without rebuilding the graph or its expansions. */
+	hiddenNodeIds: ReadonlySet<string>;
+	showEdges: boolean;
+	showDetails: boolean;
 	/** Clicking empty canvas — deselects whatever node/edge is active. */
 	onSelectNode: (nodeId: string | null) => void;
 	onSelectEdge: (edgeId: string) => void;
@@ -630,6 +640,9 @@ export const GraphCanvas = ({
 	graph,
 	activeNodeId,
 	highlightedPath,
+	hiddenNodeIds,
+	showEdges,
+	showDetails,
 	onSelectNode,
 	onSelectEdge,
 	onClickNode,
@@ -639,6 +652,9 @@ export const GraphCanvas = ({
 }: GraphCanvasProps) => {
 	const { t } = useI18n();
 	const containerRef = useRef<HTMLDivElement>(null);
+	const hiddenNodeIdsRef = useRef(hiddenNodeIds);
+	const showEdgesRef = useRef(showEdges);
+	const showDetailsRef = useRef(showDetails);
 	const activeNodeIdRef = useRef<string | null>(activeNodeId);
 	const highlightedPathRef = useRef<{ nodeIds: Set<string>; edgeKeys: Set<string> } | null>(null);
 	// The renderer itself, mirrored out of the big mount effect below so
@@ -652,6 +668,21 @@ export const GraphCanvas = ({
 	// active/highlighted *before* stuck looking selected until some
 	// unrelated repaint happens to come along.
 	const rendererRef = useRef<Sigma<GraphNodeAttributes, GraphEdgeAttributes> | null>(null);
+
+	useEffect(() => {
+		hiddenNodeIdsRef.current = hiddenNodeIds;
+		rendererRef.current?.refresh();
+	}, [hiddenNodeIds]);
+
+	useEffect(() => {
+		showEdgesRef.current = showEdges;
+		rendererRef.current?.refresh();
+	}, [showEdges]);
+
+	useEffect(() => {
+		showDetailsRef.current = showDetails;
+		rendererRef.current?.refresh();
+	}, [showDetails]);
 
 	useEffect(() => {
 		activeNodeIdRef.current = activeNodeId;
@@ -757,6 +788,13 @@ export const GraphCanvas = ({
 			context.strokeText(label, data.x, data.y);
 			context.fillStyle = isDark ? LABEL_COLOR_DARK : LABEL_COLOR_LIGHT;
 			context.fillText(label, data.x, data.y);
+			const { detail } = data as typeof data & Pick<GraphNodeAttributes, 'detail'>;
+			if (showDetailsRef.current && detail) {
+				context.font = `${weight} 10px ${font}`;
+				const detailY = data.y + data.size + 10;
+				context.strokeText(detail, data.x, detailY, 180);
+				context.fillText(detail, data.x, detailY, 180);
+			}
 		};
 
 		// Re-evaluated every frame by the continuously running physics layout
@@ -805,10 +843,17 @@ export const GraphCanvas = ({
 
 			return {
 				...data,
+				hidden: hiddenNodeIdsRef.current.has(node),
 				color: isDimmed ? nodeTypeColorDimmed[data.kind] : data.color,
 				borderColor: isDimmed
-					? nodeTypeBorderColorDimmed[data.kind]
-					: NODE_TYPE_BORDER_COLOR[data.kind],
+					? data.tableType
+						? mixTowardColor(
+								data.borderColor,
+								isDark ? CANVAS_BACKGROUND_DARK : CANVAS_BACKGROUND_LIGHT,
+								NODE_DIMMED_OPACITY,
+							)
+						: nodeTypeBorderColorDimmed[data.kind]
+					: data.borderColor,
 				zIndex: isActive || isHovered ? 1 : 0,
 				highlighted: isActive || isHovered,
 			};
@@ -841,7 +886,14 @@ export const GraphCanvas = ({
 
 			const color = isDimmed ? edgeColors.dimmed : edgeColors.base;
 
-			return { ...data, color, size };
+			return {
+				...data,
+				color,
+				size,
+				hidden:
+					!showEdgesRef.current ||
+					graphology.extremities(edge).some((node) => hiddenNodeIdsRef.current.has(node)),
+			};
 		};
 
 		const renderer = new Sigma<GraphNodeAttributes, GraphEdgeAttributes>(
@@ -1103,6 +1155,8 @@ export const GraphCanvas = ({
 			if (containerRef.current) containerRef.current.style.cursor = cursor;
 		};
 		const syncCanvasCursor = () => {
+			const canvas = containerRef.current;
+			if (canvas) canvas.removeAttribute('title');
 			if (draggedNode != null) {
 				setCanvasCursor('pointer');
 				return;
@@ -1120,6 +1174,7 @@ export const GraphCanvas = ({
 				graphology.hasEdge(hoveredEdgeIdRef.current) &&
 				graphology.getEdgeAttribute(hoveredEdgeIdRef.current, 'kind') === 'relationship'
 			) {
+				if (canvas) canvas.title = t('View Connection');
 				setCanvasCursor('pointer');
 				return;
 			}
@@ -1713,6 +1768,7 @@ export const GraphCanvas = ({
 		onHoverNode,
 		onSelectEdge,
 		onSelectNode,
+		t,
 	]);
 
 	return <div ref={containerRef} className="h-full w-full" aria-label={t('Exploration graph')} />;

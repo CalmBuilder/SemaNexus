@@ -277,6 +277,13 @@ export const ManagementForm = ({
 							<SqlQueryTimeoutCard
 								initialSeconds={initialTimeoutSeconds}
 								onError={showError}
+								onSaved={(seconds) =>
+									showMessage(
+										t('SQL query timeout set to {seconds} seconds.', {
+											seconds,
+										}),
+									)
+								}
 							/>
 						</div>
 					</section>

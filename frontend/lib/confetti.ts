@@ -6,6 +6,15 @@ const DURATION_MS = 6000;
 const FADE_MS = 500;
 const PARTICLE_COUNT = 220;
 const COLORS = ['#205ca8', '#589bf2', '#f9c846', '#ff6b6b', '#4dabf7', '#b197fc', '#ffffff'];
+const COLOR_TOKENS = [
+	'--color-action',
+	'--color-action-dark-hover',
+	'--color-warning',
+	'--color-error',
+	'--color-obj-database',
+	'--color-obj-dashboard',
+	'--color-light',
+];
 
 let active = false;
 
@@ -18,6 +27,11 @@ export const launchConfetti = (): void => {
 	if (typeof window === 'undefined' || active) return;
 	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 	active = true;
+	const style = getComputedStyle(document.documentElement);
+	const themeColors = COLOR_TOKENS.map((token) => style.getPropertyValue(token).trim()).filter(
+		Boolean,
+	);
+	const colors = themeColors.length > 0 ? themeColors : COLORS;
 
 	const canvas = document.createElement('canvas');
 	canvas.setAttribute('aria-hidden', 'true');
@@ -43,7 +57,7 @@ export const launchConfetti = (): void => {
 		vx: (Math.random() - 0.5) * 120,
 		vy: 120 + Math.random() * 220,
 		size: 6 + Math.random() * 6,
-		color: COLORS[Math.floor(Math.random() * COLORS.length)],
+		color: colors[Math.floor(Math.random() * colors.length)],
 		rotation: Math.random() * Math.PI * 2,
 		spin: (Math.random() - 0.5) * 10,
 		wobble: Math.random() * Math.PI * 2,

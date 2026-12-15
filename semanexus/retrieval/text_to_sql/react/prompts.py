@@ -588,7 +588,10 @@ SUBMIT_TOOL = {
                     "type": "string",
                     "description": (
                         "Two to four plain-English sentences for the user: what is "
-                        "calculated, from which data, with which filters."
+                        "calculated, from which data, with which filters. "
+                        "Only include a unit or currency when the source data or metadata "
+                        "explicitly identifies it. An amount of 350 with no specified "
+                        "unit remains 350 in any language."
                     ),
                 },
                 "assumptions": {

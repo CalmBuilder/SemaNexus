@@ -56,7 +56,7 @@ class RawTermProposal(BaseModel):
     name: str = Field(
         ...,
         description=(
-            "User-friendly business Term name (e.g. Purchase Order or 采购订单)."
+            "User-friendly business Term name supported by the supplied evidence."
         ),
     )
     description: str = Field(default="", description="Short business definition.")

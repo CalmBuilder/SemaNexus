@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { requireAdmin } from '@/auth/auth-guards';
-import { ProfileView } from './ProfileView';
+import { redirect } from 'next/navigation';
 
-const ProfilePage = async () => {
-	await requireAdmin();
-	return <ProfileView />;
+const ProfilePage = () => {
+	redirect('/account/profile');
 };
 
 export default ProfilePage;

@@ -33,10 +33,12 @@ type SettingsSectionProps = {
 
 const PromptEditor = ({
 	initialValue,
+	isNew,
 	onSave,
 	onCancel,
 }: {
 	initialValue: string;
+	isNew: boolean;
 	onSave: (content: string) => void;
 	onCancel: () => void;
 }) => {
@@ -78,7 +80,7 @@ const PromptEditor = ({
 							type="button"
 							onClick={() => onSave(value)}
 						>
-							{t('Save')}
+							{isNew ? t('Add') : t('Save')}
 						</Button>
 					</div>
 				</div>
@@ -323,7 +325,7 @@ const AcronymsSection = () => {
 				open={modalOpen}
 				onClose={handleClose}
 				title={isEditing ? t('Edit Glossary Definition') : t('Add Glossary Definition')}
-				submitLabel={t('Save')}
+				submitLabel={isEditing ? t('Save') : t('Add')}
 				onSubmit={handleSubmit}
 				canSubmit={Boolean(canSubmit)}
 			>
@@ -433,6 +435,7 @@ const SettingsSection = ({
 			{editing ? (
 				<PromptEditor
 					initialValue={hasPrompts ? prompts[0].content : ''}
+					isNew={!hasPrompts}
 					onSave={handleSave}
 					onCancel={handleCancel}
 				/>

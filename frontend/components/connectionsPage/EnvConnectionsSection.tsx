@@ -40,6 +40,8 @@ export const EnvConnectionsSection = ({
 			</div>
 			{error ? (
 				<p className="text-sm text-error-text">{error}</p>
+			) : connectionStrings.length === 0 ? (
+				<p className="text-sm text-secondary">{t('No connection strings are configured.')}</p>
 			) : (
 				<ul className="flex w-full flex-col gap-3">
 					{connectionStrings.map((connectionString, index) => (

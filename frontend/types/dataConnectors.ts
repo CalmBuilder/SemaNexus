@@ -10,11 +10,28 @@ import type { TagChip } from './tags';
 export type DataConnectorCardsProps = {
 	databases: Database[];
 	owners: Owner[];
+	onSaveDatabase?: (
+		id: string,
+		patch: ConnectorEdit,
+	) => Promise<{ error?: boolean; message?: string }>;
+	canEditDatabase?: (database: Database) => boolean;
 };
 
-export type ConnectorCardProps = { database: Database; owners: Owner[] };
+export type ConnectorEdit = { owner_id?: string | null };
+export type ConnectorEditing = {
+	drafts: Record<string, ConnectorEdit>;
+	canEdit: (database: Database) => boolean;
+	onChange: (database: Database, patch: ConnectorEdit) => void;
+	disabled: boolean;
+};
 
-export type ConnectorListProps = { databases: Database[]; owners: Owner[] };
+export type ConnectorCardProps = { database: Database; owners: Owner[]; disabled?: boolean };
+
+export type ConnectorListProps = {
+	databases: Database[];
+	owners: Owner[];
+	edit?: ConnectorEditing;
+};
 
 export type CardRowProps = { label: string; children: ReactNode };
 

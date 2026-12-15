@@ -2,11 +2,12 @@
 
 'use client';
 
-import { Translated } from '@/i18n';
+import { Translated, useI18n } from '@/i18n';
 
 import Link from 'next/link';
 
 import { CertificationBadge } from '@/common/CertificationBadge';
+import { TextInput } from '@/common/Input';
 import { OwnerLabel } from '@/common/OwnerLabel';
 import { OwnersSelect } from '@/common/OwnersSelect';
 import { TagOverflow } from '@/common/TagOverflow';
@@ -30,6 +31,19 @@ type TermsTableProps = {
 };
 
 const termPath = (term: Term): string => `/terms?focus=${encodeURIComponent(term.id)}`;
+
+const EditableName = ({ term, edit }: { term: Term; edit: TermsEditing }) => {
+	const { t } = useI18n();
+	if (!edit.canEdit(term)) return <span>{term.name}</span>;
+	return (
+		<TextInput
+			value={edit.drafts[term.id]?.name ?? term.name}
+			readOnly={edit.disabled}
+			onChange={(event) => edit.onChange(term, { name: event.target.value })}
+			aria-label={t('Name of {name}', { name: term.name })}
+		/>
+	);
+};
 
 /**
  * "Glossary Table View" (Terms): the Data tables' list, cell for cell — 32px headers with a
@@ -70,7 +84,7 @@ export const TermsTable = ({ terms, owners, counts, edit }: TermsTableProps) => 
 					<LinkRow key={term.id} href={termPath(term)} disabled={edit != null}>
 						<td className={`${TABLE_CELL} max-w-0 truncate`}>
 							{edit != null ? (
-								<span>{term.name}</span>
+								<EditableName term={term} edit={edit} />
 							) : (
 								<Link href={termPath(term)}>{term.name}</Link>
 							)}

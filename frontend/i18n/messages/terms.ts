@@ -10,6 +10,7 @@ export default {
 	None: '无',
 	'No Description Available': '暂无描述',
 	'Column Attributes': '列属性',
+	'Attributes certified': '已认证属性',
 	'SQL Attributes': 'SQL 属性',
 	'Related Terms': '关联术语',
 	Zones: '数据域',

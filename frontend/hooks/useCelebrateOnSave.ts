@@ -24,14 +24,15 @@ export const useCelebrateOnSave = () => {
 
 	const begin = useCallback(() => {
 		const startedIn = session.current;
-		return (key: string, certified: boolean) => {
+		return (key: string, certified: boolean, whole?: boolean) => {
 			if (startedIn !== session.current) return;
-			if (certified) certifiedKeys.current.add(key);
+			if (whole === false) certifiedKeys.current.clear();
+			else if (certified) certifiedKeys.current.add(key);
 			else certifiedKeys.current.delete(key);
 		};
 	}, []);
 
-	/** Call after a successful Save: plays the confetti if anything was newly certified. */
+	/** Celebrate only when the complete entity is certified. */
 	const celebrate = useCallback(() => {
 		const shouldCelebrate = certifiedKeys.current.size > 0;
 		reset();

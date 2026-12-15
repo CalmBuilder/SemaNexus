@@ -6,7 +6,11 @@
 
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { termsApi } from '@/api/terms';
 import { Button } from '@/common/Button';
+import { CertificationBadge } from '@/common/CertificationBadge';
 import { useI18n } from '@/i18n';
 import { Size, ButtonTheme } from '@/enums/button';
 import { Icon, IconName } from '@/common/icons';
@@ -63,6 +67,12 @@ export const ActiveTermCard = ({
 	onShowSqlAttributes,
 }: ActiveTermCardProps) => {
 	const { t } = useI18n();
+	const router = useRouter();
+	const { data: response } = useQuery({
+		queryKey: ['exploration-term-detail', node.id],
+		queryFn: () => termsApi.get(node.id),
+	});
+	const detail = response && !response.error ? response.data : null;
 	return (
 		<section className="absolute right-4 top-20 bottom-28 z-20 flex w-[380px] flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
 			<header className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-2.5 dark:border-zinc-700">
@@ -87,7 +97,12 @@ export const ActiveTermCard = ({
 						className="mt-0.5 h-5 w-5 shrink-0 text-body dark:text-zinc-300"
 					/>
 					<div className="min-w-0 flex-1 space-y-1">
-						<Text as="h2" text={node.name} variant={TextVariant.Heading} />
+						<div className="flex items-center gap-2">
+							<Text as="h2" text={node.name} variant={TextVariant.Heading} />
+							{detail && (
+								<CertificationBadge status={detail.certification} iconOnly />
+							)}
+						</div>
 						{node.synonyms.length > 0 && (
 							<Text as="p" variant={TextVariant.Caption}>
 								{t('Synonyms:')} {node.synonyms.join(', ')}
@@ -137,6 +152,23 @@ export const ActiveTermCard = ({
 					</span>
 				</div>
 				<ZonesRow zones={node.zones} />
+				{detail && detail.tags.length > 0 && (
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="text-xs text-secondary">{t('Tags')}</span>
+						{detail.tags.map((tag) => (
+							<button
+								key={tag.id}
+								type="button"
+								onClick={() =>
+									router.push(`/terms?tag=${encodeURIComponent(tag.id)}`)
+								}
+								className="rounded-full border border-brand/30 px-2 py-1 text-xs text-link hover:bg-action-light-hover"
+							>
+								{tag.name}
+							</button>
+						))}
+					</div>
+				)}
 			</div>
 		</section>
 	);

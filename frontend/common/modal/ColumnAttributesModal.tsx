@@ -7,6 +7,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import NextLink from 'next/link';
 
 import { termsApi } from '@/api/terms';
 import { Icon, IconName } from '@/common/icons';
@@ -19,6 +20,7 @@ import { SkeletonTable } from '@/common/Skeleton';
 import { Table } from '@/common/Table';
 import { Text } from '@/common/Text';
 import { TextVariant } from '@/enums/text';
+import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
 import { usePagination } from '@/hooks/usePagination';
 import { useI18n } from '@/i18n';
 import { Modal } from './Modal';
@@ -78,9 +80,25 @@ export const ColumnAttributesModal = ({ term, onClose }: ColumnAttributesModalPr
 		{
 			key: 'name',
 			header: t('Attribute Name'),
-			cell: (row) => row.name,
-			title: (row) => row.name,
-			truncate: true,
+			cell: (row) => {
+				const column = row.primary_column;
+				return (
+					<div className="flex min-w-0 items-center gap-2">
+						<Text text={row.name} fill />
+						{column && (
+							<NextLink
+								href={catalogPathFromFocusId(
+									`${column.db_id}|${column.schema_id}|${column.table_id}|${column.id}`,
+								)}
+								aria-label={t('Open {name} in Data', { name: row.name })}
+								className="shrink-0 rounded text-secondary hover:text-brand-hover"
+							>
+								<Icon name={IconName.ExternalLink} className="h-5 w-5" />
+							</NextLink>
+						)}
+					</div>
+				);
+			},
 			width: 'w-40',
 		},
 		{
@@ -89,6 +107,14 @@ export const ColumnAttributesModal = ({ term, onClose }: ColumnAttributesModalPr
 			cell: (row) => row.description || '—',
 			title: (row) => row.description ?? '',
 			truncate: true,
+		},
+		{
+			key: 'datatype',
+			header: t('Type'),
+			cell: (row) => row.datatype || '—',
+			title: (row) => row.datatype ?? '',
+			truncate: true,
+			width: 'w-32',
 		},
 		{
 			key: 'sample_values',

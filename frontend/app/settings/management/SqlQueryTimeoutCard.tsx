@@ -18,9 +18,11 @@ import {
 export const SqlQueryTimeoutCard = ({
 	initialSeconds,
 	onError,
+	onSaved,
 }: {
 	initialSeconds: number;
 	onError: (message: string) => void;
+	onSaved: (seconds: number) => void;
 }) => {
 	const { t } = useI18n();
 	// `seconds` is what the server holds; `draft` is the raw input text.
@@ -45,6 +47,7 @@ export const SqlQueryTimeoutCard = ({
 		}
 		setSeconds(res.seconds);
 		setDraft(String(res.seconds));
+		onSaved(res.seconds);
 	};
 
 	return (

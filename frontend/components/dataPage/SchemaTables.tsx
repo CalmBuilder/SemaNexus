@@ -2,6 +2,7 @@
 
 'use client';
 
+import { Textarea } from '@/common/Input';
 import { Translated, useI18n } from '@/i18n';
 
 import {
@@ -164,7 +165,9 @@ const TableCard = ({ href, table, owners, blockNavigation = false }: TableCardPr
 			</div>
 		</div>
 		{table.description ? (
-			<p className="py-1 text-sm text-[#2b3036] dark:text-[#f0f0f3]">{table.description}</p>
+			<p className="py-1 text-sm whitespace-pre-wrap break-words text-[#2b3036] dark:text-[#f0f0f3]">
+				{table.description}
+			</p>
 		) : null}
 		<div className="flex items-center gap-2">
 			<StatBox icon={IconName.Column} label="Columns">
@@ -226,14 +229,15 @@ const TableEditCard = ({ table, owners, draft, onChange, disabled }: TableEditCa
 			</div>
 			{/* "Background/Text Edit" with a dashed "Text/Text Edit" border, as in the design. */}
 			<div className="rounded-lg border border-dashed border-[var(--color-text-edit)] bg-[var(--color-surface-text-edit)] px-2 py-1">
-				<textarea
+				<Textarea
+					autoGrow
 					value={description}
 					readOnly={disabled}
 					onChange={(event) => onChange({ description: event.target.value })}
 					rows={Math.max(1, description.split('\n').length)}
 					placeholder={t('Add a description')}
 					aria-label={t('Description of {name}', { name: table.name })}
-					className="block w-full resize-none bg-transparent text-sm text-[#2b3036] outline-none placeholder:text-[#5a5e64] dark:text-[#f0f0f3] dark:placeholder:text-[#b8b8c1]"
+					fieldClassName="block w-full resize-none !border-0 !bg-transparent !p-0 text-sm text-[#2b3036] outline-none placeholder:text-[#5a5e64] focus:!ring-0 dark:text-[#f0f0f3] dark:placeholder:text-[#b8b8c1]"
 				/>
 			</div>
 			<div className="flex items-center gap-2">

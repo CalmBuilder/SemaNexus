@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { Button } from '@/common/Button';
@@ -24,10 +24,7 @@ type ToastProps = {
 	onClose: () => void;
 };
 
-// Mirror the Omnichat AlertInline visual language: round coloured icon,
-// optional bold title, message with capitalised first letter, and a close
-// button on the right — all inside a white card pinned to the bottom of
-// the viewport (matches `Snackbar` from omnichat's Alert/styled.tsx).
+// Show a coloured icon, message and close button in a viewport notification.
 
 const iconColorClass: Record<ToastVariant, string> = {
 	[ToastVariant.Error]: 'text-red-600 dark:text-red-400',
@@ -108,6 +105,17 @@ export const Toast = ({
 		getHydratedSnapshot,
 		getHydratedServerSnapshot,
 	);
+	const onCloseRef = useRef(onClose);
+	useEffect(() => {
+		onCloseRef.current = onClose;
+	}, [onClose]);
+	const isLong = (title ?? '').length + message.length > 80;
+	useEffect(() => {
+		if (!open || variant === ToastVariant.Loading || variant === ToastVariant.Error || isLong)
+			return;
+		const timer = window.setTimeout(() => onCloseRef.current(), 4000);
+		return () => window.clearTimeout(timer);
+	}, [open, message, isLong, variant]);
 
 	if (!mounted || !open) return null;
 

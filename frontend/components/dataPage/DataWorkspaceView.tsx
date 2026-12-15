@@ -450,11 +450,12 @@ export function DataWorkspaceView() {
 			});
 			if (res.error) {
 				setCertError(t(res.message ?? 'Failed to update certification'));
-				return;
+				return false;
 			}
 			setCertError(null);
 			record(rowId, certified);
 			applyNodePatch(rowId, { description_certified: certified });
+			return true;
 		},
 		[applyNodePatch, beginCelebration, t],
 	);
@@ -570,7 +571,19 @@ export function DataWorkspaceView() {
 		>
 			<main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
 				{treeFocusId == null ? (
-					<DataConnectorCards databases={treeDatabases} owners={owners} />
+					<DataConnectorCards
+						databases={treeDatabases}
+						owners={owners}
+						onSaveDatabase={handleSaveSchema}
+						canEditDatabase={(database) =>
+							canEditEntity({
+								user: catalogActor,
+								permission: { catalog: ['edit'] },
+								ownerId: database.owner_id,
+								owners,
+							})
+						}
+					/>
 				) : focusedDatabase != null ? (
 					<DatabaseSchemas
 						key={focusedDatabase.id}

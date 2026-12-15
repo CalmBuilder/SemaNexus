@@ -8,20 +8,26 @@
 
 import { useI18n } from '@/i18n';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/common/Button';
 import { EmptyState } from '@/common/EmptyState';
+import { FilterMenu, type FilterGroup } from '@/common/FilterMenu';
+import { InputsSearch } from '@/common/InputsSearch';
+import { SortMenu } from '@/common/SortMenu';
 import { Size, ButtonTheme } from '@/enums/button';
 import { ToastVariant } from '@/enums/toast';
 import { Icon, IconName } from '@/common/icons';
 import { SkeletonTable } from '@/common/Skeleton';
 import { Table } from '@/common/Table';
 import { Toast } from '@/common/Toast';
+import { UserAvatar } from '@/common/UserAvatar';
 import { analyticsApi } from '@/api/analytics';
 import { formatDate } from '@/common/date';
 import { usePagination } from '@/hooks/usePagination';
+import { initials } from '@/lib/initials';
 import type { ConversationAnalytics } from '@/types/analytics';
+import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
 import type { TableColumn } from '@/types/table';
 
 const CSV_HEADERS = ['Timestamp', 'User', 'Source', 'Question', 'Reasoning', 'SQL'];
@@ -43,7 +49,14 @@ const COLUMNS: TableColumn<ConversationAnalytics>[] = [
 		nowrap: true,
 		truncate: true,
 		className: 'text-body',
-		cell: (row) => row.user.name || row.user.email,
+		cell: (row) => (
+			<span className="flex min-w-0 items-center gap-1">
+				<UserAvatar size="md" image={row.user.image}>
+					{initials(row.user.name || row.user.email)}
+				</UserAvatar>
+				<span className="min-w-0 truncate">{row.user.name || row.user.email}</span>
+			</span>
+		),
 		title: (row) => row.user.name || row.user.email,
 	},
 	{
@@ -80,6 +93,16 @@ const COLUMNS: TableColumn<ConversationAnalytics>[] = [
 	},
 ];
 
+type SortKey = 'timestamp' | 'user' | 'source' | 'question';
+type Filters = { users: string[]; sources: string[] };
+const EMPTY_FILTERS: Filters = { users: [], sources: [] };
+const SORT_OPTIONS: SortMenuOption<SortKey>[] = [
+	{ key: 'timestamp', label: 'Timestamp' },
+	{ key: 'user', label: 'User' },
+	{ key: 'source', label: 'Source' },
+	{ key: 'question', label: 'Question' },
+];
+
 export const AnalyticsView = () => {
 	const { t, locale } = useI18n();
 	const dateFormat = locale === 'zh-CN' ? 'YYYY年MM月DD日' : 'MMM DD YYYY';
@@ -91,14 +114,17 @@ export const AnalyticsView = () => {
 	// Kept apart from `error`: the table below only renders while `error` is
 	// null, so a failed export must not take the rows already on screen with it.
 	const [downloadError, setDownloadError] = useState<string | null>(null);
-	const { skip, pageSize, pagination } = usePagination({ totalItems: total });
+	const [searchQuery, setSearchQuery] = useState('');
+	const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+	const [sortBy, setSortBy] = useState<SortKey>('timestamp');
+	const [direction, setDirection] = useState<SortDirection>('desc');
 
 	useEffect(() => {
 		let cancelled = false;
 
 		(async () => {
 			setLoading(true);
-			const res = await analyticsApi.list({ skip, limit: pageSize });
+			const res = await analyticsApi.list();
 			if (cancelled) return;
 			if (res.error) {
 				// The page already on screen is left alone: dropping the total
@@ -116,7 +142,75 @@ export const AnalyticsView = () => {
 		return () => {
 			cancelled = true;
 		};
-	}, [skip, pageSize, t]);
+	}, [t]);
+
+	const needle = searchQuery.trim().toLowerCase();
+	const visibleRows = useMemo(() => {
+		const value = (row: ConversationAnalytics): string => {
+			switch (sortBy) {
+				case 'timestamp':
+					return row.question_timestamp;
+				case 'user':
+					return row.user.name || row.user.email;
+				case 'source':
+					return row.source ?? '';
+				case 'question':
+					return row.question ?? '';
+			}
+		};
+		return rows
+			.filter(
+				(row) =>
+					(needle === '' ||
+						[
+							row.user.name,
+							row.user.email,
+							row.source,
+							row.question,
+							row.response,
+							row.sql,
+						].some((field) => (field ?? '').toLowerCase().includes(needle))) &&
+					(filters.users.length === 0 || filters.users.includes(row.user.id)) &&
+					(filters.sources.length === 0 || filters.sources.includes(row.source ?? '')),
+			)
+			.sort((left, right) => {
+				const order = value(left).localeCompare(value(right), undefined, {
+					numeric: true,
+					sensitivity: 'base',
+				});
+				return direction === 'asc' ? order : -order;
+			});
+	}, [rows, needle, filters, sortBy, direction]);
+
+	const filterGroups = useMemo<FilterGroup[]>(() => {
+		const accounts = new Map(rows.map((row) => [row.user.id, row.user] as const));
+		const counts = new Map<string, number>();
+		accounts.forEach((user) => {
+			const name = user.name || user.email;
+			counts.set(name, (counts.get(name) ?? 0) + 1);
+		});
+		const users = [...accounts.values()]
+			.map((user) => {
+				const name = user.name || user.email;
+				return {
+					value: user.id,
+					label: (counts.get(name) ?? 0) > 1 ? `${name} (${user.email})` : name,
+				};
+			})
+			.sort((a, b) => a.label.localeCompare(b.label));
+		const sources = [...new Set(rows.map((row) => row.source).filter(Boolean))]
+			.sort((a, b) => a.localeCompare(b))
+			.map((value) => ({ value, label: value }));
+		return [
+			{ key: 'users', label: 'User', options: users },
+			{ key: 'sources', label: 'Source', options: sources },
+		];
+	}, [rows]);
+	const { skip, pageSize, pagination } = usePagination({
+		totalItems: visibleRows.length,
+		resetKey: JSON.stringify([needle, filters, sortBy, direction]),
+	});
+	const pageRows = visibleRows.slice(skip, skip + pageSize);
 
 	const downloadRows = (analytics: ConversationAnalytics[]) => {
 		const lines = [
@@ -148,16 +242,16 @@ export const AnalyticsView = () => {
 		URL.revokeObjectURL(url);
 	};
 
-	const handleDownload = async () => {
+	const handleDownload = () => {
 		setDownloading(true);
 		setDownloadError(null);
-		const res = await analyticsApi.list();
-		setDownloading(false);
-		if (res.error) {
-			setDownloadError(res.message ?? t('Failed to download analytics'));
-			return;
+		try {
+			downloadRows(visibleRows);
+		} catch {
+			setDownloadError(t('Failed to download analytics'));
+		} finally {
+			setDownloading(false);
 		}
-		downloadRows(res.data ?? []);
 	};
 
 	return (
@@ -168,16 +262,42 @@ export const AnalyticsView = () => {
 					{t('Analytics')}
 				</h1>
 				<div className="ml-auto">
-					<Button
-						theme={ButtonTheme.Primary}
-						size={Size.REGULAR}
-						type="button"
-						onClick={handleDownload}
-						disabled={total === 0 || downloading}
-						shadow
-					>
-						{downloading ? t('Preparing download…') : t('Download')}
-					</Button>
+					<div className="flex items-center gap-2">
+						<InputsSearch
+							value={searchQuery}
+							onChange={setSearchQuery}
+							placeholder={t('Search Analytics…')}
+							aria-label={t('Search analytics')}
+						/>
+						<FilterMenu
+							groups={filterGroups}
+							selected={filters}
+							onChange={(key, values) =>
+								setFilters((current) => ({ ...current, [key]: values }))
+							}
+							onReset={() => setFilters(EMPTY_FILTERS)}
+						/>
+						<SortMenu
+							bordered
+							options={SORT_OPTIONS}
+							sortBy={sortBy}
+							direction={direction}
+							onChange={(nextSortBy, nextDirection) => {
+								setSortBy(nextSortBy);
+								setDirection(nextDirection);
+							}}
+						/>
+						<Button
+							theme={ButtonTheme.Primary}
+							size={Size.REGULAR}
+							type="button"
+							onClick={handleDownload}
+							disabled={visibleRows.length === 0 || downloading}
+							shadow
+						>
+							{downloading ? t('Preparing download…') : t('Download')}
+						</Button>
+					</div>
 				</div>
 			</header>
 
@@ -198,7 +318,14 @@ export const AnalyticsView = () => {
 					/>
 				)}
 
-				{!loading && error == null && rows.length > 0 && (
+				{!loading && error == null && total > 0 && visibleRows.length === 0 && (
+					<EmptyState
+						icon={IconName.Search}
+						title={t('No Analytics Match The Search Or Filters')}
+					/>
+				)}
+
+				{!loading && error == null && pageRows.length > 0 && (
 					<Table
 						columns={COLUMNS.map((column) => ({
 							...column,
@@ -212,7 +339,7 @@ export const AnalyticsView = () => {
 											formatDate(row.question_timestamp, dateFormat)
 									: column.cell,
 						}))}
-						rows={rows}
+						rows={pageRows}
 						rowKey={(row) => row.id}
 						pagination={pagination}
 					/>

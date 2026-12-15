@@ -36,6 +36,7 @@ export type ExplorationDataNode = {
 	sqlCount: number;
 	termsCount: number;
 	zones: TermZone[];
+	tagIds?: string[];
 };
 
 export type ExplorationNode = ExplorationTermNode | ExplorationDataNode;
@@ -99,6 +100,7 @@ export type DataGraphNodeDto = {
 	terms_count: number;
 	relationship_count: number;
 	zones: TermZone[];
+	tag_ids?: string[];
 };
 
 export type RelatedExplorationNodeDto = {
@@ -415,6 +417,11 @@ export type ExpansionEntity = {
 	kind: ExpansionEntityKind;
 	name: string;
 	description: string | null;
+	tagIds?: string[];
+	/** Catalog type when the table's source includes it. */
+	tableType?: TableType;
+	/** Schema of an attribute's primary column, when known. */
+	filterSchemaId?: string;
 	/** Deep link to the entity's full page (Data catalog or Terms). */
 	viewHref: string;
 	/**

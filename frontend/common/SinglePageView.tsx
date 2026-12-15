@@ -37,7 +37,7 @@ export type SinglePageViewProps = {
 		sectionId: string,
 		rowId: string,
 		certified: boolean,
-	) => void | Promise<void>;
+	) => void | boolean | Promise<void | boolean>;
 	canCertifyDataTableRow?: (sectionId: string, rowId: string, ownerId: string | null) => boolean;
 	inlineSaveSectionId?: string;
 	hideEditToolbar?: boolean;

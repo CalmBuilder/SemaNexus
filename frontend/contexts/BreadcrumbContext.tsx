@@ -28,6 +28,8 @@ const SECTION_LABELS: Record<string, string> = {
 	'/data': 'All Data',
 	'/analytics': 'Analytics',
 	'/settings': 'Settings',
+	'/account/profile': 'My Profile',
+	'/account/api-tokens': 'API Tokens',
 };
 
 const SECTION_ICONS: Record<string, CrumbIconName> = {
@@ -39,6 +41,8 @@ const SECTION_ICONS: Record<string, CrumbIconName> = {
 	'/data': 'data',
 	'/analytics': 'analytics',
 	'/settings': 'settings',
+	'/account/profile': 'users',
+	'/account/api-tokens': 'key',
 };
 
 const SETTINGS_SECTION_LABELS: Record<string, string> = {
