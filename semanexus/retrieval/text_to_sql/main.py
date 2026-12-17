@@ -117,6 +117,7 @@ def _build_state(payload: AgentRequest) -> AgentState:
     initial_path_state = dict(payload.get("path_state") or {})
 
     target_db = payload.get("target_db")
+    initial_path_state["target_db_chosen"] = bool(target_db)
     if target_db:
         initial_path_state["target_db"] = resolve_target_database_name(
             target_db, connectors
@@ -143,6 +144,7 @@ def _build_state(payload: AgentRequest) -> AgentState:
         "calculation": sources["calculation"],
         "information": sources["information"],
         "conversation": sources["conversation"],
+        "memory_owner": payload.get("user_id"),
         "calculation_only": bool(payload.get("calculation_only")),
         "connectors": connectors,
         "messages": [HumanMessage(content=processing_question)],

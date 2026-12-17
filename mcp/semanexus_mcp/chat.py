@@ -279,13 +279,24 @@ def register(mcp: FastMCP, settings: Settings, client: httpx.AsyncClient) -> Non
                 )
             ) from exc
         except httpx.HTTPError as exc:
+            # The address actually dialled may be an internal one: it goes to
+            # the server log, and the caller sees the public address only.
+            logger.warning(
+                "Could not reach SemaNexus at %s: %s", settings.upstream_url, exc
+            )
+            if not settings.internal_api_url:
+                # The address dialled is the public one, so the cause is safe
+                # to show and usually names the fix (DNS, refused, TLS).
+                raise ToolError(
+                    f"Could not reach SemaNexus at {settings.api_url}: {exc}"
+                ) from exc
             raise ToolError(
                 message(
                     settings.locale,
                     "Could not reach SemaNexus at {url}: {detail}",
                     "无法连接 SemaNexus {url}：{detail}",
                     url=settings.api_url,
-                    detail=exc,
+                    detail=type(exc).__name__,
                 )
             ) from exc
 

@@ -1403,6 +1403,12 @@ export const TermsView = () => {
 					),
 					tags: entityTagsSection(term.tags, tagOptions),
 					activity: term,
+					showCreatedBy: true,
+					exploration: {
+						termId: term.id,
+						termName: term.name,
+						related: relatedTerms,
+					},
 				}),
 			};
 		},

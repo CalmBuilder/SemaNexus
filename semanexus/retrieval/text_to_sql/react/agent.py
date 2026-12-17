@@ -118,6 +118,10 @@ class ReactSQLAgent(BaseAgent):
         ctx = ToolContext(
             connectors=list(state.get("connectors") or []),
             database_name=path_state.get("target_db"),
+            database_chosen=path_state.get(
+                "target_db_chosen", bool(path_state.get("target_db"))
+            ),
+            memory_owner=state.get("memory_owner"),
             numeric_type_alignment=bool(state.get("numeric_type_alignment")),
             calculation_answers=sources["calculation"],
             information_answers=sources["information"],
@@ -205,6 +209,11 @@ class ReactSQLAgent(BaseAgent):
             return {"decision": "unconstructable", "path_state": path_state}
 
         if submission.db_response is None:
+            # Nothing ran on a database the episode only defaulted to, and the
+            # answer may rest on another one's memory: naming it would file the
+            # answer there.
+            if not ctx.database_chosen:
+                path_state["target_db"] = None
             path_state["formatted_response"] = submission.response
             path_state["final_response"] = {
                 "response": submission.response,
@@ -255,12 +264,14 @@ class ReactSQLAgent(BaseAgent):
                 if state.get("locale") == "zh-CN"
                 else "Here is the result of the query."
             )
-            answer = report_calculation_values(
-                answer,
-                submission.db_response.result,
-                sliced=bool(getattr(submission.db_response, "sliced", False)),
-                locale=state.get("locale"),
-            )
+        answer = report_calculation_values(
+            answer,
+            submission.db_response.result,
+            sliced=bool(getattr(submission.db_response, "sliced", False)),
+            locale=state.get("locale"),
+            sql=submission.sql,
+            semantic_metadata={"relevant_tables": path_state["relevant_tables"]},
+        )
         assumptions = submission.assumptions
         if submission.snapshot:
             snapshot = _SNAPSHOT_ZH if state.get("locale") == "zh-CN" else _SNAPSHOT

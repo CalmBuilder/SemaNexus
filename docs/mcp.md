@@ -351,6 +351,7 @@ under `unverified` and the verdict stands on what could be checked.
 | `SEMANEXUS_API_URL` | `http://localhost:3000` | Base URL of the SemaNexus web app. |
 | `SEMANEXUS_MCP_LOCALE` | `zh-CN` | Language for MCP instructions, tool descriptions, fixed messages, and question responses. Set to `en` for English. |
 | `SEMANEXUS_MCP_PUBLIC_URL` | `http://localhost:3003` | Public MCP origin, without `/mcp`. The frontend must receive the same value so issued tokens have the resource URL clients use. |
+| `SEMANEXUS_API_INTERNAL_URL` | the value of `SEMANEXUS_API_URL` | Where the MCP server itself calls the web app, when the public address does not route from where it runs (for example a container behind a proxy on the same host, such as `http://frontend:3000`). Callers still sign in at `SEMANEXUS_API_URL`. |
 
 Rarely needed: `SEMANEXUS_MCP_HOST` and `SEMANEXUS_MCP_PORT` (bind address and port, default
 `0.0.0.0:3003`), `SEMANEXUS_MCP_TIMEOUT_S` and `SEMANEXUS_MCP_CHAT_TIMEOUT_S` (request

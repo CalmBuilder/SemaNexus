@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from semanexus_mcp.server import (
 )
 from semanexus_mcp.tools import CURATED
 from semanexus_mcp import get_version
+from semanexus_mcp.semanexus_auth import build_semanexus_auth
 
 
 def _settings(spec_path: Path = DEFAULT_SPEC_PATH) -> Settings:
@@ -275,3 +277,23 @@ def test_refuses_to_start_when_a_curated_endpoint_disappeared(tmp_path: Path) ->
 
     with pytest.raises(ConfigError, match="GET /api/terms"):
         load_spec(_settings(trimmed))
+
+
+def test_tool_calls_go_to_the_internal_url_when_one_is_set() -> None:
+    settings = replace(_settings(), internal_api_url="http://frontend:3000")
+
+    client = build_client(settings)
+
+    assert str(client.base_url) == "http://frontend:3000"
+    asyncio.run(client.aclose())
+
+
+def test_sign_in_still_points_at_the_public_url() -> None:
+    settings = replace(_settings(), internal_api_url="http://frontend:3000")
+
+    auth = build_semanexus_auth(settings)
+
+    assert [str(u).rstrip("/") for u in auth.authorization_servers] == [
+        "http://semanexus.test"
+    ]
+    assert auth.token_verifier.api_url == "http://frontend:3000"

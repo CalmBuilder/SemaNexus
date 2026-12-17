@@ -24,6 +24,7 @@ from semanexus.conversations.semantic.extract import (
     GraphDraft,
     NodeDraft,
 )
+from semanexus.conversations.store import EVERYONE
 from semanexus.dal import schema as s
 from semanexus.dal.session import store
 
@@ -75,7 +76,9 @@ def test_description_sources_are_read_back_as_written(database_name: str) -> Non
         edges=[],
     )
 
-    rows = semantic_store.fetch_nodes(database_name, ids=list(ids.values()))
+    rows = semantic_store.fetch_nodes(
+        database_name, owner=EVERYONE, ids=list(ids.values())
+    )
     by_name = {row["name"]: row["description_sources"] for row in rows}
     assert by_name == {"hashing": sources, "undescribed": [], "older": None}
 

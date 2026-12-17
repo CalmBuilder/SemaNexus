@@ -527,4 +527,15 @@ export default {
 	'Files to upload': '待上传文件',
 	'Upload from your computer': '从电脑上传',
 	'Conversation Overview': '会话概览',
+	Supplements: '补充词汇',
+	'Loading supplements': '正在加载补充词汇',
+	'No Supplements Created Yet': '尚未添加补充词汇',
+	'Add Supplement': '添加补充词汇',
+	'Edit Supplement': '编辑补充词汇',
+	'Conversation Memory': '会话记忆',
+	'Learn from App Chats': '从站内对话建立记忆',
+	"Turns app chats into conversation memory for their database once a chat has had no new answers for 30 minutes. Each chat is recalled only for the user who had it: one user's questions, answers and SQL are never shown to another. Deleting a chat removes its memory.":
+		'站内对话超过 30 分钟没有新回答后，可存为对应数据库的会话记忆。仅本人可检索自己的对话，删除原对话会清除对应记忆。',
+	"Lets the chat agent answer from conversation memory: the asking user's own remembered app chats and the transcripts they uploaded, never another user's.":
+		'允许问答查找当前用户已建立记忆的站内对话和本人上传的历史对话。',
 } satisfies Record<string, string>;

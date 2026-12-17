@@ -177,19 +177,61 @@ def deterministic_answer(
     return f"{head}\n{lines}\n\n{notice}"
 
 
+# Inspect only common currency units attached to a number. A monetary field
+# name such as "amount" does not establish the currency used by that field.
+_CURRENCY_UNITS = (
+    (
+        r"人民币|元(?!素|数据|组|件)|(?<![a-z])(?:cny|rmb|yuan)(?![a-z])|[¥￥]",
+        r"人民币|(?<![^，。；\s])元(?!素|数据|组|件)|(?<![a-z])(?:cny|rmb|yuan)(?![a-z])",
+    ),
+    (
+        r"美元|(?<![a-z])(?:usd|dollars?)(?![a-z])|\$",
+        r"美元|(?<![a-z])(?:usd|dollars?)(?![a-z])|\$",
+    ),
+    (
+        r"欧元|(?<![a-z])(?:eur|euros?)(?![a-z])|€",
+        r"欧元|(?<![a-z])(?:eur|euros?)(?![a-z])|€",
+    ),
+    (
+        r"英镑|(?<![a-z])(?:gbp|pounds?)(?![a-z])|£",
+        r"英镑|(?<![a-z])(?:gbp|pounds?)(?![a-z])|£",
+    ),
+)
+_NUMBER_TEXT = r"[+-]?\d[\d,.]*"
+
+
 def report_calculation_values(
-    draft: str, result: list[Any], *, sliced: bool, locale: str | None
+    draft: str,
+    result: list[Any],
+    *,
+    sliced: bool,
+    locale: str | None,
+    sql: str = "",
+    semantic_metadata: Any = None,
 ) -> str:
-    """Use executed values when a scalar calculation only describes the query."""
+    """Use the executed values when scalar prose omits them or invents currency."""
     rows = rows_from_result(result)
-    if (
-        not sliced
-        and len(rows) == 1
-        and rows[0]
-        and all(type(value) in (int, float) for value in rows[0].values())
-        and not numbers_in(draft)
-    ):
+    if sliced or len(rows) != 1 or not rows[0]:
+        return draft
+    if not all(type(value) in (int, float) for value in rows[0].values()):
+        return draft
+    if not numbers_in(draft):
         return deterministic_answer(rows, locale=locale)
+
+    evidence = json.dumps(
+        {
+            "columns": list(rows[0]),
+            "metadata": _semantic_context(semantic_metadata, sql),
+        },
+        ensure_ascii=False,
+        default=str,
+    )
+    for unit, supported in _CURRENCY_UNITS:
+        claim = rf"(?:{_NUMBER_TEXT}\s*(?:{unit})|(?:{unit})\s*{_NUMBER_TEXT})"
+        if re.search(claim, draft, re.IGNORECASE) and not re.search(
+            supported, evidence, re.IGNORECASE
+        ):
+            return deterministic_answer(rows, locale=locale)
     return draft
 
 

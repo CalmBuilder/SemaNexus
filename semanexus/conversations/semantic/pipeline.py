@@ -65,7 +65,7 @@ from semanexus.conversations.semantic.windows import (
     Window,
     build_windows,
 )
-from semanexus.conversations.store import fetch_turns
+from semanexus.conversations.store import EVERYONE, fetch_turns
 from semanexus.dal.conversation_uploads import BuildSupersededError
 from semanexus.dal.session import write_transaction
 
@@ -270,7 +270,9 @@ def populate_conversation_graph(
             "on" if check_against_turns else "off",
         )
 
-    turns = fetch_turns(database_name, spans=[(conversation_id, 0, 10**9)])
+    turns = fetch_turns(
+        database_name, owner=EVERYONE, spans=[(conversation_id, 0, 10**9)]
+    )
     if not turns:
         raise ValueError(
             f"conversation {conversation_id!r} has no turns in {database_name!r}: "
@@ -780,7 +782,9 @@ def _stale_vectors(
     """
     from semanexus.conversations.semantic.paths import path_rows
 
-    nodes = semantic_store.fetch_nodes(database_name, conversation_id=conversation_id)
+    nodes = semantic_store.fetch_nodes(
+        database_name, owner=EVERYONE, conversation_id=conversation_id
+    )
     if not nodes:
         return [], []
     ids = [str(row["id"]) for row in nodes]
@@ -1051,7 +1055,7 @@ def relate_conversation(*, database_name: str, conversation_id: str) -> int:
     nodes = [
         dict(row)
         for row in semantic_store.fetch_nodes(
-            database_name, conversation_id=conversation_id
+            database_name, owner=EVERYONE, conversation_id=conversation_id
         )
     ]
     statements = [row for row in nodes if list(row.get("kinds") or []) != ["object"]]
@@ -1279,7 +1283,7 @@ def _embed_paths(
 
     try:
         nodes = semantic_store.fetch_nodes(
-            database_name, conversation_id=conversation_id
+            database_name, owner=EVERYONE, conversation_id=conversation_id
         )
         edges = semantic_store.fetch_edges([str(row["id"]) for row in nodes])
         rows = path_rows(nodes, edges)

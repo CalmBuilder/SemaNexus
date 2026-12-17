@@ -647,3 +647,33 @@ def test_scalar_calculation_that_only_describes_sql_reports_actual_values() -> N
         report_calculation_values(chinese, rows, sliced=False, locale="zh-CN")
         == chinese
     )
+
+
+def test_scalar_currency_claim_requires_evidence() -> None:
+    from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
+        report_calculation_values,
+    )
+
+    rows = ['[{"total":350}]']
+    kwargs = {"sliced": False, "locale": "zh-CN", "sql": "SELECT sum(amount) AS total"}
+    assert (
+        report_calculation_values("合计 350 元。", rows, **kwargs)
+        == "查询结果为 total = 350。"
+    )
+    metadata = {
+        "relevant_tables": [
+            {"columns": [{"name": "amount", "description": "Amount in CNY."}]}
+        ]
+    }
+    assert (
+        report_calculation_values(
+            "合计 350 元。", rows, semantic_metadata=metadata, **kwargs
+        )
+        == "合计 350 元。"
+    )
+    assert (
+        report_calculation_values(
+            "合计 350 美元。", rows, semantic_metadata=metadata, **kwargs
+        )
+        == "查询结果为 total = 350。"
+    )

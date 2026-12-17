@@ -17,6 +17,7 @@ from sqlalchemy import delete, select
 
 from semanexus.conversations.store import turn_count
 from semanexus.dal import schema as s
+from semanexus.dal.schema import ConversationUploadStatus
 from semanexus.dal.session import store
 
 
@@ -42,6 +43,16 @@ def test_counts_only_this_memorys_turns(database_name: str) -> None:
             s.catalog_database.c.name == database_name
         )
     )[0]["id"]
+    store().query_write(
+        s.conversation_upload.insert().values(
+            database_id=database_id,
+            conversation_id="1",
+            file_name="1.json",
+            size_bytes=1,
+            status=ConversationUploadStatus.READY.value,
+            uploaded_by="u1",
+        )
+    )
     for index in range(3):
         store().query_write(
             s.conversation.insert().values(
@@ -54,5 +65,6 @@ def test_counts_only_this_memorys_turns(database_name: str) -> None:
             )
         )
 
-    assert turn_count(database_name) == 3
-    assert turn_count(f"{database_name}-other") == 0
+    assert turn_count(database_name, owner="u1") == 3
+    assert turn_count(f"{database_name}-other", owner="u1") == 0
+    assert turn_count(database_name, owner="u2") == 0

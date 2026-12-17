@@ -94,6 +94,7 @@ def test_no_unqualified_prisma_table_references() -> None:
         # The `configurations` reader; it owns the SQL, so it is the file that
         # has to qualify.
         "semanexus/infra/feature_flags.py",
+        "semanexus/conversations/sources/app.py",
     ],
 )
 def test_known_readers_qualify_and_interpolate(module: str) -> None:

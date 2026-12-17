@@ -263,7 +263,7 @@ const AcronymsSection = () => {
 			<div className="flex items-center justify-between">
 				<div className="flex items-baseline gap-2">
 					<h2 className="text-sm font-semibold text-heading dark:text-zinc-100">
-						{t('Glossary')}
+						{t('Supplements')}
 					</h2>
 					<span className="text-sm text-secondary dark:text-zinc-400">
 						{t('Define definitions for your account, department, or database context')}
@@ -284,7 +284,7 @@ const AcronymsSection = () => {
 			</div>
 
 			{loading ? (
-				<div className="mt-4" role="status" aria-label={t('Loading glossary definitions')}>
+				<div className="mt-4" role="status" aria-label={t('Loading supplements')}>
 					<SkeletonTable columns={3} rows={5} />
 				</div>
 			) : hasAcronyms ? (
@@ -312,9 +312,9 @@ const AcronymsSection = () => {
 			) : (
 				<EmptyState
 					variant={EmptyStateVariant.Inline}
-					title={t('No Glossary Definitions Created Yet')}
+					title={t('No Supplements Created Yet')}
 					action={{
-						label: t('Add Definition'),
+						label: t('Add Supplement'),
 						icon: IconName.ChatBubble,
 						onClick: openAddModal,
 					}}
@@ -325,7 +325,7 @@ const AcronymsSection = () => {
 			<ModalCreateNewItem
 				open={modalOpen}
 				onClose={handleClose}
-				title={isEditing ? t('Edit Glossary Definition') : t('Add Glossary Definition')}
+				title={isEditing ? t('Edit Supplement') : t('Add Supplement')}
 				submitLabel={isEditing ? t('Save') : t('Add')}
 				onSubmit={handleSubmit}
 				canSubmit={Boolean(canSubmit)}

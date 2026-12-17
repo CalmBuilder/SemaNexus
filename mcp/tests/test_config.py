@@ -32,6 +32,7 @@ _VARS = (
     "SEMANEXUS_MCP_CHAT_TIMEOUT_S",
     "SEMANEXUS_MCP_PUBLIC_URL",
     "SEMANEXUS_MCP_LOCALE",
+    "SEMANEXUS_API_INTERNAL_URL",
 )
 
 
@@ -151,3 +152,36 @@ def test_unrelated_setting_does_not_change_api_url(monkeypatch: MonkeyPatch) -> 
     assert load_settings().api_url == "http://localhost:3000"
     monkeypatch.setenv("SEMANEXUS_API_URL", "https://current.example")
     assert load_settings().api_url == "https://current.example"
+
+
+
+
+def test_reaches_the_api_at_its_public_url_by_default(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("SEMANEXUS_API_URL", "https://semanexus.example.com")
+
+    settings = load_settings()
+
+    assert settings.upstream_url == "https://semanexus.example.com"
+
+
+def test_an_internal_url_is_used_for_calls_but_not_advertised(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    # Behind a proxy the public address may not route from where this server
+    # runs; callers are still sent to the public one to sign in.
+    monkeypatch.setenv("SEMANEXUS_API_URL", "https://semanexus.example.com")
+    monkeypatch.setenv("SEMANEXUS_API_INTERNAL_URL", "http://frontend:3000/")
+
+    settings = load_settings()
+
+    assert settings.api_url == "https://semanexus.example.com"
+    assert settings.upstream_url == "http://frontend:3000"
+
+
+def test_a_blank_internal_url_falls_back_to_the_public_one(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SEMANEXUS_API_URL", "https://semanexus.example.com")
+    monkeypatch.setenv("SEMANEXUS_API_INTERNAL_URL", "   ")
+
+    assert load_settings().upstream_url == "https://semanexus.example.com"

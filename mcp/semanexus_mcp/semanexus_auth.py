@@ -75,6 +75,11 @@ class SemaNexusTokenVerifier(TokenVerifier):
         # tests.
         self._transport = transport
 
+    @property
+    def api_url(self) -> str:
+        """Where tokens are checked."""
+        return self._api_url
+
     async def verify_token(self, token: str) -> AccessToken | None:
         async with httpx.AsyncClient(
             base_url=self._api_url,
@@ -123,8 +128,9 @@ def build_semanexus_auth(settings: Settings) -> RemoteAuthProvider:
     """
     return RemoteAuthProvider(
         token_verifier=SemaNexusTokenVerifier(
-            settings.api_url, timeout_s=settings.timeout_s
+            settings.upstream_url, timeout_s=settings.timeout_s
         ),
+        # Callers sign in at the public address, never the internal one.
         authorization_servers=[AnyHttpUrl(settings.api_url)],
         base_url=settings.public_url,
         resource_name="SemaNexus",

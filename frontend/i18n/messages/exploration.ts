@@ -102,4 +102,6 @@ export default {
 	'Viewing: {type}': '当前查看：{type}',
 	'Semantic Objects': '语义对象',
 	'Data Objects': '数据对象',
+	'View in Exploration': '在图谱中查看',
+	'View {name} in Exploration': '在图谱中查看 {name}',
 } satisfies Record<string, string>;
