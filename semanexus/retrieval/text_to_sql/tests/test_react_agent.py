@@ -234,12 +234,17 @@ def test_an_unrun_submission_keeps_the_draft_instead_of_claiming_no_rows(
 @pytest.mark.parametrize(
     ("draft", "locale", "expected"),
     [
-        ("Revenue of active customers.", "en-US", "Revenue of active customers."),
-        ("", "en-US", "Here is the result of the query."),
-        ("", "zh-CN", "查询结果如下。"),
+        (
+            "Revenue of active customers.",
+            "en-US",
+            "The executed result is: total = 160.",
+        ),
+        ("", "en-US", "The executed result is: total = 160."),
+        ("", "zh-CN", "查询结果为 total = 160。"),
+        ("Revenue is 160.", "en-US", "Revenue is 160."),
     ],
 )
-def test_without_the_flag_the_answer_is_the_draft_and_synthesis_never_runs(
+def test_without_synthesis_scalar_answers_still_report_executed_values(
     monkeypatch: pytest.MonkeyPatch, draft: str, locale: str, expected: str
 ) -> None:
     monkeypatch.delenv("TEXT_TO_SQL_REACT_ANSWER_SYNTHESIS", raising=False)
