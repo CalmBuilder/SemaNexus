@@ -154,8 +154,6 @@ def test_unrelated_setting_does_not_change_api_url(monkeypatch: MonkeyPatch) -> 
     assert load_settings().api_url == "https://current.example"
 
 
-
-
 def test_reaches_the_api_at_its_public_url_by_default(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("SEMANEXUS_API_URL", "https://semanexus.example.com")
 
