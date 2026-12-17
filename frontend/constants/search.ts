@@ -30,3 +30,9 @@ export const GLOBAL_SEARCH_ALL_TAB = 'all';
  * tags what has no tags stops matching what it just labelled.
  */
 export const UNTAGGED_TAG_FILTER = '(blanks)';
+
+/**
+ * The value `filters.owners` carries to mean "nobody owns it", beside the owner
+ * ids. Mirrors `UNASSIGNED_FILTER_VALUE` in `semanexus/dal/search_filters.py`.
+ */
+export const UNASSIGNED_OWNER_FILTER = '(blanks)';

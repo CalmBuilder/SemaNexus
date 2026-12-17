@@ -93,6 +93,9 @@ with a qualifying word derived from that suffix \
 6. Describe the table's grain and purpose in table_description. In synonyms retain \
 aliases explicitly given in the description and, when supported, one concise \
 Simplified Chinese name for the Term. Never invent an acronym or alias.
+For each description, use only the supplied comments and columns. If evidence describes
+the grain alone, report the grain alone. Do not assume customers, downstream uses,
+or a purchasing process from a generic table or field name.
 Keep all physical identifiers and annotation field names exactly as given."""
 
 
@@ -110,7 +113,7 @@ _SYSTEM_ZH = """\
 别名、缩写，以及有充足依据时的一个对应英文名，例如「ETL 导入文件」的 ETL Import File。\
 不得凭空补充业务含义、单位、计算口径或枚举映射；例如输入只有客户订单时，\
 不要推断是采购订单、商品或服务，也不要推断由谁发起。证据不足时只使用中性名称「订单」，\
-业务定义只陈述输入能支持的内容。"""
+业务定义只陈述输入能支持的内容。术语 description 和 table_description 都要遵守此要求。例如资料只写「每行代表一笔订单」时，术语定义可写「每条记录对应一笔订单」，不要补写发起人、采购、付款或履约过程。"""
 
 
 def _normalize_label(name: str, *, fallback: str) -> str:
@@ -569,6 +572,10 @@ def extract_term(
         f"Candidate columns:\n"
         f"{spec_lines}\n"
         f"{domain_block}"
+        + localized_prompt(
+            "\nUse the table and column evidence above for every claim in both descriptions.",
+            "\n术语描述和表描述的每项业务事实，都应能在上面的表说明或字段中找到依据。",
+        )
     )
     system = localized_prompt(_SYSTEM, _SYSTEM_ZH)
     if wide:
@@ -577,6 +584,13 @@ def extract_term(
             "Put exact column names for secondary Terms in group_columns. The first Term owns every other column.",
             "\n宽表只做表级判断，attributes 留空。只有第二个术语时，在 group_columns 写该术语的物理列名，"
             "其他列全部归首个术语。字段显示名会在后续按批生成。",
+        )
+    else:
+        system += localized_prompt(
+            "\nThis table is not wide. Set group_columns to [] for every Term and "
+            "assign physical columns only in attributes.",
+            "\n本表是普通表。每个术语的 group_columns 必须是空数组 []。"
+            "只在 attributes 中填写输入给出的物理列名。",
         )
     messages = [SystemMessage(content=system), HumanMessage(content=prompt)]
     client = get_llm_client(temperature=0.0, max_tokens=_STRUCTURED_MAX_TOKENS)
@@ -593,7 +607,19 @@ def extract_term(
                 _table_reference(table),
                 errors,
             )
-        retry = invoke_with_structured_output(client, messages, RawTableTermsResult)
+        retry_messages = messages
+        if errors:
+            allowed = ", ".join(spec.source_column for spec in specs)
+            correction = localized_prompt(
+                f"\nThe previous proposal was invalid: {'; '.join(errors)}. "
+                f"Use only these exact physical column names: {allowed}.",
+                f"\n之前的列分配无效：{'；'.join(errors)}。"
+                f"只能使用以下物理列名，逐字照写：{allowed}。",
+            )
+            retry_messages = [messages[0], HumanMessage(content=prompt + correction)]
+        retry = invoke_with_structured_output(
+            client, retry_messages, RawTableTermsResult
+        )
         if retry and retry.terms:
             _normalize_term_column_references(retry, specs)
             result = retry

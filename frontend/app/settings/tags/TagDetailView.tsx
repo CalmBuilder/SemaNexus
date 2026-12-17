@@ -46,6 +46,7 @@ import { useI18n } from '@/i18n';
 
 const TYPE_LABELS: Record<TagItemType, string> = {
 	[TagItemType.Term]: 'Term',
+	[TagItemType.Schema]: 'Schema',
 	[TagItemType.Table]: 'Table',
 	[TagItemType.Column]: 'Column',
 	[TagItemType.ColumnAttribute]: 'Column Attribute',
@@ -57,6 +58,7 @@ const TYPE_LABELS: Record<TagItemType, string> = {
 // that changed its mark between the two screens would read as another kind.
 const TYPE_ICONS: Record<TagItemType, IconName> = {
 	[TagItemType.Term]: IconName.Terms,
+	[TagItemType.Schema]: IconName.Schema,
 	[TagItemType.Table]: IconName.Table,
 	[TagItemType.Column]: IconName.Column,
 	[TagItemType.ColumnAttribute]: IconName.Attributes,

@@ -49,7 +49,12 @@ from semanexus.dal.sql_fragments import (
     table_description_certified_expr,
     table_description_expr,
 )
-from semanexus.dal.tags import TARGET_COLUMN, TARGET_TABLE, fetch_tags_map
+from semanexus.dal.tags import (
+    TARGET_COLUMN,
+    TARGET_SCHEMA,
+    TARGET_TABLE,
+    fetch_tags_map,
+)
 from semanexus.dal.users import resolve_accessible_catalog_ids
 from semanexus.semantic.constants import SQL_ATTR_SOURCE_BRIDGE
 from semanexus.utils.sample_values import (
@@ -205,6 +210,7 @@ def fetch_schemas_for_database(
     rows = store().query_read(statement)
     if not rows:
         return None
+    tags = fetch_tags_map(TARGET_SCHEMA, [r["id"] for r in rows])
     return {
         "schemas_count": len(rows),
         "schemas": [
@@ -215,6 +221,7 @@ def fetch_schemas_for_database(
                 "owner_id": r["owner_id"],
                 "created": r["created"],
                 "tables_count": int(r["tables_count"]),
+                "tags": tags.get(r["id"], []),
             }
             for r in rows
         ],
@@ -1311,6 +1318,7 @@ def fetch_tables_by_ids(table_ids: list[str]) -> list[dict[str, Any]]:
                 table_description_expr().label("description"),
                 table_description_certified_expr().label("description_certified"),
                 s.catalog_table.c.pk,
+                s.catalog_table.c.partition_columns,
                 s.catalog_database.c.name.label("database_name"),
                 s.catalog_schema.c.name.label("schema_name"),
                 s.catalog_column.c.id.label("column_id"),
@@ -1360,6 +1368,9 @@ def fetch_tables_by_ids(table_ids: list[str]) -> list[dict[str, Any]]:
                 # which costs it every edge and makes it unusable in
                 # `FOR EACH`. It has to survive every path to relevant_tables.
                 "pk": row.get("pk") or [],
+                # NULL is "not settled" and stays None; an empty list is
+                # "settled, not partitioned". Readers render neither.
+                "partition_columns": row.get("partition_columns"),
                 "columns": [],
             },
         )

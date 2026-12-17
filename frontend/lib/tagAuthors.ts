@@ -101,7 +101,8 @@ const respond = (body: string, upstream: Response): Response =>
 
 /**
  * The backend's answer with `created_by_user` / `modified_by_user` — and, on a
- * page of tagged objects, `tagged_by_user` — added beside the ids it stored.
+ * page of tagged objects, `tagged_by_user`; on a conversation upload,
+ * `uploaded_by_user` — added beside the ids it stored.
  *
  * Every branch that cannot add them answers with the body unchanged rather than
  * failing: an error response, a body that is not the expected envelope, or a
@@ -123,7 +124,7 @@ export const withTagAuthors = async (upstream: Response): Promise<Response> => {
 	// Mutated in place below, so the envelope keeps whatever else it carries —
 	// a list's `count`, a page's `total`.
 	const rows = rowsIn(payload as Row);
-	// One lookup for all three columns, since a tag curated and a label applied
+	// One lookup for every author column, since a tag curated and a label applied
 	// are commonly the same person and the union is what makes that one row read.
 	const ids = [
 		...new Set(
@@ -132,6 +133,7 @@ export const withTagAuthors = async (upstream: Response): Promise<Response> => {
 					lookupId(row.created_by),
 					lookupId(row.modified_by),
 					lookupId(row.tagged_by),
+					lookupId(row.uploaded_by),
 				])
 				.filter((id): id is string => id !== null),
 		),
@@ -168,6 +170,10 @@ export const withTagAuthors = async (upstream: Response): Promise<Response> => {
 		if ('tagged_by' in row) {
 			const taggedBy = lookupId(row.tagged_by);
 			row.tagged_by_user = taggedBy === null ? null : (authors.get(taggedBy) ?? null);
+		}
+		if ('uploaded_by' in row) {
+			const uploadedBy = lookupId(row.uploaded_by);
+			row.uploaded_by_user = uploadedBy === null ? null : (authors.get(uploadedBy) ?? null);
 		}
 	}
 

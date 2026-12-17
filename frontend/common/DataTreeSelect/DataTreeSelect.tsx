@@ -20,6 +20,7 @@ const treeRowClassName =
 	'flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-heading hover:bg-zinc-100/90 dark:hover:bg-zinc-800/70';
 
 export type DataTreeSelectProps = {
+	menu?: boolean;
 	databases: Database[];
 	selectedItems: Set<string>;
 	onSelectedItemsChange: (next: Set<string>) => void;

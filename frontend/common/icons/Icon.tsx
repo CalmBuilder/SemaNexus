@@ -1,3 +1,9 @@
+import LocalUndoSvg from './svg/undo.svg';
+import LocalRedoSvg from './svg/redo.svg';
+import LocalMinimizeViewSvg from './svg/minimize-view.svg';
+import LocalLastUsedSvg from './svg/last-used.svg';
+import LocalExpandSvg from './svg/expand.svg';
+import LocalBiElementsSvg from './svg/bi-elements.svg';
 // @Time    : 2026/12/02 11:44
 // @Author  : zhanglp8181
 // @File    : Icon.tsx
@@ -51,6 +57,7 @@ import LightningSvg from './svg/lightning.svg';
 import DiscoverySvg from './svg/discovery.svg';
 import FilterSvg from './svg/filter.svg';
 import FilterFilledSvg from './svg/filter-filled.svg';
+import FiltersSvg from './svg/filters.svg';
 import SnowflakeSvg from './svg/snowflake.svg';
 import ViewCardSvg from './svg/view-card.svg';
 import ViewListSvg from './svg/view-list.svg';
@@ -92,6 +99,29 @@ import SystemAnalysisSvg from './svg/system-analysis.svg';
 import SystemQuerySvg from './svg/system-query.svg';
 
 export enum IconName {
+	Undo = 'local-undo',
+	StatusSuccess = 'local-statussuccess',
+	StatusError = 'local-statuserror',
+	RelationshipView = 'local-relationshipview',
+	Refresh = 'local-refresh',
+	Redo = 'local-redo',
+	RadioUncheckedDisabled = 'local-radiouncheckeddisabled',
+	RadioUnchecked = 'local-radiounchecked',
+	RadioCheckedDisabled = 'local-radiocheckeddisabled',
+	RadioChecked = 'local-radiochecked',
+	MinimizeView = 'local-minimizeview',
+	MaximizeView = 'local-maximizeview',
+	LastUsed = 'local-lastused',
+	GridDots = 'local-griddots',
+	ExpandDiagonal = 'local-expanddiagonal',
+	Expand = 'local-expand',
+	DataObjects = 'local-dataobjects',
+	CollapseDiagonal = 'local-collapsediagonal',
+	ChevronLeft = 'local-chevronleft',
+	ChevronDoubleLeft = 'local-chevrondoubleleft',
+	BiElements = 'local-bielements',
+	Analyses = 'local-analyses',
+	Alias = 'local-alias',
 	Close = 'close',
 	Plus = 'plus',
 	Menu = 'menu',
@@ -136,6 +166,8 @@ export enum IconName {
 	Discovery = 'discovery',
 	Filter = 'filter',
 	FilterFilled = 'filter-filled',
+	/** The design's "System / Filters": three sliders, ahead of the Advanced Search link. */
+	Filters = 'filters',
 	Snowflake = 'snowflake',
 	ViewCard = 'view-card',
 	ViewList = 'view-list',
@@ -194,6 +226,29 @@ export enum IconName {
 }
 
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
+	[IconName.Undo]: LocalUndoSvg,
+	[IconName.StatusSuccess]: CheckSvg,
+	[IconName.StatusError]: InfoSvg,
+	[IconName.RelationshipView]: ConnectionSvg,
+	[IconName.Refresh]: InfoSvg,
+	[IconName.Redo]: LocalRedoSvg,
+	[IconName.RadioUncheckedDisabled]: InfoSvg,
+	[IconName.RadioUnchecked]: InfoSvg,
+	[IconName.RadioCheckedDisabled]: InfoSvg,
+	[IconName.RadioChecked]: InfoSvg,
+	[IconName.MinimizeView]: LocalMinimizeViewSvg,
+	[IconName.MaximizeView]: InfoSvg,
+	[IconName.LastUsed]: LocalLastUsedSvg,
+	[IconName.GridDots]: InfoSvg,
+	[IconName.ExpandDiagonal]: InfoSvg,
+	[IconName.Expand]: LocalExpandSvg,
+	[IconName.DataObjects]: InfoSvg,
+	[IconName.CollapseDiagonal]: InfoSvg,
+	[IconName.ChevronLeft]: InfoSvg,
+	[IconName.ChevronDoubleLeft]: InfoSvg,
+	[IconName.BiElements]: LocalBiElementsSvg,
+	[IconName.Analyses]: InfoSvg,
+	[IconName.Alias]: LinkSvg,
 	[IconName.ClientId]: ClientIdSvg,
 	[IconName.Url]: UrlSvg,
 	[IconName.Close]: CloseSvg,
@@ -239,6 +294,7 @@ const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.Discovery]: DiscoverySvg,
 	[IconName.Filter]: FilterSvg,
 	[IconName.FilterFilled]: FilterFilledSvg,
+	[IconName.Filters]: FiltersSvg,
 	[IconName.Snowflake]: SnowflakeSvg,
 	[IconName.ViewCard]: ViewCardSvg,
 	[IconName.ViewList]: ViewListSvg,

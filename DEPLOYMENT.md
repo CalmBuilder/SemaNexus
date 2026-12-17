@@ -17,7 +17,7 @@ SPDX-License-Identifier: Apache-2.0
 1. 在项目根目录构建后端和前端镜像。以下命令使用本机架构；发布和镜像仓库登录选项可通过 `make help` 查看。
 
    ```bash
-   make build TAG=0.2.6
+   make build TAG=0.2.7
    ```
 
    将构建的后端镜像和前端镜像推送到集群可以拉取的仓库。数据接入服务与后端使用同一镜像。
@@ -63,6 +63,8 @@ SPDX-License-Identifier: Apache-2.0
    kubectl port-forward svc/frontend 3000:3000
    ```
 
+前端和 pgAdmin 的服务默认使用集群内地址。直接在本机使用时，按前文的端口转发命令访问。需要通过节点 IP 访问时，可设置 `frontend.service.type=NodePort`，并把 `appUrl` 设置成浏览器实际访问的完整地址。
+
 然后打开 <http://localhost:3000>。如果使用远程域名、镜像拉取凭据或独立身份服务，请同时按实际环境设置相关 Chart 选项。
 
 ## English deployment guide
@@ -72,7 +74,7 @@ registry accessible to the cluster. The ingestion service uses the backend
 image. For a local build with the chart's default image tag:
 
 ```bash
-make build TAG=0.2.6
+make build TAG=0.2.7
 ```
 
 Create a private values file as shown above, setting `appUrl`, the administrator

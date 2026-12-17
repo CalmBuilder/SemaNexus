@@ -12,6 +12,10 @@ import { NoResults } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
 import { OwnerLabel } from '@/common/OwnerLabel';
 import { formatDate } from '@/common/date';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { tagsApi } from '@/api/tags';
+import { TagPicker } from '@/common/TagPicker';
+import { addTagToVocabulary, tagQueries } from '@/lib/queries/tags';
 import { SkeletonCard } from '@/common/Skeleton';
 import { ConnectorView } from '@/enums/connectorList';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
@@ -37,6 +41,7 @@ import {
 	TABLE_HEADER_CELL,
 	LinkRow,
 	CARD_SURFACE,
+	TagsRow,
 } from './CatalogListParts';
 
 /** The design's date format for a schema's Added. */
@@ -82,6 +87,7 @@ const SchemaCard = ({ databaseId, schema, owners, disabled = false }: SchemaCard
 					{schema.description}
 				</p>
 			) : null}
+			<TagsRow tags={schema.tags ?? []} />
 			<SchemaStats schema={schema} />
 		</>
 	);
@@ -101,6 +107,20 @@ const SchemaEditCard = ({ schema, owners, draft, onChange, disabled }: SchemaEdi
 	const { t } = useI18n();
 	const ownerId = draft.owner_id !== undefined ? draft.owner_id : schema.owner_id;
 	const description = draft.description ?? schema.description ?? '';
+	const { data: vocabulary = [] } = useQuery(tagQueries.vocabulary());
+	const queryClient = useQueryClient();
+	const tags = draft.tags ?? schema.tags ?? [];
+	const create = async (name: string) => {
+		const response = await tagsApi.create({ name });
+		if (response.error || response.data == null) {
+			return { error: response.message ?? t('Failed to create the tag.') };
+		}
+		const { id, created } = response.data;
+		const chip = { id, name: response.data.name, created };
+		await addTagToVocabulary(queryClient, chip);
+		onChange({ tags: [...tags, chip] });
+		return {};
+	};
 	return (
 		<div
 			className="flex flex-col gap-2 rounded-lg border border-[#e9eaea] bg-white p-5 dark:border-[#2e2e33] dark:bg-[#18181b]"
@@ -138,6 +158,22 @@ const SchemaEditCard = ({ schema, owners, draft, onChange, disabled }: SchemaEdi
 					fieldClassName="block w-full resize-none !border-0 !bg-transparent !p-0 text-sm text-[#2b3036] outline-none placeholder:text-[#5a5e64] focus:!ring-0 dark:text-[#f0f0f3] dark:placeholder:text-[#b8b8c1]"
 				/>
 			</div>
+			<TagsRow
+				tags={tags}
+				editor={
+					<TagPicker
+						trigger="edit"
+						disabled={disabled}
+						selected={tags}
+						options={vocabulary}
+						onAdd={(tag) => onChange({ tags: [...tags, tag] })}
+						onRemove={(tag) =>
+							onChange({ tags: tags.filter(({ id }) => id !== tag.id) })
+						}
+						onCreate={create}
+					/>
+				}
+			/>
 			<SchemaStats schema={schema} />
 		</div>
 	);
@@ -315,7 +351,7 @@ export const DatabaseSchemas = ({
 				failure = result.message ?? t('Failed to save changes');
 				break;
 			}
-			done[id] = drafts[id];
+			done[id] = { ...drafts[id], ...(result.tags ? { tags: result.tags } : {}) };
 		}
 		setSaving(false);
 		// Whatever landed is shown; the rest stays as a draft to try again.

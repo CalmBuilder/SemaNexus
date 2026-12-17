@@ -43,13 +43,22 @@ const extractServerMessage = (data: unknown): string | undefined => {
 	return typeof error === 'string' ? error : undefined;
 };
 
+const extractServerCode = (data: unknown): string | undefined => {
+	if (data == null || typeof data !== 'object') return undefined;
+	const { code } = data as { code?: unknown };
+	return typeof code === 'string' ? code : undefined;
+};
+
 const errorHandler = (err: AxiosError): ApiError => {
 	const data = err.response?.data;
+	const code = extractServerCode(data);
 	return {
 		message: localizeClientError(
 			(err.response != null && extractServerMessage(data)) || err.message,
 		),
 		error: true,
+		...(err.response ? { status: err.response.status } : {}),
+		...(code ? { code } : {}),
 		detail:
 			data != null && typeof data === 'object'
 				? (data as { detail?: unknown }).detail

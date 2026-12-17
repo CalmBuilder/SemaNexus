@@ -20,12 +20,14 @@ from pathlib import Path
 
 from semanexus.conversations.sources.base import ConversationSource
 from semanexus.conversations.sources.chat import ChatSource
+from semanexus.conversations.sources.slack import SlackSource
 
 __all__ = ["SOURCE_REGISTRY", "create_source"]
 
 #: Every transcript format that can be read, by the name callers pass.
 SOURCE_REGISTRY: dict[str, type[ConversationSource]] = {
     "chat": ChatSource,
+    "slack": SlackSource,
 }
 
 

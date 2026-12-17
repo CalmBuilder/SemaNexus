@@ -10,6 +10,7 @@ import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type ModalProps = {
+	ariaLabel?: string;
 	open: boolean;
 	onClose: () => void;
 	children: ReactNode;
@@ -28,6 +29,7 @@ export const Modal = ({
 	overlayClassName,
 	align = 'center',
 	dismissible = false,
+	ariaLabel,
 }: ModalProps) => {
 	useEffect(() => {
 		if (!open) return;
@@ -63,6 +65,7 @@ export const Modal = ({
 			<div
 				className={`relative rounded-xl border border-zinc-200 bg-surface-default shadow-xl dark:border-zinc-700 dark:bg-zinc-800 ${className}`}
 				role="dialog"
+				aria-label={ariaLabel}
 				aria-modal="true"
 			>
 				{children}

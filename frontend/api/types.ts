@@ -1,7 +1,3 @@
-// @Time    : 2026/12/02 11:44
-// @Author  : zhanglp8181
-// @File    : types.ts
-// @Software: PyCharm
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Column, Schema } from '@/types/datasources';
@@ -9,7 +5,11 @@ import type { Column, Schema } from '@/types/datasources';
 export type ApiError = {
 	message: string;
 	error: boolean;
+	/** The HTTP status, when there was a response; for telling one refusal from another. */
+	status?: number;
 	detail?: unknown;
+	/** A machine-readable reason some routes send beside the message, e.g. a 409's `exists`. */
+	code?: string;
 };
 
 export type ResponseWithError<T> = T & Partial<ApiError>;

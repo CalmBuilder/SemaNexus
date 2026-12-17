@@ -30,6 +30,8 @@ type TagPickerProps = {
 	disabled?: boolean;
 	/** Presses on a surface that opens the menu itself, which must not close it first. */
 	ignorePress?: (target: Node) => boolean;
+	/** Opens the menu beside the card the trigger sits in, instead of under the trigger. */
+	side?: boolean;
 };
 
 /** "SemaNexus Tags" as a menu item: a "+ name" pill in the action's selected colours. */
@@ -54,6 +56,7 @@ export const TagPicker = ({
 	trigger: triggerKind = 'plus',
 	triggerRef,
 	ignorePress,
+	side = false,
 	disabled = false,
 }: TagPickerProps) => {
 	const { t } = useI18n();
@@ -92,7 +95,8 @@ export const TagPicker = ({
 			className="flex items-center"
 			disabled={disabled}
 			restoreFocus
-			placement="auto"
+			placement={side ? 'side' : 'auto'}
+			sideAnchor={(trigger) => trigger.closest<HTMLElement>('[data-panel-block]')}
 			ignorePress={ignorePress}
 			trigger={({ open, toggle }) => (
 				<button

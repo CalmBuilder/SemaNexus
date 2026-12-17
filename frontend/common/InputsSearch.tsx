@@ -7,6 +7,7 @@ import { Icon, IconName } from '@/common/icons';
 import { useI18n } from '@/i18n';
 
 export type InputsSearchProps = {
+	borderless?: boolean;
 	value: string;
 	onChange: (value: string) => void;
 	placeholder?: string;

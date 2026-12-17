@@ -23,6 +23,8 @@ export type ModalSecondaryAction = {
 };
 
 export type ModalCreateNewItemProps = {
+	success?: ReactNode;
+
 	open: boolean;
 	onClose: () => void;
 	title: string;
@@ -57,6 +59,7 @@ export const ModalCreateNewItem = ({
 	children,
 	className = 'w-[760px] max-w-full',
 	secondaryAction,
+	success,
 	error,
 }: ModalCreateNewItemProps) => {
 	const { t } = useI18n();
@@ -90,6 +93,8 @@ export const ModalCreateNewItem = ({
 						<Icon name={IconName.Info} className="h-6 w-6 shrink-0" aria-hidden />
 						<Text variant={TextVariant.Body} text={error} focusable />
 					</div>
+				) : success ? (
+					<span role="status">{success}</span>
 				) : (
 					<span />
 				)}

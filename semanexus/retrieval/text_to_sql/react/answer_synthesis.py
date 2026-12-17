@@ -177,6 +177,22 @@ def deterministic_answer(
     return f"{head}\n{lines}\n\n{notice}"
 
 
+def report_calculation_values(
+    draft: str, result: list[Any], *, sliced: bool, locale: str | None
+) -> str:
+    """Use executed values when a scalar calculation only describes the query."""
+    rows = rows_from_result(result)
+    if (
+        not sliced
+        and len(rows) == 1
+        and rows[0]
+        and all(type(value) in (int, float) for value in rows[0].values())
+        and not numbers_in(draft)
+    ):
+        return deterministic_answer(rows, locale=locale)
+    return draft
+
+
 def _result_payload(
     rows: list[dict[str, Any]], *, sliced: bool
 ) -> tuple[dict[str, Any], bool]:

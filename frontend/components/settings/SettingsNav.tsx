@@ -31,6 +31,11 @@ export const SettingsNav = ({ collapsed = false }: SettingsNavProps) => {
 			items: [
 				{ label: 'Connections', href: '/settings/connections', icon: IconName.Connection },
 				{
+					label: 'File Management',
+					href: '/settings/file-management',
+					icon: IconName.Upload,
+				},
+				{
 					label: 'Semantic Input',
 					href: '/settings/semantic-input',
 					icon: IconName.SemanticFabric,

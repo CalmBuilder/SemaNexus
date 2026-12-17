@@ -132,3 +132,5 @@ export const Text = ({
 
 	return line;
 };
+
+export const ELLIPSIS_HANDLED_ATTR = 'data-ellipsis-handled';

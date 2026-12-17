@@ -84,8 +84,12 @@ def main() -> None:
     )
 
     from semanexus.semantic.compile import run_semantic_compilation
+    from semanexus.vdb.postgres import dispose_engine
 
-    run_semantic_compilation(args.database_name)
+    try:
+        run_semantic_compilation(args.database_name)
+    finally:
+        dispose_engine()
 
 
 if __name__ == "__main__":

@@ -18,7 +18,11 @@ from semanexus.catalog.normalize import normalize_columns
 from semanexus.connectors.base import StatementTimeout
 from semanexus.connectors.connection_string_factory import build_connection_string
 from semanexus.connectors import oracle as oracle_module
-from semanexus.connectors.oracle import OracleDatabase, _parse_connection_string
+from semanexus.connectors.oracle import (
+    OracleDatabase,
+    _parse_connection_string,
+    validate_oracle_schemas,
+)
 from semanexus.connectors.registry import CONNECTOR_REGISTRY, create_connector
 from semanexus.retrieval.text_to_sql.prompts import format_dialect_rules
 from semanexus.semantic.visit_enter import probe_ascending_distinct_values
@@ -623,6 +627,62 @@ def test_schemas_that_differ_only_in_case_are_refused(
 
     with pytest.raises(ValueError, match="differ only in case"):
         database.get_columns()
+
+
+@pytest.mark.parametrize(
+    ("schemas", "first", "second"),
+    [
+        (["HR", "hr"], "HR", "hr"),
+        (["HR", '"hr"'], "HR", "hr"),
+        (['"a"', '"A"'], "A", "a"),
+        (["ß", "SS"], "SS", "ß"),
+        (["ẞ", "ss"], "ss", "ẞ"),
+        (["Σ", "ς"], "Σ", "ς"),
+        (["İ", "i\u0307"], "i\u0307", "İ"),
+        (["ﬁ", "FI"], "FI", "ﬁ"),
+        (["\U00010400", "\U00010428"], "\U00010400", "\U00010428"),
+        # Three-way collision reports the first pair in code-point order.
+        (["ß", "ss", "SS"], "SS", "ss"),
+    ],
+)
+def test_validate_oracle_schemas_rejects_case_collisions(
+    schemas: list[str], first: str, second: str
+) -> None:
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"Oracle schemas {first!r} and {second!r} differ only in case"),
+    ):
+        validate_oracle_schemas(name for name in schemas)
+
+
+@pytest.mark.parametrize(
+    "schemas",
+    [
+        None,
+        [],
+        ["", "   "],
+        ["HR", "HR"],
+        ["HR", '"HR"'],
+        ["HR", '"hr "'],
+        ["I", "ı"],
+        ["HR", '""'],
+    ],
+)
+def test_validate_oracle_schemas_allows_non_colliding_inputs(
+    schemas: list[str] | None,
+) -> None:
+    validate_oracle_schemas(schemas)
+
+
+def test_validate_oracle_schemas_strip_quotes_false_preserves_quotes_and_whitespace() -> (
+    None
+):
+    # Resolved Oracle schema names are already exact; strip_quotes=False must
+    # neither strip outer quotes nor trim whitespace.
+    validate_oracle_schemas(['"hr"', "hr"], strip_quotes=False)
+    validate_oracle_schemas(["hr ", "HR"], strip_quotes=False)
+    with pytest.raises(ValueError, match="differ only in case"):
+        validate_oracle_schemas(["HR", "hr"], strip_quotes=False)
 
 
 @pytest.mark.parametrize("method", ["get_columns", "get_pks", "get_fks"])

@@ -51,6 +51,7 @@ from semanexus.dal import tags as tags_dal
 from semanexus.dal.tags import (
     TARGET_COLUMN,
     TARGET_COLUMN_ATTRIBUTE,
+    TARGET_SCHEMA,
     TARGET_SQL_ATTRIBUTE,
     TARGET_TABLE,
     TARGET_TERM,
@@ -68,10 +69,10 @@ logger = logging.getLogger(__name__)
 
 #: Which search hits can carry a tag, and as which kind of target.
 #:
-#: Global search answers over ten kinds and only five of them are taggable:
-#: Databases and Schemas are containers a tag is deliberately not applied to
-#: (see ``tag_target`` in ``semanexus/dal/schema.py``), and the two analysis kinds have
-#: no tag column at all. Hits of those kinds are dropped rather than refused --
+#: Global search answers over ten kinds and only six of them are taggable:
+#: Databases are a container a tag is deliberately not applied to (see
+#: ``tag_target`` in ``semanexus/dal/schema.py``), and the two analysis
+#: kinds have no tag column at all. Hits of those kinds are dropped rather than refused --
 #: a rule saved from the *All* tab legitimately matches them, and it still means
 #: "label what you can".
 #:
@@ -80,6 +81,7 @@ logger = logging.getLogger(__name__)
 #: one. See ``SEARCH_TYPE_VIEW`` in ``semanexus/dal/search.py``.
 TAGGABLE_SEARCH_TYPES: dict[str, str] = {
     LABEL_TERM: TARGET_TERM,
+    Labels.SCHEMA: TARGET_SCHEMA,
     Labels.TABLE: TARGET_TABLE,
     Labels.COLUMN: TARGET_COLUMN,
     LABEL_COLUMN_ATTRIBUTE: TARGET_COLUMN_ATTRIBUTE,
@@ -141,9 +143,12 @@ def find_targets(
         text_match_option=text_match_option,
         objects=filters.get("objects"),
         include_description=filters.get("description", False),
+        include_tag_names=filters.get("tag_names", False),
+        exclude_rule_tag_names=True,
         include_synonyms=filters.get("synonyms", True),
         tags=filters.get("tags"),
         data=filters.get("data"),
+        narrowing=filters,
     )
     hits = found["data"]
     targets = _taggable_targets(hits)
@@ -195,7 +200,7 @@ def _taggable_selects(selects: dict[str, Select]) -> dict[str, Select]:
 
     The same reduction :func:`_taggable_targets` performs on hits, one step
     earlier: these are statements, so a kind is dropped by not asking for it
-    rather than by discarding its rows. Databases, Schemas and the two
+    rather than by discarding its rows. Databases and the two
     analysis kinds have no ``tag_target`` column, and a rule saved from the
     *All* tab matches them legitimately -- it still means "label what you can".
     """
@@ -234,9 +239,12 @@ def replay_search(rule: dict[str, Any]) -> dict[str, Select]:
         text_match_option=rule["text_match_option"],
         objects=filters.get("objects"),
         include_description=filters.get("description", False),
+        include_tag_names=filters.get("tag_names", False),
+        exclude_rule_tag_names=True,
         include_synonyms=filters.get("synonyms", True),
         tags=filters.get("tags"),
         data=filters.get("data"),
+        narrowing=filters,
     )
     return _taggable_selects(selects)
 
@@ -277,10 +285,9 @@ def reapply_rules() -> tuple[int, int]:
     of labels it was about to re-apply; a rule that fails a phase has only that
     phase skipped.
 
-    Rules still do not read each other's work -- a rule's search matches names,
-    descriptions and aliases, never tags -- so within a phase the order is free.
-    Worth stating because the obvious next feature, filtering by tag, would end
-    that and would need an order these phases do not impose.
+    Text matching on tag names ignores labels applied by any rule, so rules
+    cannot keep each other's labels alive through a text match. An explicit
+    tag-ID filter still checks which labels the object carries.
     """
     rules = rules_dal.list_rules()
     if not rules:

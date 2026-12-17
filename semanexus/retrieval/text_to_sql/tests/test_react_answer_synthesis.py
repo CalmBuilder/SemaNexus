@@ -628,3 +628,22 @@ def test_each_path_logs_its_outcome(
 
     assert "answer_synthesis outcome=synthesized rows=2" in caplog.text
     assert "answer_synthesis outcome=incomplete_result_draft_kept rows=1" in caplog.text
+
+
+def test_scalar_calculation_that_only_describes_sql_reports_actual_values() -> None:
+    from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
+        report_calculation_values,
+    )
+
+    rows = ['[{"order_count":3,"total_amount":350.0}]']
+    draft = "The query counts orders and sums their amounts."
+    assert (
+        report_calculation_values(draft, rows, sliced=False, locale="en")
+        == "The executed result is: order_count = 3, total_amount = 350."
+    )
+    assert report_calculation_values(draft, rows, sliced=True, locale="en") == draft
+    chinese = "共 3 笔，合计 350。"
+    assert (
+        report_calculation_values(chinese, rows, sliced=False, locale="zh-CN")
+        == chinese
+    )

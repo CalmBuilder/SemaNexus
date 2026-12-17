@@ -252,6 +252,10 @@ for line in response.iter_lines(decode_unicode=True):
 
 `make help`、`dev_tools/setup_env.sh` 和 `python -m semanexus.semantic --help` 默认显示中文。使用 `SEMANEXUS_LOCALE=en` 查看英文提示。
 
+### 会话文件管理
+
+管理员可以从「设置 → 文件管理」将支持的会话文件导入已有或新建的数据范围。导入后由接入服务在后台构建会话图谱，文件列表显示处理结果，并提供重新构建和删除操作。启用「会话概览」后，构建过程还会生成带时间的会话笔记，供历史问答检索。
+
 ### 数据源、模型与预测
 
 #### 数据源
@@ -293,6 +297,7 @@ SemaNexus 采用 [Apache License 2.0](./LICENSE)，SPDX 标识符为 `Apache-2.0
 运行时访问的外部材料包括用户配置的模型端点（适用各提供方及模型条款）、仅在设置 `KUMO_RFM_API_URL` 时访问的 KumoRFM 服务（适用 Kumo 条款），以及用户自己的源数据库（适用相应服务协议）。
 
 安全漏洞请按 [SECURITY.md](./SECURITY.md) 中的方法报告。
+
 
 ## English
 

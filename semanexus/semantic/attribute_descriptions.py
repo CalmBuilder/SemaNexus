@@ -58,13 +58,18 @@ Rules:
 - State a reference as a business relationship ("identifies the customer who \
 placed the order"), not as a table and column name.
 - When a value format is given, state it.
-- Only what the evidence supports — no speculation.
+- Use only facts supported by the evidence. A date type gives a format, not the
+business event that happened that day. An amount does not imply a currency,
+a default unit or any financial reporting purpose.
 - Return exactly one entry per column, using the physical column name."""
 
 _SYSTEM_ZH = """\
 为业务词汇表里的每个列属性写一句简体中文描述。结合术语、所属表、物理列描述、\
 数据类型、格式和已给出的关系来说明业务含义。用业务用语解释引用关系，\
-例如「标识提交订单的客户」。有格式和单位时应说明。按证据写，避免照抄其他描述。\
+关系的业务角色、时间含义、单位和业务用途，都必须有明确证据才可以写。\
+「订单金额」在没有单位证据时只写「该笔订单记录的金额」，不补币种、本位币、销售或财务用途。\
+「订单日期」若未说明事件，只写「该笔订单记录的日期」，不推测客户提交或创建时间。\
+分类编码只说明它记录的类别，不推断分类业务或用途。\
 每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 

@@ -19,6 +19,7 @@ import { EmptyStateVariant } from '@/enums/emptyState';
 import { ModalCreateNewItem, ConfirmModal } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
 import { acronymsApi, promptsApi, type Acronym, type Prompt } from '@/api/settings';
+import { promptsAfterFailedCreate } from '@/lib/customPrompts';
 import { SkeletonVariant } from '@/enums/skeleton';
 
 type SettingsSectionProps = {
@@ -503,6 +504,12 @@ export default function SemanticInputSettingsPage() {
 			const created = await promptsApi.create({ content });
 			setPrompts((prev) => [created, ...prev]);
 		} catch {
+			const reloaded = await promptsApi.get().catch(() => null);
+			const recovered = reloaded && promptsAfterFailedCreate(reloaded, content);
+			if (recovered) {
+				setPrompts(recovered);
+				return;
+			}
 			setError(t('Failed to create custom prompt.'));
 		}
 	};

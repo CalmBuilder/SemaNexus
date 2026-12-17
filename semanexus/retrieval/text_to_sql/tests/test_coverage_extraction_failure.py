@@ -1,4 +1,3 @@
-# All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 """A question the extraction call could not read gets no coverage grade."""

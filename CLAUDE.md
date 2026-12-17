@@ -44,6 +44,8 @@ In [`frontend/CLAUDE.md`](./frontend/CLAUDE.md), loaded when working under `fron
 
 - 提交标题和正文使用中文，写清改动目的、主要内容、验证结果及尚未解决的问题；
   未执行的验证要如实说明。不要添加 `Co-Authored-By` 尾注。
+- 功能同步发布前须在隔离环境用真实浏览器验证关键操作，并使用真实模型对合成数据完成语义编译或问数、核对实际落库和业务结果；记录场景与验证边界。
+- 上述回归通过后再提交并推送。确认远端代码检查通过后发布 Release，将对应提交和下次比较基点记入本地维护记录。
 - Sign off every commit (`git commit -s`). The `DCO` check fails a PR to `main` if any commit lacks a `Signed-off-by:` trailer. The check skips merge commits and commits whose author email is a `[bot]@users.noreply.github.com` address, so it does not guarantee a sign-off on every commit.
 - Branch from `main`.
 

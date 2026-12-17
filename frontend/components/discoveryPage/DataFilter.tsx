@@ -1,21 +1,18 @@
-// @Time    : 2026/12/02 11:44
-// @Author  : zhanglp8181
-// @File    : DataFilter.tsx
-// @Software: PyCharm
+// All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 'use client';
 
-import { useI18n } from '@/i18n';
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { datasources } from '@/api/datasources';
-import { Button, SelectButton } from '@/common/Button';
+import { SelectButton } from '@/common/Button';
 import { DataTreeSelect } from '@/common/DataTreeSelect';
 import { Icon, IconName } from '@/common/icons';
+import { MenuAllRow } from '@/common/MenuAllRow';
+import { InputsSearch } from '@/common/InputsSearch';
 import { Popover } from '@/common/Popover';
-import { ButtonTheme, SelectButtonTheme, Size } from '@/enums/button';
+import { SelectButtonTheme } from '@/enums/button';
 import { PopoverAlign } from '@/enums/popover';
 import { mergeSchemasIntoDatabase } from '@/lib/data/datasource-tree-merge';
 import type { Database } from '@/types/datasources';
@@ -87,10 +84,10 @@ const toDataIds = (databases: Database[], selection: Set<string>): string[] => {
  * picker goes on offering every kind, and the tabs report what was found.
  */
 export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
-	const { t } = useI18n();
 	const [databases, setDatabases] = useState<Database[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [failed, setFailed] = useState(false);
+	const [search, setSearch] = useState('');
 
 	useEffect(() => {
 		let cancelled = false;
@@ -136,15 +133,35 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 	// count here is of databases and schemas mixed, stored at whichever level
 	// describes the selection, so "Selected (2)" could mean two schemas or two
 	// whole databases.
-	const summary = t(selected === null ? 'All' : selected.length === 0 ? 'None' : 'Filtered');
+	const summary = selected === null ? 'All' : selected.length === 0 ? 'None' : 'Filtered';
+
+	// The tree shows the databases whose own name matches, or that hold a
+	// schema (already loaded) whose name does. Selection is held on the full
+	// list, so a search only narrows what is drawn, never what is ticked.
+	const needle = search.trim().toLowerCase();
+	const shownDatabases = useMemo(
+		() =>
+			needle === ''
+				? databases
+				: databases.filter(
+						(database) =>
+							database.name.toLowerCase().includes(needle) ||
+							database.schemas.some((schema) =>
+								schema.schema_name.toLowerCase().includes(needle),
+							),
+					),
+		[databases, needle],
+	);
 
 	const emptyMessage = failed
-		? t('Could not load databases')
+		? 'Could not load databases'
 		: loading
-			? t('Loading databases…')
+			? 'Loading databases…'
 			: databases.length === 0
-				? t('No databases are connected')
-				: null;
+				? 'No databases are connected'
+				: shownDatabases.length === 0
+					? 'Nothing matches this search'
+					: null;
 
 	return (
 		<Popover
@@ -153,45 +170,46 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 			// Wider than the other two panels: these are rows of a tree, so a
 			// schema is read at an indent and a name truncated at 56 leaves
 			// nothing of it.
-			panelClassName="w-72 p-1"
+			panelClassName="w-72 overflow-hidden !border-0 !shadow-menu pb-1.5"
 			trigger={({ open, toggle: togglePanel }) => (
 				<SelectButton
 					theme={SelectButtonTheme.SelectField}
 					onClick={togglePanel}
 					aria-expanded={open}
-					aria-label={t('Filter by database or schema')}
+					aria-label="Filter by database or schema"
 				>
 					<span className="truncate">{summary}</span>
 					<Icon
 						name={IconName.ChevronRight}
-						className="h-6 w-6 shrink-0 rotate-90 text-secondary"
+						className="h-6 w-6 shrink-0 rotate-90 text-secondary transition-colors group-hover:text-action-dark-hover"
 					/>
 				</SelectButton>
 			)}
 		>
 			{() => (
 				<div className="flex flex-col">
-					<div className="flex items-center justify-between gap-2 px-2 py-1">
-						<span className="text-xs font-medium text-secondary dark:text-zinc-400">
-							{t('Filter By')}
-						</span>
-						<Button
-							theme={ButtonTheme.Minimal}
-							size={Size.SMALL}
-							type="button"
-							onClick={() => onChange(selected === null ? [] : null)}
-							disabled={emptyMessage !== null}
-						>
-							{t(selected === null ? 'Deselect All' : 'Select All')}
-						</Button>
-					</div>
+					{/* "Menu Items" search row: the field's own placeholder and
+					    icon, a hairline under it, then "All Data" on the selected tint. */}
+					<InputsSearch
+						borderless
+						value={search}
+						onChange={setSearch}
+						placeholder="Search"
+						aria-label="Search databases and schemas"
+						className="mb-1.5 w-full"
+					/>
+					<MenuAllRow
+						label="All Data"
+						active={selected === null}
+						onClick={() => onChange(null)}
+					/>
 					{emptyMessage !== null ? (
 						<p className="px-2 py-3 text-center text-xs text-secondary">
 							{emptyMessage}
 						</p>
 					) : (
 						<DataTreeSelect
-							databases={databases}
+							databases={shownDatabases}
 							selectedItems={treeSelection}
 							onSelectedItemsChange={handleSelectionChange}
 							onLoadSchemas={loadSchemas}
@@ -200,6 +218,7 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 							onLoadTables={async () => {}}
 							showTables={false}
 							framed={false}
+							menu
 						/>
 					)}
 				</div>

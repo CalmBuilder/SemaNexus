@@ -263,6 +263,8 @@ ReAct 智能体不会主动提出澄清问题。
 | --- | --- | --- |
 | `TEXT_TO_SQL_REACT_MAX_TOOL_CALLS` | 24 | 每个问题的工具调用次数 |
 | `TEXT_TO_SQL_REACT_MAX_SQL_RUNS` | 10 | 每个问题的 `run_sql` 调用次数 |
+| `TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS` | 160 | 问数检索展示的每条目录或语义描述的字符上限 |
+| `TEXT_TO_SQL_REACT_MAX_INFORMATION_DESCRIPTION_CHARS` | 200 | 信息检索展示的每条目录或语义描述的字符上限 |
 | `TEXT_TO_SQL_REACT_MAX_PREDICT_CALLS` | 2 | 每个问题的 `predict` 调用次数 |
 | `TEXT_TO_SQL_REACT_MODEL_RETRIES` | 6 | 每次模型调用的尝试次数 |
 | `TEXT_TO_SQL_REACT_MAX_OBSERVATION_CHARS` | 8000 | 单个工具结果的字符数 |

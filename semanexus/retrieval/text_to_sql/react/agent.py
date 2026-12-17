@@ -23,6 +23,7 @@ from semanexus.dal.sql_attribute_reviews import incompatible_reviewed_sql
 from semanexus.retrieval.text_to_sql.base import BaseAgent, record_thought
 from semanexus.retrieval.text_to_sql.models import SQLGenerationModel
 from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
+    report_calculation_values,
     synthesize_answer,
 )
 from semanexus.retrieval.text_to_sql.react.config import answer_synthesis_enabled
@@ -67,6 +68,12 @@ def _tool_thought(call: dict[str, Any]) -> str:
         return f"Searching for: {args.get('query', '')}"
     if name == ToolName.READ_TURN:
         return f"Reading turn {args.get('turn', '')} of {args.get('conversation', '')}."
+    if name == ToolName.SUBJECTS:
+        return "Listing what the past conversations are about."
+    if name == ToolName.OUTLINE:
+        return "Outlining the past conversations in order."
+    if name == ToolName.NOTES:
+        return "Reading notes on the past conversations."
     if name == ToolName.RUN_SQL and str(args.get("final")).lower() != "true":
         return "Running a query to check the data."
     if name == ToolName.PREDICT:
@@ -247,6 +254,12 @@ class ReactSQLAgent(BaseAgent):
                 "查询结果如下。"
                 if state.get("locale") == "zh-CN"
                 else "Here is the result of the query."
+            )
+            answer = report_calculation_values(
+                answer,
+                submission.db_response.result,
+                sliced=bool(getattr(submission.db_response, "sliced", False)),
+                locale=state.get("locale"),
             )
         assumptions = submission.assumptions
         if submission.snapshot:

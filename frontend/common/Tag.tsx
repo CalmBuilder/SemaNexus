@@ -25,6 +25,7 @@ const accentStyle = (color: string): CSSProperties => ({
 });
 
 type TagStyleProps = {
+	tagId?: string;
 	label: string;
 	/** Accent colour (hex), for a zone's tag; the action colours are used when omitted. */
 	color?: string | null;

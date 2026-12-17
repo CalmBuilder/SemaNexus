@@ -1,23 +1,18 @@
-// @Time    : 2026/12/02 11:44
-// @Author  : zhanglp8181
-// @File    : ZoomControls.tsx
-// @Software: PyCharm
+// All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 'use client';
 
+import { Hint } from '@/common/Hint';
 import { useEffect, useState } from 'react';
 import type { GraphController } from '@/components/explorationPage/graph/GraphCanvas';
-import { Button } from '@/common/Button';
-import { Size, ButtonTheme } from '@/enums/button';
-import { useI18n } from '@/i18n';
+import { Icon, IconName } from '@/common/icons';
 
 type ZoomControlsProps = {
 	controller: GraphController | null;
 };
 
 export const ZoomControls = ({ controller }: ZoomControlsProps) => {
-	const { t } = useI18n();
 	const [zoom, setZoom] = useState(1);
 
 	useEffect(() => {
@@ -32,12 +27,18 @@ export const ZoomControls = ({ controller }: ZoomControlsProps) => {
 		};
 	}, [controller]);
 
-	// Move in consistent 10-percentage-point increments.
+	// Each click moves the zoom by 10 percentage points (100% -> 110% / 90%),
+	// snapping to the nearest 10 first so repeated clicks land on round values.
+	const ZOOM_STEP_PERCENT = 10;
 	const stepZoom = (direction: 1 | -1) => {
 		if (controller == null) return;
 		const camera = controller.getCamera();
 		const percent = Math.round((1 / camera.ratio) * 100);
-		const nextPercent = Math.max(10, Math.round(percent / 10) * 10 + direction * 10);
+		const nextPercent = Math.max(
+			ZOOM_STEP_PERCENT,
+			Math.round(percent / ZOOM_STEP_PERCENT) * ZOOM_STEP_PERCENT +
+				direction * ZOOM_STEP_PERCENT,
+		);
 		void camera.animate({ ratio: 100 / nextPercent }, { duration: 200 });
 	};
 
@@ -54,53 +55,39 @@ export const ZoomControls = ({ controller }: ZoomControlsProps) => {
 		void controller.getCamera().animatedReset({ duration: 200 });
 	};
 
+	// Figma "(IX) Exploration / Panel / Navigation": white 8px-padded panel, 24px icons.
+	const panelClass =
+		'flex h-10 items-center justify-center rounded-lg bg-surface-default text-body shadow-menu';
+	const stepClass =
+		'relative flex h-6 w-6 items-center justify-center rounded border border-transparent transition-colors hover:border-action-selected hover:bg-action-light-hover hover:text-action-text';
+
 	return (
 		<div className="flex items-center gap-2">
-			<div className="flex h-10 items-center rounded-lg border border-zinc-200 bg-surface-default shadow-md dark:border-zinc-700 dark:bg-zinc-900">
-				<Button
-					theme={ButtonTheme.Icon}
-					size={Size.LARGE}
-					iconOnly
-					type="button"
-					onClick={zoomOut}
-					aria-label={t('Zoom out')}
-				>
-					−
-				</Button>
-				<span className="w-12 text-center text-xs text-body">
-					{Math.round(zoom * 100)}%
-				</span>
-				<Button
-					theme={ButtonTheme.Icon}
-					size={Size.LARGE}
-					iconOnly
-					type="button"
-					onClick={zoomIn}
-					aria-label={t('Zoom in')}
-				>
-					+
-				</Button>
+			<div className={`${panelClass} gap-1 px-2`}>
+				<button type="button" onClick={zoomOut} aria-label="Zoom out" className={stepClass}>
+					<span className="h-px w-[13px] rounded-[1px] bg-current" aria-hidden />
+				</button>
+				<span className="w-8 text-center text-xs">{Math.round(zoom * 100)}%</span>
+				<button type="button" onClick={zoomIn} aria-label="Zoom in" className={stepClass}>
+					<span className="h-px w-[13px] rounded-[1px] bg-current" aria-hidden />
+					<span className="absolute h-[13px] w-px rounded-[1px] bg-current" aria-hidden />
+				</button>
 			</div>
-			<div className="overflow-hidden rounded-lg border border-zinc-200 bg-surface-default shadow-md dark:border-zinc-700 dark:bg-zinc-900">
-				<Button
-					theme={ButtonTheme.Icon}
-					size={Size.LARGE}
-					iconOnly
+			<Hint text="Reset View to Initial Position">
+				<button
 					type="button"
 					onClick={resetView}
-					aria-label={t('Reset View to Initial Position')}
-					title={t('Reset View to Initial Position')}
+					aria-label="Reset View to Initial Position"
+					className={`${panelClass} w-10 border border-transparent transition-colors hover:border-action-selected hover:bg-action-light-hover hover:text-action-text`}
 				>
-					<svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor">
-						<path
-							d="M7 3H3v4M13 3h4v4M7 17H3v-4m10 4h4v-4"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				</Button>
-			</div>
+					{/* Zoomed out there is more to take in, so the icon says "maximize"; zoomed in, "minimize". */}
+					<Icon
+						name={zoom < 1 ? IconName.MaximizeView : IconName.MinimizeView}
+						className="h-6 w-6"
+						aria-hidden
+					/>
+				</button>
+			</Hint>
 		</div>
 	);
 };
