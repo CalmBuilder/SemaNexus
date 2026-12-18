@@ -29,7 +29,11 @@ it; this catches a query that cannot meet it.
 A query missing one is held back once, before it runs, with the requirements it
 misses. The model may know better — a stored code for a named value, a date
 range without the year — so the same query submitted again is accepted, and
-the episode's last answer attempt is accepted without the check.
+the episode's last answer attempt is accepted without that advisory check.
+
+An explicit numeric boundary with a directly comparable SQL filter is checked
+locally, even without the extraction call. Repeating a proven boundary mismatch
+does not make it acceptable.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ from sqlglot import exp
 
 from semanexus.retrieval.text_to_sql.react import config
 from semanexus.retrieval.text_to_sql.react.context import ToolContext
+from semanexus.retrieval.text_to_sql.react.thresholds import threshold_rejection
 from semanexus.utils.llm_invoke import (
     StrictLLMOutputModel,
     invoke_with_structured_output,
@@ -188,9 +193,11 @@ def requirements_rejection(
     ctx: ToolContext, statement: exp.Expression | None, resubmit: str
 ) -> str | None:
     """Why *statement* is not accepted yet for what the question states, or ``None``."""
-    if not config.requirements_check_enabled() or ctx.last_answer_attempt:
-        return None
     if statement is None:
+        return None
+    if rejection := threshold_rejection(ctx.question, statement):
+        return rejection
+    if not config.requirements_check_enabled() or ctx.last_answer_attempt:
         return None
     missed = [m for r in question_requirements(ctx) if (m := unmet(r, statement))]
     if not missed:

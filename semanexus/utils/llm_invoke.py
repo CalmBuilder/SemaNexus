@@ -214,6 +214,7 @@ def _build_client(
     base_url: str,
     temperature: float,
     max_tokens: int,
+    timeout: float | None = None,
 ) -> BaseChatModel:
     """Build a chat client for the given model/endpoint.
 
@@ -228,7 +229,7 @@ def _build_client(
         "api_key": api_key,
         "base_url": base_url,
         "max_tokens": max_tokens,
-        "timeout": LLM_INVOKE_TIMEOUT_S,
+        "timeout": LLM_INVOKE_TIMEOUT_S if timeout is None else timeout,
         "max_retries": 0,
     }
     # Current reasoning-series models reject an explicit temperature and only
@@ -243,6 +244,7 @@ def get_llm_client(
     model: str | None = None,
     temperature: float = 0.0,
     max_tokens: int = 8192,
+    timeout: float | None = None,
 ) -> BaseChatModel:
     """Create an LLM client for the main reasoning model.
 
@@ -260,6 +262,7 @@ def get_llm_client(
         base_url=_BASE_URL,
         temperature=temperature,
         max_tokens=max_tokens,
+        timeout=timeout,
     )
 
 
@@ -268,6 +271,7 @@ def get_non_reasoning_llm_client(
     model: str | None = None,
     temperature: float = 0.0,
     max_tokens: int = 8192,
+    timeout: float | None = None,
 ) -> BaseChatModel:
     """Create an LLM client for the non-reasoning model.
 
@@ -289,6 +293,7 @@ def get_non_reasoning_llm_client(
         base_url=_NON_REASONING_BASE_URL,
         temperature=temperature,
         max_tokens=max_tokens,
+        timeout=timeout,
     )
     _remember_non_reasoning(client)
     return client
@@ -577,13 +582,16 @@ def safe_invoke_with_structured_output(
     llm: BaseChatModel,
     messages: list[BaseMessage],
     schema: Type[T],
+    *,
+    attempts: int | None = None,
 ) -> T:
     """LLM structured call with retry."""
+    max_attempts = RETRY_MAX_ATTEMPTS if attempts is None else attempts
     current_messages = _ensure_non_system_message(messages.copy())
     schema_name = getattr(schema, "__name__", str(schema))
     structured_kwargs = _structured_output_kwargs(llm)
 
-    for attempt in range(RETRY_MAX_ATTEMPTS):
+    for attempt in range(max_attempts):
         try:
             model_llm = llm.with_structured_output(schema, **structured_kwargs)
             with _inflight_guard():
@@ -593,16 +601,16 @@ def safe_invoke_with_structured_output(
                 "LLM invoke timed out after %ds on attempt %d/%d for %s",
                 LLM_INVOKE_TIMEOUT_S,
                 attempt + 1,
-                RETRY_MAX_ATTEMPTS,
+                max_attempts,
                 schema_name,
             )
-            if attempt < RETRY_MAX_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 wait = 2 ** (attempt + 1) + random.uniform(0, 1)
                 time.sleep(wait)
                 continue
             raise
         except ValidationError as e:
-            if attempt < RETRY_MAX_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 if attempt == 0:
                     # First retry: append the error so the model can self-correct.
                     current_messages.append(
@@ -622,32 +630,32 @@ def safe_invoke_with_structured_output(
                         "Structured output still failing after error-context retry "
                         "(attempt %d/%d) for %s — resetting to fresh messages",
                         attempt + 1,
-                        RETRY_MAX_ATTEMPTS,
+                        max_attempts,
                         schema_name,
                     )
                     current_messages = _ensure_non_system_message(messages.copy())
                 continue
             else:
                 logger.error(
-                    f"Validation failed after {RETRY_MAX_ATTEMPTS} attempts for {schema_name}"
+                    f"Validation failed after {max_attempts} attempts for {schema_name}"
                 )
                 raise
         except Exception as e:
             is_retryable = _is_retryable(e)
-            if is_retryable and attempt < RETRY_MAX_ATTEMPTS - 1:
+            if is_retryable and attempt < max_attempts - 1:
                 wait = 2 ** (attempt + 1) + random.uniform(0, 1)
                 logger.warning(
                     "Retryable LLM error (endpoint saturated/rate-limited) on attempt "
                     "%d/%d for %s — retrying in %.1fs",
                     attempt + 1,
-                    RETRY_MAX_ATTEMPTS,
+                    max_attempts,
                     schema_name,
                     wait,
                 )
                 time.sleep(wait)
                 continue
             logger.error(
-                f"Unexpected error on attempt {attempt + 1}/{RETRY_MAX_ATTEMPTS} for {schema_name}: "
+                f"Unexpected error on attempt {attempt + 1}/{max_attempts} for {schema_name}: "
                 f"{type(e).__name__}: {e}",
                 exc_info=True,
             )
@@ -658,9 +666,9 @@ def safe_invoke_with_structured_output(
                 "LLM returned None for %s on attempt %d/%d — retrying.",
                 schema_name,
                 attempt + 1,
-                RETRY_MAX_ATTEMPTS,
+                max_attempts,
             )
-            if attempt < RETRY_MAX_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 wait = 2 ** (attempt + 1) + random.uniform(0, 1)
                 time.sleep(wait)
             continue

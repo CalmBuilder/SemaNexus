@@ -24,6 +24,7 @@ class ToolName(StrEnum):
     PREDICT = "predict"
     GREP = "grep"
     ASK_USER = "ask_user"
+    CLARIFY = "clarify"
     SUBJECTS = "list_subjects"
     OUTLINE = "outline_conversations"
     NOTES = "read_session_notes"

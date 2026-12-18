@@ -677,3 +677,120 @@ def test_scalar_currency_claim_requires_evidence() -> None:
         )
         == "查询结果为 total = 350。"
     )
+
+
+@pytest.mark.parametrize(
+    ("locale", "heading"),
+    [("zh-CN", "查询结果共 2 组。"), ("en", "The query returned 2 groups:")],
+)
+def test_short_grouped_counts_are_grounded_without_another_model_call(
+    locale: str, heading: str
+) -> None:
+    sql = "SELECT shift, COUNT(*) AS employees FROM shifts GROUP BY shift"
+    rows = ['[{"shift":"Morning","employees":10},{"shift":"Evening","employees":4}]']
+    response = answer_synthesis.report_calculation_values(
+        "It groups the employees by shift.", rows, sliced=False, locale=locale, sql=sql
+    )
+    assert response == (
+        f"{heading}\n- shift = Morning, employees = 10\n- shift = Evening, employees = 4"
+    )
+
+
+@pytest.mark.parametrize(
+    ("sliced", "sql", "rows"),
+    [
+        (
+            True,
+            "SELECT shift, COUNT(*) AS n FROM shifts GROUP BY shift",
+            [{"shift": "A", "n": 2}],
+        ),
+        (
+            False,
+            "SELECT shift, COUNT(*) AS n FROM shifts GROUP BY shift LIMIT 1",
+            [{"shift": "A", "n": 2}],
+        ),
+        (False, "SELECT shift, n FROM shifts", [{"shift": "A", "n": 2}]),
+        (
+            False,
+            "SELECT shift, COUNT(*) AS n FROM shifts GROUP BY shift",
+            [{"shift": "A", "n": 2}] * 2,
+        ),
+        (
+            False,
+            "SELECT shift, COUNT(*) AS n FROM shifts GROUP BY shift",
+            [{"shift": None, "n": 0}],
+        ),
+    ],
+)
+def test_partial_ambiguous_or_nonaggregate_rows_keep_the_existing_answer(
+    sliced: bool, sql: str, rows: list[dict]
+) -> None:
+    draft = "Existing answer."
+    assert (
+        answer_synthesis.report_calculation_values(
+            draft, [rows], sliced=sliced, locale="en", sql=sql
+        )
+        == draft
+    )
+
+
+@pytest.mark.parametrize("locale", ["zh-CN", "en"])
+def test_year_extracted_as_a_float_still_formats_each_group(locale: str) -> None:
+    sql = (
+        "SELECT EXTRACT(YEAR FROM report_month) AS year, COUNT(*) AS months "
+        "FROM subscriber_metrics GROUP BY EXTRACT(YEAR FROM report_month)"
+    )
+    rows = ['[{"year":2023.0,"months":1},{"year":2024.0,"months":12}]']
+    result = answer_synthesis.report_calculation_values(
+        "Description of the query.",
+        rows,
+        sliced=False,
+        locale=locale,
+        sql=sql,
+        dialect="postgres",
+    )
+    assert "year = 2023, months = 1" in result
+    assert "year = 2024, months = 12" in result
+
+
+@pytest.mark.parametrize("locale", ["zh-CN", "en"])
+def test_compact_answer_includes_omitted_calculation_values(locale: str) -> None:
+    formatted = answer_synthesis.report_calculation_values(
+        "2024 年的结果为 134。" if locale == "zh-CN" else "The 2024 result was 134.",
+        ['[{"year":2024,"total":134},{"year":2025,"total":237}]'],
+        sliced=False,
+        locale=locale,
+        sql="SELECT year, SUM(amount) AS total FROM orders GROUP BY year",
+    )
+
+    assert "year = 2024, total = 134" in formatted
+    assert "year = 2025, total = 237" in formatted
+
+
+@pytest.mark.parametrize(
+    ("sql", "rows", "expected"),
+    [
+        (
+            "SELECT year, ROUND(amount / NULLIF(units, 0), 2) AS rate FROM invoices",
+            [{"year": 2024, "rate": 17.31}, {"year": 2025, "rate": 26.75}],
+            "year = 2025, rate = 26.75",
+        ),
+        (
+            "SELECT 'Retail' AS metric, total FROM retail "
+            "UNION ALL SELECT 'Online', total FROM online",
+            [{"metric": "Retail", "total": 104}, {"metric": "Online", "total": 237}],
+            "metric = Online, total = 237",
+        ),
+    ],
+)
+def test_short_arithmetic_and_labelled_measure_results_report_values(
+    sql: str, rows: list[dict], expected: str
+) -> None:
+    result = answer_synthesis.report_calculation_values(
+        "The query retrieves the requested measures.",
+        [rows],
+        sliced=False,
+        locale="en",
+        sql=sql,
+    )
+    assert expected in result

@@ -56,7 +56,13 @@ from semanexus.retrieval.text_to_sql.react import (
     prompts,
     replayable,
 )
+from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
+    deterministic_answer,
+    rows_from_result,
+)
 from semanexus.retrieval.text_to_sql.react.context import SubmitStatus, ToolContext
+from semanexus.retrieval.text_to_sql.react.person_count import person_count_rejection
+from semanexus.retrieval.text_to_sql.react.table_scope import source_scope_rejection
 from semanexus.retrieval.text_to_sql.react.conversation import (
     citations,
     conversation,
@@ -80,6 +86,7 @@ from semanexus.retrieval.text_to_sql.react.requirements import (
     requirements_rejection,
 )
 from semanexus.utils.llm_invoke import invoke_with_retry
+from semanexus.retrieval.text_to_sql.react.scope_review import review_counting_scope
 from semanexus.retrieval.text_to_sql.react.run_sql import (
     check_query,
     connector_for,
@@ -202,7 +209,37 @@ def submit(
     check = check_query(ctx, connector, sql)
     if check.problems:
         return "Not accepted. Fix these first:\n- " + "\n- ".join(check.problems), None
+    reviewed_scope_sql = False
+    if review := review_counting_scope(
+        ctx,
+        check.statement,
+        getattr(connector, "database_name", None),
+        getattr(connector, "dialect", None),
+    ):
+        if review.labels:
+            ctx.pending_scope_labels = review.labels
+        if not review.sql:
+            return review.feedback, None
+        scoped_check = check_query(ctx, connector, review.sql)
+        if scoped_check.problems:
+            return review.feedback + "\n" + "\n".join(scoped_check.problems), None
+        sql, check = review.sql, scoped_check
+        response, assumptions = "", ""
+        reviewed_scope_sql = True
+    if ctx.pending_scope_labels:
+        outputs = {column.output_name for column in check.statement.selects}
+        if set(ctx.pending_scope_labels) != outputs:
+            labels = "、".join(ctx.pending_scope_labels)
+            return f"Keep all the established output labels in the SQL: {labels}.", None
     if rejection := count_follow_up_rejection(ctx.question, check.statement):
+        return rejection, None
+    if rejection := source_scope_rejection(
+        ctx, check.statement, getattr(connector, "database_name", None)
+    ):
+        return rejection, None
+    if rejection := person_count_rejection(
+        ctx, check.statement, getattr(connector, "database_name", None)
+    ):
         return rejection, None
     fanouts = join_fanouts(ctx, connector, check.statement)
     if refusal := fanout.submit_refusal(ctx, fanouts, sql, resubmit):
@@ -253,6 +290,34 @@ def submit(
                 f"Not accepted. The query only runs as rewritten here; {resubmit} "
                 f"instead:\n{db_response.sql_correction}"
             ), None
+    if reviewed_scope_sql or ctx.pending_scope_labels:
+        rows = rows_from_result(db_response.result)
+        if rows:
+            missing = [label for label, value in rows[0].items() if value is None]
+            if (
+                reviewed_scope_sql
+                and len(rows) == 1
+                and len(rows[0]) > 1
+                and missing
+                and not ctx.last_answer_attempt
+            ):
+                ctx.pending_scope_labels = tuple(rows[0])
+                labels = "、".join(ctx.pending_scope_labels)
+                absent = "、".join(missing)
+                return (
+                    f"The database returned NULL for {absent}. Keep all these output "
+                    f"labels: {labels}. Retrieve another catalog source for each missing "
+                    "value and use it only if it reports the same definition in the "
+                    "same period. Return NULL for a value unavailable in that scope.",
+                    None,
+                )
+            response = deterministic_answer(rows, locale=ctx.locale)
+            if reviewed_scope_sql and review and review.linked_counts:
+                response += (
+                    " 关联项按有匹配记录的主表对象计数，每个对象只计一次。"
+                    if ctx.locale == "zh-CN"
+                    else " Linked counts refer to base entities with a match, counted once each."
+                )
     snapshot = replayable.states_snapshot(ctx, check.statement, db_response)
     if snapshot:
         if rejection := replayable.snapshot_rejection(ctx, check.statement, resubmit):
@@ -517,6 +582,8 @@ def _start_follow_up(ctx: ToolContext, question: str) -> None:
     """
     ctx.question = question
     ctx.requirements = None
+    ctx.scope_reviewed = False
+    ctx.pending_scope_labels = ()
     ctx.requirements_checked.clear()
     ctx.empty_result_checked.clear()
     ctx.fanout_refused.clear()
@@ -675,6 +742,11 @@ def _dispatch(
         if name not in offered:
             return f"Unknown tool {name!r}. Use {', '.join(offered)}.", None
         ask_offered = ToolName.ASK_USER in offered
+        if name == ToolName.CLARIFY:
+            question = str(args.get("question") or "").strip()
+            if not question:
+                return "Error: a clarification question is required.", None
+            return "Clarification requested.", Submission("", question, "", None)
         if name == ToolName.SUBMIT:
             return _graded(ctx, *submit(ctx, **args), ask_offered)
         if name == ToolName.RUN_SQL and prompts.is_answer(name, args):
@@ -737,6 +809,11 @@ def run_episode(
         conversation_answers=ctx.conversation_answers,
         conversation_briefing=briefing,
     )
+    if writes_sql and ctx.interactive_clarification:
+        scope_policy = (
+            prompts.SCOPE_POLICY_ZH if locale == "zh-CN" else prompts.SCOPE_POLICY
+        )
+        system_prompt = f"{system_prompt}\n\n{scope_policy}"
     if custom_prompts:
         system_prompt = f"{system_prompt}\n\n{custom_prompts}"
     # Dialect rules, e.g. for MySQL: do not CAST or ROUND computed values,
@@ -805,6 +882,7 @@ def run_episode(
             conversation_answers=ctx.conversation_answers,
             conversation_briefing=briefing,
             ask_user=asks,
+            interactive_clarification=ctx.interactive_clarification,
             lookups=_lookups(ctx),
             locale=locale,
         )
@@ -938,7 +1016,8 @@ def run_episode(
             )
             trajectory.append({"role": "tool", "name": name, "content": observation})
             if isinstance(answer, Submission):
-                return EpisodeResult(answer, "submitted", calls, trajectory)
+                reason = "clarification" if name == ToolName.CLARIFY else "submitted"
+                return EpisodeResult(answer, reason, calls, trajectory)
             if isinstance(answer, Prediction):
                 return EpisodeResult(
                     None, "predicted", calls, trajectory, prediction=answer

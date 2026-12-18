@@ -122,12 +122,15 @@ SYSTEM_PROMPT = """\
 
 You start with no schema. Find what you need with the tools:
 - retrieve: search the semantic layer: the business concepts the tables store, \
-what each column means, and named calculations. Write your own search text in \
-business words: the question, something the last result was missing ("how is \
-revenue calculated", "which column stores admission status"), or an exact \
-table or column name. What it finds comes back as tables and columns with \
+what each column means, and named calculations. For an initial search, keep the \
+question's language and include both the business population and what is being \
+measured or grouped. For a follow-up search, ask for what's missing or give an \
+exact table or column name. What it finds comes back as tables and columns with \
 their descriptions; a column that "references" another table is a foreign \
 key to join on, and a PRIMARY KEY column is what identifies the table's rows. \
+When a retrieved definition matches the requested population, measure and grain, \
+use its source and calculation as the basis for the query, adding the user's \
+filters. A table with the same filter fields can cover a different population. \
 A definition marked [certified] is your organization's \
 reviewed, official definition of that measure: when the question asks for \
 that measure, compute it the way the certified definition's SQL does, even \
@@ -157,6 +160,29 @@ SELECT the requested outputs from left to right in the same order the question \
 and its clarifications name them. When a breakdown asks for counts and \
 percentages across several categories, put all the counts first and then all \
 the percentages, unless the question interleaves them."""
+
+SCOPE_POLICY = (
+    "When the user specifies a measure or its scope, answer that request directly. "
+    "If an unqualified counting term has several documented meanings or a "
+    "whole/subset distinction in the retrieved data, include every applicable result with "
+    "a clear business label and explain how the scopes relate. Keep their shared "
+    "filters and reporting period. Use SQL to return the actual value of each scope. "
+    "For a whole and its subset, count the full population independently and test "
+    "subset membership with EXISTS or a detail relation reduced to one row per entity. "
+    "Count distinct entity keys whenever a join can repeat them. Treat the name of a "
+    "source or publisher as a row filter only when the user restricts the rows to "
+    "that entity. When a required identifier or other input is missing, or the user "
+    "explicitly asks you to confirm first, call clarify with one concise question."
+)
+
+SCOPE_POLICY_ZH = (
+    "用户已指定指标或口径时，直接计算指定口径。若用户未指定口径，逐项查找目录中与问题相关的所有可查证口径。"
+    "包括同一批数据的全体和有业务意义的子集。分别用明确的业务名称报告每个结果，并说明口径关系。"
+    "沿用共同的筛选条件和报告期，每个结果都由 SQL 计算。对于全体和子集，独立统计全体，"
+    "用 EXISTS 或先把明细汇总为每个对象一行来判断是否属于子集。关联可能重复对象时按对象键去重。"
+    "数据来源或发布机构只有在用户明确限定记录属于该机构时才作为行筛选条件。"
+    "若缺少必要编号等输入，或用户明确要求先确认，调用 clarify 提出一个简短的问题。"
+)
 
 _GREP_LINE = """\
 - grep: search all rows of a run_sql result too long to show (run_sql says \
@@ -865,6 +891,26 @@ ASK_USER_TOOL = {
 }
 
 
+CLARIFY_TOOL = {
+    "type": "function",
+    "function": {
+        "name": ToolName.CLARIFY,
+        "description": "End this turn by asking for a required detail or confirmation.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "description": "The single question to show the user, in their language.",
+                }
+            },
+            "required": ["question"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
 FINAL_RUN_SQL_TOOL = {
     "type": "function",
     "function": {
@@ -1147,6 +1193,7 @@ def tools_for(
     conversation_answers: bool = False,
     conversation_briefing: bool = False,
     ask_user: bool = False,
+    interactive_clarification: bool = False,
     locale: str | None = None,
     lookups: tuple[str, ...] = (),
 ) -> list[dict]:
@@ -1176,6 +1223,13 @@ def tools_for(
     )
     if ask_user and mode == EpisodeMode.SQL and not last_turn:
         tools = [*tools, ASK_USER_TOOL]
+    if (
+        interactive_clarification
+        and calculation_answers
+        and mode != EpisodeMode.PREDICT
+        and not ask_user
+    ):
+        tools = [*tools, CLARIFY_TOOL]
     if locale == "zh-CN":
         # Tool definitions are shared module constants. Copy before changing
         # their instructions so concurrent English requests retain their schema.
@@ -1392,6 +1446,8 @@ def is_answer(name: str, args: dict) -> bool:
     tool, ``run_sql(final=true)``."""
     if name == ToolName.RUN_SQL and not config.submit_tool_enabled():
         return str(args.get("final")).lower() == "true"
+    if name == ToolName.CLARIFY:
+        return True
     return name in ANSWERING_TOOLS
 
 

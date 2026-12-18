@@ -207,9 +207,35 @@ def format_dialect_rules(dialect: str | None) -> str:
 
 
 def create_follow_up_resolution_prompt(
-    *, question: str, conversation_history: str
+    *, question: str, conversation_history: str, locale: str | None = None
 ) -> str:
     """Build the prompt that turns a contextual follow-up into a standalone query."""
+
+    if locale == "zh-CN":
+        return f"""
+你负责把数据问答中的追问改写成一条可以独立理解的问题。
+
+只使用以下已经结束的对话和当前问题。保留表名、字段名、业务取值、数字、日期和 SQL 原样。
+当前问题和历史对话都没有提到的表、筛选条件、实体、指标、日期范围或其他约束，不得自行补充。
+
+输出：
+- 当当前问题依赖此前语境（例如代词、省略主语、「同样」「还有」「改成」「那……呢」或修改上一问）时，
+  is_follow_up 才为 true。
+- standalone_question 是包含本次所需语境的一条完整问题，使用当前问题的语言。
+- 若当前问题是独立提问，将 is_follow_up 设为 false，并将当前问题原样复制到 standalone_question。
+- 若追问只纠正计算方法或指定来源字段，保留此前的统计对象、筛选条件、阈值和输出要求。
+  指定字段不等于要求列出人员，也不等于要展示该字段。
+- 若追问明确修改某个条件或输出，以最新要求为准。若只是排除某个数值边界，保持原比较方向；
+  「至少 N」变为「大于 N」，「至多 N」变为「小于 N」。
+
+不要回答问题，也不要生成 SQL。
+
+已结束的对话：
+{conversation_history}
+
+当前问题：
+{question}
+""".strip()
 
     return f"""
 You resolve conversational follow-up questions for a data assistant.

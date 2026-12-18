@@ -25,6 +25,7 @@ from semanexus.retrieval.evidence import Citations, Reference
 
 if TYPE_CHECKING:
     from semanexus.retrieval.text_to_sql.react.loop import Submission
+    from semanexus.retrieval.text_to_sql.react.table_scope import SourceScope
 
 
 @dataclass(frozen=True)
@@ -243,6 +244,7 @@ class ToolContext:
     prediction_llm: Any = None
     custom_prompts: str = ""
     seen_tables: dict[str, dict[str, Any]] = field(default_factory=dict)
+    source_scopes: dict[str, SourceScope | None] = field(default_factory=dict)
     submitted_database: str | None = None
     joined_pairs: set[frozenset[str]] = field(default_factory=set)
     deferred_join_pairs: dict[frozenset[str], int] = field(default_factory=dict)
@@ -262,6 +264,9 @@ class ToolContext:
     can_run_queries: Callable[[], bool] | None = None
     incompatible_reviewed_sql: Callable[[str, str], list[str]] | None = None
     reviewed_sql_checks: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    interactive_clarification: bool = False
+    scope_reviewed: bool = False
+    pending_scope_labels: tuple[str, ...] = ()
     ask_user: Callable[[str], str] | None = None
     can_ask: Callable[[], bool] | None = None
     information_lookup: bool = False

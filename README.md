@@ -132,6 +132,10 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 
 **回答问题。**推理模型按需循环调用工具。`retrieve` 按含义和名称检索业务概念、列说明、计算定义及关联路径；`run_sql` 检查表列是否存在且是否已被检索，然后查看数据或测试查询；`submit` 提交最终 SQL 和解释，执行错误会返回模型修正。询问“有哪些表”或“某术语是什么意思”时，系统以 `purpose=information` 检索并直接返回文字，无需 SQL。回答会带上 SQL、执行步骤和图表；界面也可查看结果行并下载 CSV。
 
+对于一人可有多条记录的数据表，可以给已核实的人员标识列加上 `Person identifier` 标签。明确按人统计且查询直接读取该表时，系统用这个标签检查是否把记录数当成了人数。
+
+当全量表和子集表共有地区、类别等字段时，可以给表添加 `Scope:业务称呼` 标签，中英文称呼可分别添加。给只覆盖某个子集的表再加 `Population subset`。问句明确匹配单一统计对象时，系统优先展示对应表，并检查直接汇总是否误用了标明覆盖其他对象的子集表。
+
 工具本身不调用语言模型；可选的 `predict` 会在配置 `KUMO_RFM_API_URL` 后处理预测问题。超过工具调用上限仍没有可接受查询时，智能体会说明当前数据无法回答。[回答流程图](./docs/architecture.md#answer-a-question)列出了工具和限制。
 
 系统兼容 [Apache Ossie](https://ossie.apache.org/)，并使用 [SemaNexus 模型转换器](https://github.com/CalmBuilder/semanexus-ossie-converter)交换模型。可在「设置 → 导入 / 导出」操作，也可调用 `POST /api/model/import` 和 `POST /api/model/export`。跨多张表的术语在 Ossie 可移植视图中显示一张表，完整内容保存在 `SEMANEXUS` 扩展中；其他工具可能忽略或移除该扩展。若文件被修改，重新导入会拒绝不安全的合并。

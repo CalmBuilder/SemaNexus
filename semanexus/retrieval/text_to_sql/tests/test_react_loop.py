@@ -2246,3 +2246,69 @@ def test_the_notes_are_refused_under_a_cutoff(
 
     assert observation.startswith("Not available while this question is limited")
     assert conversation_ctx.conversation_retrieved is False
+
+
+@pytest.mark.parametrize(
+    ("locale", "question", "scope_policy"),
+    [
+        ("zh-CN", "你要查询哪个编号？", prompts.SCOPE_POLICY_ZH),
+        ("en", "Which reference number should I look up?", prompts.SCOPE_POLICY),
+    ],
+)
+def test_interactive_clarification_finishes_without_executing_sql(
+    ctx: ToolContext, locale: str, question: str, scope_policy: str
+) -> None:
+    ctx.interactive_clarification = True
+    model = ScriptedModel([_reply(call("clarify", "1", question=question))])
+
+    result = loop.run_episode(model, ctx, "Find a specific record.", locale=locale)
+
+    assert result.reason == "clarification"
+    assert result.submission is not None
+    assert result.submission.response == question
+    assert result.submission.db_response is None
+    assert ctx.connectors[0].executed == []
+    assert scope_policy in model.seen[0][0].content
+    assert "clarify" in {
+        tool["function"]["name"]
+        for tool in prompts.tools_for(
+            EpisodeMode.SQL,
+            last_turn=True,
+            interactive_clarification=True,
+            locale=locale,
+        )
+    }
+
+
+def test_clarification_is_not_offered_to_noninteractive_callers() -> None:
+    assert "clarify" not in {
+        tool["function"]["name"] for tool in prompts.tools_for(EpisodeMode.SQL)
+    }
+
+
+def test_comparison_retries_a_missing_value_and_retains_scope_labels(
+    ctx: ToolContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from semanexus.retrieval.text_to_sql.react.scope_review import ScopeCorrection
+
+    ctx.locale = "en"
+    missing = "SELECT SUM(amount) AS total, SUM(NULL) AS completed FROM orders"
+    corrected = (
+        "SELECT SUM(amount) AS total, SUM(amount - discount) AS completed FROM orders"
+    )
+    reviews = iter([ScopeCorrection("Compare both scopes.", missing), None, None])
+    monkeypatch.setattr(loop, "review_counting_scope", lambda *args: next(reviews))
+
+    observation, first = loop.submit(ctx, FINAL_SQL, "The result was 123.")
+    assert first is None
+    assert "returned NULL for completed" in observation
+
+    observation, missing_scope = loop.submit(
+        ctx, "SELECT SUM(amount) AS total FROM orders"
+    )
+    assert missing_scope is None
+    assert "total、completed" in observation
+
+    _, final = loop.submit(ctx, corrected)
+    assert final is not None
+    assert "total =" in final.response and "completed =" in final.response

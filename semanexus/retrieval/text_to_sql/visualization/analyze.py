@@ -10,10 +10,14 @@ Orchestrate LLM chart recommendations → ResultChart specs (no image rendering)
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
+import pandas as pd
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from sqlglot import exp, parse_one
+from sqlglot.errors import ParseError
 
 from semanexus.retrieval.text_to_sql.visualization.chart_specs import (
     generate_chart_specs,
@@ -24,16 +28,86 @@ from semanexus.retrieval.text_to_sql.visualization.helpers import (
 from semanexus.retrieval.text_to_sql.visualization.prompts import (
     VISUALIZATION_DECISION_PROMPT,
     VISUALIZATION_PROMPT,
+    ChartType,
+    PlotRecommendation,
     VisualizationDecisionModel,
     VisualizationRecommendation,
 )
-from semanexus.utils.llm_invoke import invoke_with_structured_output
+from semanexus.utils.llm_invoke import safe_invoke_with_structured_output
 
 logger = logging.getLogger(__name__)
 
 
+_EXPLICIT_CHARTS: tuple[tuple[ChartType, re.Pattern[str], str, str], ...] = (
+    (
+        "bar",
+        re.compile(
+            r"(?:画|绘制|生成|用|给我)(?:一[张幅]|个)?\s*柱状图|\b(?:draw|show|plot|create|make|as) (?:me )?(?:an? )?(?:vertical )?bar chart\b",
+            re.IGNORECASE,
+        ),
+        "柱状图",
+        "Bar chart",
+    ),
+    (
+        "line",
+        re.compile(
+            r"(?:画|绘制|生成|用|给我)(?:一[张幅]|个)?\s*折线图|\b(?:draw|show|plot|create|make|as) (?:me )?(?:an? )?line chart\b",
+            re.IGNORECASE,
+        ),
+        "折线图",
+        "Line chart",
+    ),
+)
+_NEGATED_CHART = re.compile(
+    r"(?:不要|无需|不用|不必)\s*(?:画|绘制|生成|用)?\s*(?:柱状图|折线图)|"
+    r"\b(?:no|without|do not|don't)\b[^.!?;]{0,40}\b(?:bar|line) chart\b",
+    re.IGNORECASE,
+)
+
+
+def _explicit_chart(
+    df: pd.DataFrame, question: str, sql: str, locale: str | None
+) -> PlotRecommendation | None:
+    """Use the returned category and measure without asking the model to infer axes."""
+    if len(df.columns) != 2 or df.isna().any().any() or _NEGATED_CHART.search(question):
+        return None
+    matches = [
+        (kind, chinese if locale == "zh-CN" else english)
+        for kind, pattern, chinese, english in _EXPLICIT_CHARTS
+        if pattern.search(question)
+    ]
+    if len(matches) != 1:
+        return None
+    measures = [
+        col
+        for col in df.columns
+        if pd.api.types.is_numeric_dtype(df[col])
+        and not pd.api.types.is_bool_dtype(df[col])
+    ]
+    if len(measures) == 2:
+        try:
+            statement = parse_one(sql)
+        except (ParseError, ValueError):
+            return None
+        if not isinstance(statement, exp.Select):
+            return None
+        measures = [
+            column.output_name
+            for column in statement.expressions
+            if column.output_name in df.columns and column.find(exp.AggFunc)
+        ]
+    if len(measures) != 1:
+        return None
+    (y,) = measures
+    (x,) = (col for col in df.columns if col != y)
+    if not df[x].is_unique:
+        return None
+    kind, title = matches[0]
+    return PlotRecommendation(plot_type=kind, title=title, x=x, y=y)
+
+
 def analyze_and_visualize(
-    llm: BaseChatModel,
+    llm: BaseChatModel | None,
     question: str,
     sql: str,
     sql_response_from_db: Any,
@@ -50,6 +124,11 @@ def analyze_and_visualize(
             logger.info("analyze_and_visualize: no tabular data — skip")
             return None
 
+        if requested := _explicit_chart(df, question, sql, locale):
+            return generate_chart_specs(df, [requested], locale) or None
+        if llm is None:
+            return None
+
         # Decide before building a chart: a detail/listing question often has a
         # numeric column, but charting that one measure would silently discard
         # the other fields the user asked to see.
@@ -64,8 +143,8 @@ def analyze_and_visualize(
                 ),
             ),
         ]
-        decision = invoke_with_structured_output(
-            llm, decision_messages, VisualizationDecisionModel
+        decision = safe_invoke_with_structured_output(
+            llm, decision_messages, VisualizationDecisionModel, attempts=1
         )
         if decision is None:
             logger.info("analyze_and_visualize: render decision failed — skip")
@@ -91,8 +170,8 @@ def analyze_and_visualize(
                 ),
             ),
         ]
-        recommendation = invoke_with_structured_output(
-            llm, viz_messages, VisualizationRecommendation
+        recommendation = safe_invoke_with_structured_output(
+            llm, viz_messages, VisualizationRecommendation, attempts=1
         )
         if recommendation is None or not recommendation.plots:
             logger.info("analyze_and_visualize: no plot recommendations — skip")

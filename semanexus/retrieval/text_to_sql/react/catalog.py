@@ -84,6 +84,10 @@ from semanexus.retrieval.data_access.candidates import _get_candidates_informati
 from semanexus.retrieval.text_to_sql.react import config, jsonb_render
 from semanexus.retrieval.text_to_sql.react.context import ToolContext
 from semanexus.retrieval.text_to_sql.react.siblings import sibling_lines
+from semanexus.retrieval.text_to_sql.react.table_scope import (
+    load_source_scopes,
+    matching_scope,
+)
 from semanexus.utils.column_types import is_string_type
 from semanexus.utils.retriever import (
     get_data_objects_retriever,
@@ -1229,6 +1233,14 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
         for tid in new_ids
         if tid in fetched and _in_database(ctx, fetched[tid])
     ]
+    load_source_scopes(ctx, found)
+    preferred_scope = (
+        None
+        if _qualified_names(ctx.question)
+        else matching_scope(ctx, ctx.database_name)
+    )
+    if preferred_scope is not None:
+        found.sort(key=lambda table: str(table["id"]) != preferred_scope.id)
     new_tables = found[: config.max_tables_per_retrieve()]
     # A table the model was already shown, shortened or named on a join route, is
     # not "also found": it is not in ``seen_tables`` (that holds tables shown in
@@ -1248,8 +1260,8 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
         return {(table.get("schema_name"), table.get("name"))}
 
     # Most useful first, since the limit shortens or only names what comes
-    # last: certified definitions, new tables, how they join, other
-    # definitions that carry SQL, then tables seen before. Each block carries
+    # last: reviewed or explicitly matched definitions, new tables, how
+    # they join, other definitions, then tables seen before. Each block carries
     # the tables it names.
     new_blocks = {
         str(t["id"]): _table_block(t, matched.get(str(t["id"]), set()), False)
@@ -1259,14 +1271,26 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
     # are the deployment's reviewed answer to how a measure is calculated:
     # placed after the tables, the limit cuts them on any catalog wide enough
     # to fill it. Uncertified definitions keep their place, so a catalog with
-    # nothing certified reads as before.
+    # nothing certified reads as before unless the request names a definition
+    # directly. An exact name match gets the full SQL before wide table blocks.
     definitions: list[tuple[str, set[tuple[str | None, str | None]]]] = []
     certified: list[tuple[str, set[tuple[str | None, str | None]]]] = []
+    exact_definitions: list[tuple[str, set[tuple[str | None, str | None]]]] = []
     for hit in hits:
         if (block := _definition_block(hit)) is not None:
             entry = (block, _tables_in_view(hit.get("sql")))
-            (certified if hit.get("certified") else definitions).append(entry)
-    named: list[tuple[str, set[tuple[str | None, str | None]]]] = list(certified)
+            if hit.get("certified"):
+                certified.append(entry)
+            elif hit.get("exact_name"):
+                exact_definitions.append(entry)
+            else:
+                definitions.append(entry)
+    named = certified + exact_definitions
+    if preferred_scope is not None and preferred_scope.id in new_blocks:
+        scope_table = preferred_scope.qualified_table
+        named.insert(
+            0, (f"Catalog source matching the requested scope: {scope_table}", set())
+        )
     named += [(new_blocks[str(t["id"])], own(t)) for t in new_tables]
     join_routes = _join_lines(ctx, new_tables, table_ids, table_scope)
     named += [(route.line, _hop_tables(route.hops)) for route in join_routes]
@@ -1285,7 +1309,7 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
         for warning in sibling_warnings
     ]
     named += definitions
-    definitions = certified + definitions
+    definitions = certified + exact_definitions + definitions
     analysis_by_block = {
         block: hit
         for hit in hits

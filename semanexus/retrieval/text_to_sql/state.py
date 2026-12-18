@@ -41,6 +41,7 @@ class AgentRequest(TypedDict):
     # For graders that compare numbers exactly: rewrite explicit float casts in
     # the generated Postgres SQL to NUMERIC (see ``numeric_types``).
     numeric_type_alignment: NotRequired[bool]
+    interactive_clarification: NotRequired[bool]
     processing_question: NotRequired[str]
     path_state: NotRequired[dict]
     connectors: NotRequired[list[SQLDatabase]]
@@ -98,6 +99,7 @@ class AgentState(TypedDict):
     locale: NotRequired[str | None]
     evidence: NotRequired[str]
     numeric_type_alignment: NotRequired[bool]
+    interactive_clarification: NotRequired[bool]
     messages: list[HumanMessage]
     decision: str
     connectors: list[SQLDatabase]

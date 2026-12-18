@@ -141,6 +141,7 @@ def _build_state(payload: AgentRequest) -> AgentState:
         "locale": payload.get("locale"),
         "evidence": payload.get("evidence") or "",
         "numeric_type_alignment": payload.get("numeric_type_alignment", False),
+        "interactive_clarification": payload.get("interactive_clarification", False),
         "calculation": sources["calculation"],
         "information": sources["information"],
         "conversation": sources["conversation"],

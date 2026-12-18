@@ -424,3 +424,59 @@ def test_a_count_and_a_quantifier_are_both_named() -> None:
     )
 
     assert line.startswith('"every item measured 3 times": the query has no 3; ')
+
+
+@pytest.mark.parametrize(
+    ("question", "wrong", "correct", "count"),
+    [
+        ("金额50以上的订单有几笔？", "amount > 50", "amount >= 50", 2),
+        ("金额至少50元的订单有几笔？", "amount > 50", "amount >= 50", 2),
+        ("How many orders are at least 50?", "50 < amount", "50 <= amount", 2),
+        ("金额超过50元的订单有几笔？", "amount >= 50", "amount > 50", 1),
+        ("How many orders cost more than $50?", "amount >= 50", "amount > 50", 1),
+        ("金额不超过５０元的订单有几笔？", "amount < 50", "amount <= 50", 3),
+        ("金额至多50元的订单有几笔？", "amount < 50", "amount <= 50", 3),
+        ("How many orders are 50 or less?", "amount < 50", "amount <= 50", 3),
+        ("金额低于50元的订单有几笔？", "amount <= 50", "amount < 50", 2),
+        ("How many orders cost less than 50?", "amount <= 50", "amount < 50", 2),
+    ],
+)
+def test_explicit_numeric_boundary_checks_both_languages(
+    monkeypatch: pytest.MonkeyPatch, question: str, wrong: str, correct: str, count: int
+) -> None:
+    monkeypatch.delenv("TEXT_TO_SQL_REACT_REQUIREMENTS_CHECK")
+    ctx = _ctx(monkeypatch, question)
+    prefix = "SELECT COUNT(*) AS total FROM sales_orders WHERE "
+    observation, answer = loop.submit(ctx, prefix + wrong)
+    assert answer is None
+    assert "explicit bound" in observation
+    ctx.last_answer_attempt = True
+    assert loop.submit(ctx, prefix + wrong)[1] is None
+    assert ctx.connectors[0].executed == []
+    _, answer = loop.submit(ctx, prefix + correct)
+    assert answer.db_response.result == [f'[{{"total":{count}}}]']
+
+
+@pytest.mark.parametrize(
+    ("question", "where"),
+    [
+        ("How many orders are at least 50?", "amount > 49"),
+        ("How many orders are at least 50?", "amount > 50 OR amount = 50"),
+        ("How many orders are not more than 50?", "amount >= 50"),
+        ("How many orders are at least 50 or have status OPEN?", "amount > 50"),
+        ("金额在50以上或已发货的订单有几笔？", "amount > 50"),
+        ("How many orders are at least 50 and less than 100?", "amount > 50"),
+        ("How many orders are at least 50?", "amount > 50 AND order_id > 50"),
+        ("How many orders are at least 50?", "NOT (amount > 50)"),
+    ],
+)
+def test_uncertain_comparison_is_left_to_other_checks(
+    monkeypatch: pytest.MonkeyPatch, question: str, where: str
+) -> None:
+    monkeypatch.delenv("TEXT_TO_SQL_REACT_REQUIREMENTS_CHECK")
+    ctx = _ctx(monkeypatch, question)
+    sql = f"SELECT COUNT(*) AS total FROM sales_orders WHERE {where}"
+    assert (
+        requirements.requirements_rejection(ctx, sqlglot.parse_one(sql), "submit")
+        is None
+    )

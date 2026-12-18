@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import Field
+from sqlglot import exp, parse_one
+from sqlglot.errors import ParseError
 
 from semanexus.retrieval.text_to_sql.react import config
 from semanexus.retrieval.text_to_sql.react.answer_numbers import (
@@ -124,7 +127,11 @@ def _row_text(row: dict[str, Any]) -> str:
 
 
 def deterministic_answer(
-    rows: list[dict[str, Any]], *, complete: bool = True, locale: str | None = None
+    rows: list[dict[str, Any]],
+    *,
+    complete: bool = True,
+    locale: str | None = None,
+    grouped: bool = False,
 ) -> str:
     """A grounded answer built only from the rows.
 
@@ -139,7 +146,7 @@ def deterministic_answer(
             if chinese
             else "The executed query returned no matching rows."
         )
-    if len(rows) == 1 and complete:
+    if len(rows) == 1 and complete and not grouped:
         values = _row_text(rows[0])
         return (
             f"查询结果为 {values}。"
@@ -153,6 +160,13 @@ def deterministic_answer(
             f"当前只返回部分结果。以下是前 {len(shown)} 行。"
             if chinese
             else f"Only part of the result is available. The first {len(shown)} rows are:"
+        )
+    elif grouped:
+        group_label = "group" if len(rows) == 1 else "groups"
+        head = (
+            f"查询结果共 {len(rows)} 组。"
+            if chinese
+            else f"The query returned {len(rows)} {group_label}:"
         )
     elif len(shown) == len(rows):
         head = (
@@ -200,6 +214,127 @@ _CURRENCY_UNITS = (
 _NUMBER_TEXT = r"[+-]?\d[\d,.]*"
 
 
+def _short_count_breakdown(
+    rows: list[dict[str, Any]], sql: str, dialect: str | None
+) -> bool:
+    """Whether the returned rows are a short, simple labelled count breakdown."""
+    if not sql or not 1 <= len(rows) <= _FALLBACK_ROW_LIMIT:
+        return False
+    try:
+        statement = parse_one(sql, read=dialect)
+    except (ParseError, ValueError):
+        return False
+    if not isinstance(statement, exp.Select) or statement.args.get("limit"):
+        return False
+    group = statement.args.get("group")
+    if (
+        group is None
+        or not group.expressions
+        or any(group.args.get(kind) for kind in ("grouping_sets", "rollup", "cube"))
+    ):
+        return False
+    counts = {
+        projection.output_name
+        for projection in statement.expressions
+        if isinstance(projection.unalias(), exp.Count)
+    }
+    keys = set(rows[0])
+    groups = keys - counts
+    if not counts or not counts <= keys or not groups:
+        return False
+    labels = [tuple(row.get(column) for column in sorted(groups)) for row in rows]
+
+    # Only literal, short labels and counts go into this rows-only prose. Do
+    # not interpret structured output, URLs or markup as the names of groups.
+    def plain(label: Any) -> bool:
+        # PostgreSQL's EXTRACT can arrive as a JSON float even for a year.
+        # Stay within the integer precision preserved by _format_value.
+        if type(label) is float:
+            return label.is_integer() and abs(label) < 10**12
+        return type(label) is int or (
+            isinstance(label, str)
+            and 0 < len(label) <= _FALLBACK_VALUE_CHARS
+            and not re.search(r"[\n\r<>\[\]`\\]", label)
+        )
+
+    return (
+        all(plain(key) for key in keys)
+        and all(all(plain(value) for value in label) for label in labels)
+        and len(set(labels)) == len(rows)
+        and all(
+            set(row) == keys
+            and all(type(row[key]) is int and row[key] >= 0 for key in counts)
+            for row in rows
+        )
+    )
+
+
+def _omits_short_result(
+    draft: str, rows: list[dict[str, Any]], sql: str, dialect: str | None
+) -> bool:
+    """Detect missing values in a compact calculation, without guessing its units."""
+    if not 1 <= len(rows) <= 4 or not 1 <= len(rows[0]) <= 8:
+        return False
+    if len(rows) > 1 or any(type(v) not in (int, float) for v in rows[0].values()):
+        try:
+            statement = parse_one(sql, read=dialect)
+        except (ParseError, ValueError):
+            return False
+        if statement is None or statement.args.get("limit") is not None:
+            return False
+        calculated = isinstance(statement, exp.Select) and (
+            statement.find(exp.AggFunc) is not None
+            or any(
+                projection.find(exp.Add, exp.Sub, exp.Mul, exp.Div) is not None
+                for projection in statement.expressions
+            )
+        )
+        labelled_measures = (
+            isinstance(statement, exp.Union)
+            and len(rows[0]) == 2
+            and all(
+                len(branch.expressions) == 2
+                and any(
+                    isinstance(value := projection.unalias(), exp.Literal)
+                    and value.is_string
+                    for projection in branch.expressions
+                )
+                for branch in statement.find_all(exp.Select)
+            )
+        )
+        if not calculated and not labelled_measures:
+            return False
+    keys = tuple(rows[0])
+    for row in rows:
+        # Report rows with compact scalar labels only. Details and structured
+        # values belong in the attached table.
+        if set(row) != set(keys) or any(
+            type(v) not in (int, float)
+            and (
+                not isinstance(v, str)
+                or len(v) > _FALLBACK_VALUE_CHARS
+                or re.search(r"[\n\r<>\[\]`\\]", v)
+            )
+            for v in row.values()
+        ):
+            return False
+    if len({tuple(row[key] for key in keys) for row in rows}) != len(rows):
+        return False
+    values = {
+        v
+        for row in rows
+        for v in row.values()
+        if type(v) in (int, float) and math.isfinite(v)
+    }
+    spoken = [
+        reading for quantity in numbers_in(draft) for reading in quantity.readings
+    ]
+    return any(
+        not any(abs(v - number) <= max(precision, 1e-9) for number, precision in spoken)
+        for v in values
+    )
+
+
 def report_calculation_values(
     draft: str,
     result: list[Any],
@@ -208,15 +343,22 @@ def report_calculation_values(
     locale: str | None,
     sql: str = "",
     semantic_metadata: Any = None,
+    dialect: str | None = None,
 ) -> str:
-    """Use the executed values when scalar prose omits them or invents currency."""
+    """Include the values of compact calculation results in the answer."""
+    if sliced:
+        return draft
     rows = rows_from_result(result)
-    if sliced or len(rows) != 1 or not rows[0]:
+    if len(rows) == 1 and rows[0] and all(value is None for value in rows[0].values()):
+        return deterministic_answer(rows, locale=locale)
+    if _short_count_breakdown(rows, sql, dialect):
+        return deterministic_answer(rows, locale=locale, grouped=True)
+    if _omits_short_result(draft, rows, sql, dialect):
+        return deterministic_answer(rows, locale=locale)
+    if len(rows) != 1 or not rows[0]:
         return draft
     if not all(type(value) in (int, float) for value in rows[0].values()):
         return draft
-    if not numbers_in(draft):
-        return deterministic_answer(rows, locale=locale)
 
     evidence = json.dumps(
         {

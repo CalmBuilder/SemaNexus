@@ -182,6 +182,7 @@ def _worker_loop(
                 question=question,
                 history=conversation_history,
                 llm=follow_up_llm,
+                locale=locale,
             )
             logger.info(
                 "Conversation context resolution: follow_up=%s processing_question=%s",
@@ -194,6 +195,7 @@ def _worker_loop(
                 "question": question,
                 "evidence": evidence or "",
                 "processing_question": processing_question,
+                "interactive_clarification": True,
                 "prediction": prediction,
                 "data_retriever": data_retriever,
                 "semantic_retriever": semantic_retriever,

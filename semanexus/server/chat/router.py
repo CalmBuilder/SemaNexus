@@ -136,13 +136,13 @@ SSE_RESPONSES: dict[int | str, dict[str, Any]] = {
 # just leaves the client as ``None`` and ``_build_charts_event`` soft-fails
 # per run.
 try:
-    _non_reasoning_llm = get_non_reasoning_llm_client(max_tokens=2048)
+    _non_reasoning_llm = get_non_reasoning_llm_client(max_tokens=2048, timeout=8)
 except (ValueError, EnvironmentError) as e:
     logger.warning("Chart generation: failed to init non-reasoning LLM: %s", e)
     _non_reasoning_llm = None
 
 try:
-    _reasoning_llm = get_llm_client()
+    _reasoning_llm = get_llm_client(timeout=8)
 except (ValueError, EnvironmentError) as e:
     logger.warning("Chart generation: failed to init reasoning LLM: %s", e)
     _reasoning_llm = None
@@ -353,19 +353,17 @@ def _build_charts_event(slot: _Slot, answer: dict[str, Any]) -> dict[str, Any] |
 
     charts: list[dict[str, Any]] | None = None
     llm = _non_reasoning_llm or _reasoning_llm
-    if llm is not None:
-        try:
-            is_visualization_enabled = is_flag_enabled("visualization_enabled")
-            if is_visualization_enabled:
-                charts = analyze_and_visualize(
-                    llm=llm,
-                    question=slot.question,
-                    sql=str(answer.get("sql_code") or ""),
-                    sql_response_from_db=sql_response_from_db,
-                    locale=slot.locale,
-                )
-        except Exception:  # noqa: BLE001 — charts are best-effort
-            logger.exception("Chart generation failed")
+    try:
+        if is_flag_enabled("visualization_enabled"):
+            charts = analyze_and_visualize(
+                llm=llm,
+                question=slot.question,
+                sql=str(answer.get("sql_code") or ""),
+                sql_response_from_db=sql_response_from_db,
+                locale=slot.locale,
+            )
+    except Exception:  # noqa: BLE001 — charts are best-effort
+        logger.exception("Chart generation failed")
 
     if slot.cancelled.is_set():
         return None

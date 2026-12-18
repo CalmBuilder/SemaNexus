@@ -32,7 +32,10 @@ def test_detail_listing_uses_complete_table(monkeypatch: MonkeyPatch) -> None:
         _llm: object,
         messages: list[BaseMessage],
         schema: type[BaseModel],
+        *,
+        attempts: int,
     ) -> BaseModel:
+        assert attempts == 1
         calls.append(schema)
         prompt = next(
             message.content for message in messages if isinstance(message, HumanMessage)
@@ -43,7 +46,7 @@ def test_detail_listing_uses_complete_table(monkeypatch: MonkeyPatch) -> None:
         assert "gpu_count" in prompt
         return VisualizationDecisionModel(render_as="table")
 
-    monkeypatch.setattr(analyze, "invoke_with_structured_output", invoke)
+    monkeypatch.setattr(analyze, "safe_invoke_with_structured_output", invoke)
 
     charts = analyze.analyze_and_visualize(object(), question, sql, response)
 
@@ -60,11 +63,14 @@ def test_missing_render_decision_skips_chart_generation(
         _llm: object,
         _messages: list[BaseMessage],
         schema: type[BaseModel],
+        *,
+        attempts: int,
     ) -> None:
+        assert attempts == 1
         calls.append(schema)
         return None
 
-    monkeypatch.setattr(analyze, "invoke_with_structured_output", invoke)
+    monkeypatch.setattr(analyze, "safe_invoke_with_structured_output", invoke)
 
     charts = analyze.analyze_and_visualize(
         object(),
@@ -99,11 +105,14 @@ def test_comparison_continues_to_chart_generation(monkeypatch: MonkeyPatch) -> N
         _llm: object,
         _messages: list[BaseMessage],
         schema: type[BaseModel],
+        *,
+        attempts: int,
     ) -> BaseModel:
+        assert attempts == 1
         schemas.append(schema)
         return next(responses)
 
-    monkeypatch.setattr(analyze, "invoke_with_structured_output", invoke)
+    monkeypatch.setattr(analyze, "safe_invoke_with_structured_output", invoke)
 
     charts = analyze.analyze_and_visualize(
         object(),
@@ -136,12 +145,17 @@ def test_chart_title_prompt_uses_locale_without_changing_data(
     )
 
     def invoke(
-        _llm: object, messages: list[BaseMessage], _schema: type[BaseModel]
+        _llm: object,
+        messages: list[BaseMessage],
+        _schema: type[BaseModel],
+        *,
+        attempts: int,
     ) -> BaseModel:
+        assert attempts == 1
         captured.append(messages)
         return next(responses)
 
-    monkeypatch.setattr(analyze, "invoke_with_structured_output", invoke)
+    monkeypatch.setattr(analyze, "safe_invoke_with_structured_output", invoke)
     result = analyze.analyze_and_visualize(
         object(),
         "销量",
@@ -156,3 +170,31 @@ def test_chart_title_prompt_uses_locale_without_changing_data(
     assert "Simplified Chinese" in system.content
     assert result is not None
     assert result[0]["title"] == "销量"
+
+
+def test_explicit_chart_uses_sql_rows_without_a_model() -> None:
+    charts = analyze.analyze_and_visualize(
+        None,
+        "统计各年的记录数，请画柱状图。",
+        "SELECT COUNT(*) AS n, year FROM records GROUP BY year ORDER BY year",
+        '[{"n":1,"year":2023},{"n":12,"year":2024}]',
+        locale="zh-CN",
+    )
+    assert charts is not None
+    assert charts[0]["type"] == "bar"
+    assert charts[0]["title"] == "柱状图"
+    assert charts[0]["data"] == [{"year": 2023, "n": 1}, {"year": 2024, "n": 12}]
+
+
+def test_explicit_chart_does_not_aggregate_duplicate_categories() -> None:
+    sql = "SELECT year, n FROM reports"
+    assert (
+        analyze.analyze_and_visualize(
+            None,
+            "Show a line chart.",
+            sql,
+            '[{"year":2023,"n":1},{"year":2023,"n":12}]',
+            locale="en",
+        )
+        is None
+    )

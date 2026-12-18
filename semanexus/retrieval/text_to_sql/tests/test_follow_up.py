@@ -78,6 +78,36 @@ def test_resolver_failure_falls_back_to_original(monkeypatch: MonkeyPatch) -> No
     ) == (False, "What about August?")
 
 
+def test_chinese_follow_up_keeps_constraints_and_literals(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    def reply(llm, messages, schema):
+        prompt = messages[0].content
+        assert "已结束的对话：" in prompt
+        assert "SELECT status FROM accounts" in prompt
+        assert "ACTIVE" in prompt
+        assert "COMPLETED CONVERSATION HISTORY" not in prompt
+        return SimpleNamespace(
+            is_follow_up=True, standalone_question="统计八月 ACTIVE 账户的数量"
+        )
+
+    monkeypatch.setattr(follow_up, "invoke_with_structured_output", reply)
+    is_follow_up, question = follow_up.resolve_follow_up(
+        question="那八月呢？",
+        history=[
+            {
+                "question": "统计七月 ACTIVE 账户数量",
+                "sql_code": "SELECT status FROM accounts",
+            }
+        ],
+        llm=object(),
+        locale="zh-CN",
+    )
+    assert is_follow_up
+    assert "统计八月 ACTIVE 账户的数量" in question
+    assert "最新追问：那八月呢？" in question
+
+
 def test_lossy_rewrite_keeps_prior_question_and_current_clarification(
     monkeypatch: MonkeyPatch,
 ) -> None:

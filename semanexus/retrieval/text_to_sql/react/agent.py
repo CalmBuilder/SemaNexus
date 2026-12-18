@@ -80,6 +80,8 @@ def _tool_thought(call: dict[str, Any]) -> str:
         return "Predicting with KumoRFM."
     if name == ToolName.GREP:
         return f"Searching a saved result for: {args.get('pattern', '')}"
+    if name == ToolName.CLARIFY:
+        return "Asking the user for a necessary detail."
     if name == ToolName.SUBMIT and not str(args.get("sql") or "").strip():
         return "Answering from what is recorded, without a query."
     return "Submitting the final query."
@@ -128,6 +130,7 @@ class ReactSQLAgent(BaseAgent):
             conversation_answers=sources["conversation"],
             question=get_standalone_question(state),
             locale=state.get("locale"),
+            interactive_clarification=bool(state.get("interactive_clarification")),
             evidence=state.get("evidence") or "",
             prediction_llm=state.get("llm"),
             custom_prompts=state.get("custom_prompts") or "",
@@ -271,6 +274,7 @@ class ReactSQLAgent(BaseAgent):
             locale=state.get("locale"),
             sql=submission.sql,
             semantic_metadata={"relevant_tables": path_state["relevant_tables"]},
+            dialect=dialect,
         )
         assumptions = submission.assumptions
         if submission.snapshot:

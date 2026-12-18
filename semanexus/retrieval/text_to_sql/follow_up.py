@@ -25,17 +25,24 @@ from semanexus.utils.llm_invoke import invoke_with_structured_output
 logger = logging.getLogger(__name__)
 
 
-def _format_history(history: Sequence[Mapping[str, str | None]]) -> str:
+def _format_history(
+    history: Sequence[Mapping[str, str | None]], locale: str | None = None
+) -> str:
     blocks: list[str] = []
+    turn_label, user_label, assistant_label, sql_label = (
+        ("第 {index} 轮", "用户：", "助手：", "最终 SQL：")
+        if locale == "zh-CN"
+        else ("Turn {index}", "User: ", "Assistant: ", "Final SQL: ")
+    )
     for index, turn in enumerate(history, start=1):
         sql = (turn.get("sql_code") or "").strip()
         block = (
-            f"Turn {index}\n"
-            f"User: {(turn.get('question') or '').strip()}\n"
-            f"Assistant: {(turn.get('response') or '').strip()}"
+            f"{turn_label.format(index=index)}\n"
+            f"{user_label}{(turn.get('question') or '').strip()}\n"
+            f"{assistant_label}{(turn.get('response') or '').strip()}"
         )
         if sql:
-            block += f"\nFinal SQL: {sql}"
+            block += f"\n{sql_label}{sql}"
         blocks.append(block)
     return "\n\n".join(blocks)
 
@@ -89,6 +96,7 @@ def _with_recent_questions(
     question: str,
     standalone: str,
     history: Sequence[Mapping[str, str | None]],
+    locale: str | None = None,
 ) -> str:
     """Keep original user intent available when a follow-up rewrite drops it.
 
@@ -107,7 +115,20 @@ def _with_recent_questions(
     if _reverses_excluded_boundary(
         question=question, standalone=standalone, previous=previous
     ):
-        standalone = "Omitted because it reversed the previous comparison direction."
+        standalone = (
+            "改写稿颠倒了原来的比较方向，已省略。"
+            if locale == "zh-CN"
+            else "Omitted because it reversed the previous comparison direction."
+        )
+    if locale == "zh-CN":
+        return (
+            "用先前的用户问题理解最新追问。先前的问题只提供语境。"
+            "保留原有统计对象、筛选条件、阈值和输出要求，以最新明确调整为准。"
+            "排除边界只改变是否包含边界，不改变比较方向。改写稿可能遗漏或误述约束。\n\n"
+            f"改写稿：{standalone}\n\n"
+            f"先前的用户问题：\n{prior}\n\n"
+            f"最新追问：{question}"
+        )
     return (
         "Interpret the latest follow-up using the earlier user questions as "
         "context, not as separate requests. Preserve their population, filters, "
@@ -126,6 +147,7 @@ def resolve_follow_up(
     question: str,
     history: Sequence[Mapping[str, str | None]],
     llm: BaseChatModel | None,
+    locale: str | None = None,
 ) -> tuple[bool, str]:
     """Return ``(is_follow_up, processing_question)`` with safe fallback."""
 
@@ -134,7 +156,8 @@ def resolve_follow_up(
 
     prompt = create_follow_up_resolution_prompt(
         question=question,
-        conversation_history=_format_history(history),
+        conversation_history=_format_history(history, locale),
+        locale=locale,
     )
     try:
         result = invoke_with_structured_output(
@@ -157,6 +180,7 @@ def resolve_follow_up(
         question=question,
         standalone=standalone or question,
         history=history,
+        locale=locale,
     )
 
 

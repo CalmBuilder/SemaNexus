@@ -2248,3 +2248,50 @@ def test_a_partition_column_flagged_not_useful_is_still_shown(
         "status",
         "load_day",
     ]
+
+
+@pytest.mark.parametrize("query", ["订单净收入", "Net order revenue"])
+def test_an_exact_definition_is_shown_before_wide_tables(
+    monkeypatch: pytest.MonkeyPatch, calls: dict, query: str
+) -> None:
+    definition = {**REVENUE, "name": query, "exact_name": True}
+    monkeypatch.setattr(tool, "_name_hits", lambda *_a, **_k: [definition])
+    text = tool.retrieve(_ctx(), query)
+    assert text.index(f"ATTRIBUTE {query}") < text.index("TABLE sales.orders")
+    assert REVENUE["sql"] in text
+
+
+def test_named_scope_prioritizes_the_matching_source_before_the_table_cap(
+    monkeypatch: pytest.MonkeyPatch, calls: dict
+) -> None:
+    from semanexus.retrieval.text_to_sql.react import table_scope
+
+    monkeypatch.setattr(tool.config, "max_tables_per_retrieve", lambda: 1)
+    monkeypatch.setattr(
+        tool,
+        "_meaning_hits",
+        lambda *_: [
+            {**ORDERS, "label": "Table"},
+            {**CUSTOMERS, "label": "Table"},
+        ],
+    )
+    monkeypatch.setattr(
+        table_scope,
+        "fetch_tags_map",
+        lambda *_: {
+            ORDERS["id"]: [{"name": "Scope:orders"}],
+            CUSTOMERS["id"]: [{"name": "Scope:customers"}],
+        },
+    )
+    ctx = _ctx()
+    ctx.question = "How many customers do we have?"
+    result = tool.retrieve(ctx, "group")
+    assert "Catalog source matching the requested scope: crm.customers" in result
+    assert "TABLE crm.customers" in result
+    assert "TABLE sales.orders" not in result
+
+    ctx = _ctx()
+    ctx.question = "How many customers are in sales.orders?"
+    result = tool.retrieve(ctx, "group")
+    assert "Catalog source matching the requested scope" not in result
+    assert "TABLE sales.orders" in result
