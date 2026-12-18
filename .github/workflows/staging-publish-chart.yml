@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Publishes the local Helm chart as an OCI artifact to a configured registry.
-# Set SEMANEXUS_STAGING_CHART_REPOSITORY and SEMANEXUS_REGISTRY_USERNAME / SEMANEXUS_REGISTRY_PASSWORD secrets.
+# Set SEMANEXUS_STAGING_CHART_REPOSITORY; GHCR uses the workflow token. Other registries require credentials.
 
 name: 'Staging: Publish Helm chart to configured registry'
 
@@ -19,6 +19,10 @@ on:
     branches: [main]
     paths:
       - 'helm/semanexus/**'
+
+permissions:
+  contents: read
+  packages: write
 
 env:
   CHART_DIR: helm/semanexus
@@ -39,6 +43,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Setup Helm
         uses: azure/setup-helm@v5
@@ -47,23 +52,36 @@ jobs:
 
       - name: Compute chart version
         id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           base=$(awk '/^version:/{print $2; exit}' "$CHART_DIR/Chart.yaml")
-          ver='${{ github.event.inputs.version }}'
+          ver="$INPUT_VERSION"
           if [ -z "$ver" ]; then
             ver="${base}-stg.$(date -u +%Y%m%d%H%M%S)"
           fi
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || exit 1
           echo "version=$ver" >>"$GITHUB_OUTPUT"
           echo "Chart version: $ver"
+
+      - name: Set GHCR image repositories
+        if: startsWith(env.OCI_REPO, 'oci://ghcr.io/')
+        env:
+          SERVER: ${{ vars.SEMANEXUS_STAGING_SERVER_IMAGE }}
+          WEB: ${{ vars.SEMANEXUS_STAGING_WEB_IMAGE }}
+        run: |
+          yq -i '.backend.image.repository = strenv(SERVER) |
+            .ingestion.image.repository = strenv(SERVER) |
+            .frontend.image.repository = strenv(WEB)' "$CHART_DIR/values.yaml"
 
       - name: Lint chart
         run: helm lint "$CHART_DIR"
 
       - name: Login to configured registry
         env:
-          REGISTRY_USERNAME: ${{ secrets.SEMANEXUS_REGISTRY_USERNAME }}
-          REGISTRY_PASSWORD: ${{ secrets.SEMANEXUS_REGISTRY_PASSWORD }}
+          REGISTRY_USERNAME: ${{ startsWith(env.OCI_REPO, 'oci://ghcr.io/') && github.actor || secrets.SEMANEXUS_REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ startsWith(env.OCI_REPO, 'oci://ghcr.io/') && github.token || secrets.SEMANEXUS_REGISTRY_PASSWORD }}
         run: |
           case "$OCI_REPO" in oci://*) ;; *) echo '::error::Chart repository must start with oci://'; exit 1;; esac
           repo="${OCI_REPO#oci://}"

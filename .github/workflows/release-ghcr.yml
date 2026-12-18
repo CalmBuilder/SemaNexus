@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish release to GHCR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+      - id: release
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          test "$(yq '.appVersion' helm/semanexus/Chart.yaml)" = "${TAG#v}"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: source
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [SERVER, WEB, MCP]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      IMAGE: ${{ vars[format('SEMANEXUS_STAGING_{0}_IMAGE', matrix.component)] }}
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push by digest
+        env:
+          COMPONENT: ${{ matrix.component }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE" == "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/"* ]]
+          case "${COMPONENT,,}" in
+            server) context=. ;;
+            web) context=frontend ;;
+            mcp) context=mcp ;;
+          esac
+          sha=$(git rev-parse HEAD)
+          docker buildx build --platform "linux/$ARCH" --provenance=false \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$sha" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --metadata-file "$RUNNER_TEMP/build.json" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" "$context"
+          jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json" > "$RUNNER_TEMP/$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.component }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}
+          overwrite: true
+          retention-days: 2
+
+  images:
+    needs: [source, build]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    strategy:
+      matrix:
+        component: [SERVER, WEB, MCP]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-${{ matrix.component }}-*
+          merge-multiple: true
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish and verify the release image
+        env:
+          IMAGE: ${{ vars[format('SEMANEXUS_STAGING_{0}_IMAGE', matrix.component)] }}
+          VERSION: ${{ needs.source.outputs.version }}
+          EXPECTED_SHA: ${{ needs.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:$VERSION"
+          if ! docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
+            docker buildx imagetools create -t "$ref" "$IMAGE@$(cat amd64)" "$IMAGE@$(cat arm64)"
+          fi
+          docker buildx imagetools inspect "$ref" --raw | jq -e '[.manifests[].platform.architecture] | sort == ["amd64","arm64"]'
+          docker pull "$ref"
+          test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$ref")" = "$EXPECTED_SHA"
+
+  chart:
+    needs: [source, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.16.4
+      - name: Package and verify the release chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ vars.SEMANEXUS_STAGING_SERVER_IMAGE }}
+          WEB: ${{ vars.SEMANEXUS_STAGING_WEB_IMAGE }}
+          REPO: ${{ vars.SEMANEXUS_STAGING_CHART_REPOSITORY }}
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$REPO" == "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/"* ]]
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          yq -i '.backend.image.repository = strenv(SERVER) |
+            .ingestion.image.repository = strenv(SERVER) |
+            .frontend.image.repository = strenv(WEB) |
+            (.backend.image.tag, .ingestion.image.tag, .frontend.image.tag) = strenv(VERSION)' helm/semanexus/values.yaml
+          git rev-parse --short HEAD > helm/semanexus/.gitsha
+          helm lint helm/semanexus
+          helm package helm/semanexus --version "$VERSION" --app-version "$VERSION"
+          if ! helm show chart "$REPO/semanexus" --version "$VERSION" >/dev/null 2>&1; then
+            helm push "semanexus-$VERSION.tgz" "$REPO"
+          fi
+          helm pull "$REPO/semanexus" --version "$VERSION" --destination "$RUNNER_TEMP"
+          chart="$RUNNER_TEMP/semanexus-$VERSION.tgz"
+          helm show values "$chart" | yq -e '.backend.image.repository == strenv(SERVER) and .ingestion.image.repository == strenv(SERVER) and .frontend.image.repository == strenv(WEB) and .backend.image.tag == strenv(VERSION) and .ingestion.image.tag == strenv(VERSION) and .frontend.image.tag == strenv(VERSION)'
