@@ -62,8 +62,8 @@ jobs:
           pgadmin:
             enabled: false
           YAML
-          helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0
-          helm install semanexus ./semanexus-0.3.0.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
+          helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
+          helm install semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
       - name: Verify Web, bootstrap login and MCP access control
         run: |
           if [[ "${{ matrix.target }}" == helm ]]; then

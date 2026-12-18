@@ -157,6 +157,8 @@ jobs:
             (.backend.image.tag, .ingestion.image.tag, .frontend.image.tag) = strenv(VERSION)' helm/semanexus/values.yaml
           git rev-parse --short HEAD > helm/semanexus/.gitsha
           helm lint helm/semanexus
+          helm template semanexus helm/semanexus --set adminEmail=check@example.org,adminPassword=check,postgresPassword=check |
+            yq -o=json -I=0 '.' | jq -se 'map(select(. != null)) | length > 0 and all(.[]; .kind and .apiVersion)'
           helm package helm/semanexus --version "$VERSION" --app-version "$VERSION"
           if ! helm show chart "$REPO/semanexus" --version "$VERSION" >/dev/null 2>&1; then
             helm push "semanexus-$VERSION.tgz" "$REPO"
