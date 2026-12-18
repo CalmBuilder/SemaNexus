@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify published distribution
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [helm, compose]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/v0.3.0
+          path: release
+          persist-credentials: false
+      - name: Prepare disposable credentials
+        run: |
+          umask 077
+          echo "ADMIN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "DBPASS=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Start published Compose images
+        if: matrix.target == 'compose'
+        working-directory: release
+        run: |
+          umask 077
+          cat > .env <<ENV
+          POSTGRES_USER=semanexus
+          POSTGRES_DATABASE=semanexus
+          POSTGRES_PORT=5432
+          POSTGRES_PASSWORD=$DBPASS
+          PGADMIN_EMAIL=admin@example.org
+          PGADMIN_PASSWORD=$(openssl rand -hex 24)
+          AUTH_SECRET=$(openssl rand -hex 32)
+          APP_URL=http://localhost:3000
+          SEMANEXUS_ADMIN_EMAIL=admin@example.org
+          SEMANEXUS_ADMIN_PASSWORD=$ADMIN
+          CONNECTION_STRINGS=
+          ENV
+          docker compose -f docker-compose.yml -f ../docs/compose.ghcr.yaml up -d --no-build
+      - uses: azure/setup-helm@v5
+        if: matrix.target == 'helm'
+        with:
+          version: v3.16.4
+      - name: Install published chart in an isolated cluster
+        if: matrix.target == 'helm'
+        run: |
+          umask 077
+          kind create cluster --wait 120s
+          cat > values.yaml <<YAML
+          postgresPassword: "$DBPASS"
+          adminEmail: "admin@example.org"
+          adminPassword: "$ADMIN"
+          appUrl: "http://localhost:3000"
+          pgadmin:
+            enabled: false
+          YAML
+          helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0
+          helm install semanexus ./semanexus-0.3.0.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
+      - name: Verify Web, bootstrap login and MCP access control
+        run: |
+          if [[ "${{ matrix.target }}" == helm ]]; then
+            kubectl -n semanexus get pods,jobs,pvc
+            kubectl -n semanexus port-forward svc/frontend 3000:3000 &
+          else
+            docker ps -a --format '{{.Names}} {{.Status}}'
+          fi
+          curl --retry 30 --retry-delay 3 --retry-all-errors -fsS http://localhost:3000/api/health -o /dev/null
+          curl -fsSL http://localhost:3000/ -o /dev/null
+          curl -fsS http://localhost:3000/.well-known/oauth-authorization-server | jq -e '.issuer'
+          printf '{"email":"admin@example.org","password":"%s"}' "$ADMIN" |
+            curl -fsS -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data-binary @- http://localhost:3000/api/auth/sign-in/email |
+            jq -e '.user.email == "admin@example.org"'
+          docker run -d --name mcp --network host -e SEMANEXUS_API_URL=http://localhost:3000 -e SEMANEXUS_MCP_HOST=127.0.0.1 ghcr.io/calmbuilder/semanexus-mcp:0.3.0
+          code=$(curl --retry 15 --retry-connrefused --retry-delay 2 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3003/mcp)
+          echo "Unauthenticated MCP status $code"
+          test "$code" = 401
+      - name: Show workload status
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          if [[ "${{ matrix.target }}" == helm ]]; then
+            kubectl -n semanexus get pods,jobs,pvc
+            kubectl -n semanexus get events --sort-by=.lastTimestamp | tail -25
+          fi
