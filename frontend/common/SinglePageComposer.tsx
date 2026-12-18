@@ -70,7 +70,7 @@ import { Button } from '@/common/Button';
 import { Size, ButtonTheme } from '@/enums/button';
 import { TextVariant } from '@/enums/text';
 import { ToastVariant } from '@/enums/toast';
-import { useI18n } from '@/i18n';
+import { Translated, useI18n } from '@/i18n';
 import type { TranslationParams } from '@/i18n/translate';
 
 export type ComposerEditValue = string | string[];
@@ -1218,7 +1218,7 @@ function renderComposerSection(
 												className="h-6 w-6 shrink-0"
 											/>
 											<span className="truncate">
-												{typeName || 'Unknown type'}
+												{typeName || <Translated text="Unknown type" />}
 											</span>
 										</span>
 									);
@@ -1702,7 +1702,7 @@ export const SinglePageComposer = forwardRef<HTMLDivElement, SinglePageComposerP
 							className={CATALOG_PRIMARY_BUTTON + ' pr-4 pl-2'}
 						>
 							<Icon name={IconName.Edit} className="h-6 w-6" />
-							Edit
+							{t('Edit')}
 						</button>
 					)}
 					{!catalogStyle && hasEditableSections && entityId && !isEditingActive && (

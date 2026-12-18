@@ -6,6 +6,7 @@ import { UserAvatar } from '@/common/UserAvatar';
 import { SqlCodeCard } from '@/common/SqlCodeCard';
 import { initials } from '@/lib/initials';
 import type { ConversationAnalytics } from '@/types/analytics';
+import { Translated } from '@/i18n';
 
 /**
  * One recorded question as a card, laid out like the glossary's term card: the
@@ -45,7 +46,9 @@ export const AnalyticsCard = ({ row }: { row: ConversationAnalytics }) => {
 						{row.response}
 					</p>
 				) : (
-					<p className="text-sm text-secondary italic">No Reasoning Recorded</p>
+					<p className="text-sm text-secondary italic">
+						<Translated text="No Reasoning Recorded" />
+					</p>
 				)}
 			</div>
 

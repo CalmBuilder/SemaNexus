@@ -14,6 +14,7 @@ import { InputsSearch } from '@/common/InputsSearch';
 import { Popover } from '@/common/Popover';
 import { SelectButtonTheme } from '@/enums/button';
 import { PopoverAlign } from '@/enums/popover';
+import { useI18n } from '@/i18n';
 import { mergeSchemasIntoDatabase } from '@/lib/data/datasource-tree-merge';
 import type { Database } from '@/types/datasources';
 
@@ -84,6 +85,7 @@ const toDataIds = (databases: Database[], selection: Set<string>): string[] => {
  * picker goes on offering every kind, and the tabs report what was found.
  */
 export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
+	const { t } = useI18n();
 	const [databases, setDatabases] = useState<Database[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [failed, setFailed] = useState(false);
@@ -176,9 +178,9 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 					theme={SelectButtonTheme.SelectField}
 					onClick={togglePanel}
 					aria-expanded={open}
-					aria-label="Filter by database or schema"
+					aria-label={t('Filter by database or schema')}
 				>
-					<span className="truncate">{summary}</span>
+					<span className="truncate">{t(summary)}</span>
 					<Icon
 						name={IconName.ChevronRight}
 						className="h-6 w-6 shrink-0 rotate-90 text-secondary transition-colors group-hover:text-action-dark-hover"
@@ -194,18 +196,18 @@ export const DataFilter = ({ selected, onChange }: DataFilterProps) => {
 						borderless
 						value={search}
 						onChange={setSearch}
-						placeholder="Search"
-						aria-label="Search databases and schemas"
+						placeholder={t('Search')}
+						aria-label={t('Search databases and schemas')}
 						className="mb-1.5 w-full"
 					/>
 					<MenuAllRow
-						label="All Data"
+						label={t('All Data')}
 						active={selected === null}
 						onClick={() => onChange(null)}
 					/>
 					{emptyMessage !== null ? (
 						<p className="px-2 py-3 text-center text-xs text-secondary">
-							{emptyMessage}
+							{t(emptyMessage)}
 						</p>
 					) : (
 						<DataTreeSelect

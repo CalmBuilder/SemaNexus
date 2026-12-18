@@ -37,6 +37,7 @@ import { analyses } from '@/api/analyses';
 import { pqlAnalyses } from '@/api/pqlAnalyses';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { DEFAULT_PAGE_SIZE, useInfiniteList } from '@/hooks/useInfiniteList';
+import { useI18n } from '@/i18n';
 
 export type AnalysisViewProps = {
 	/** The `custom_analysis_enabled` flag: SQL analyses. */
@@ -82,6 +83,7 @@ const MODE_LABEL: Record<AnalysisMode, string> = { sql: 'SQL', pql: 'PQL' };
 const NO_OWNERS: never[] = [];
 
 export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: AnalysisViewProps) => {
+	const { t } = useI18n();
 	const searchParams = useSearchParams();
 	const focusId = searchParams.get('focus');
 	// With only one kind on there is only one mode, whatever the URL asks for.
@@ -390,7 +392,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 			setItems((prev) => prev.map((a) => (a.id === editingId ? saved : a)));
 		}
 		if (editingId === null)
-			setCreatedToast(`${MODE_LABEL[mode]} analysis created successfully`);
+			setCreatedToast(t('{mode} analysis created successfully', { mode: MODE_LABEL[mode] }));
 		setModalOpen(false);
 	};
 
@@ -404,20 +406,24 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 				error={items.length > 0 ? error : null}
 			>
 				<PageTitle icon={IconName.Analyses} className="mb-5">
-					Analyses
+					{t('Analyses')}
 				</PageTitle>
 				<div className="mb-5 flex items-center gap-2">
 					<InputsSearch
 						value={searchQuery}
 						onChange={setSearchQuery}
-						placeholder={`Search ${MODE_LABEL[mode]} Analyses…`}
-						aria-label={`Search ${MODE_LABEL[mode]} analyses`}
+						placeholder={t('Search {mode} Analyses…', { mode: MODE_LABEL[mode] })}
+						aria-label={t('Search {mode} analyses', { mode: MODE_LABEL[mode] })}
 						className="min-w-0 flex-1"
 					/>
 					<div className="flex shrink-0 items-center gap-2">
 						<FilterMenu
 							groups={[
-								{ key: 'creatorIds', label: 'Created By', options: creatorOptions },
+								{
+									key: 'creatorIds',
+									label: t('Created By'),
+									options: creatorOptions,
+								},
 							]}
 							selected={{ creatorIds: creatorFilter }}
 							onChange={(_, values) => setCreatorFilter(values)}
@@ -436,9 +442,11 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 						<button
 							type="button"
 							onClick={() => setViewMode(viewMode === 'card' ? 'table' : 'card')}
-							aria-label={
-								viewMode === 'card' ? 'Switch to table view' : 'Switch to card view'
-							}
+							aria-label={t(
+								viewMode === 'card'
+									? 'Switch to table view'
+									: 'Switch to card view',
+							)}
 							className={`inline-flex items-center justify-center transition-colors ${TOOLBAR_BUTTON}`}
 						>
 							<Icon
@@ -456,7 +464,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 								shadow
 							>
 								<Icon name={IconName.Analyses} className="h-6 w-6" />
-								Create New SQL Analysis
+								{t('Create New {mode} Analysis', { mode: 'SQL' })}
 							</Button>
 						)}
 					</div>
@@ -465,7 +473,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 				{customAnalysisEnabled && pqlAnalysisEnabled && (
 					<Tabs
 						className="mb-6 border-b-4 border-divider [&_[role=tab]]:-mb-1"
-						aria-label="Analysis type"
+						aria-label={t('Analysis type')}
 						selected={mode}
 						onSelect={setMode}
 						tabs={[
@@ -486,14 +494,14 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 				{loading && (
 					<AnalysisLoadingSkeleton
 						view={viewMode}
-						label={`Loading ${MODE_LABEL[mode]} analyses`}
+						label={t('Loading {mode} analyses', { mode: MODE_LABEL[mode] })}
 					/>
 				)}
 
 				{!loading && error != null && items.length === 0 && (
 					<div className="mx-auto max-w-lg rounded-2xl border border-error-bg bg-surface-default/90 px-8 py-10 text-center shadow-xl shadow-error-bg dark:border-error-bg dark:shadow-none">
 						<h2 className="text-xl font-semibold text-error-text">
-							Couldn&apos;t load {MODE_LABEL[mode]} analyses
+							{t("Couldn't load {mode} analyses", { mode: MODE_LABEL[mode] })}
 						</h2>
 						<pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-error-bg bg-error-bg p-3 text-left text-xs text-error-text dark:border-error-bg dark:bg-error-bg">
 							{error}
@@ -508,7 +516,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 								type="button"
 								onClick={reload}
 							>
-								Retry
+								{t('Retry')}
 							</Button>
 						</div>
 					</div>
@@ -519,27 +527,25 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 						{debouncedSearchQuery || creatorFilter.length > 0 ? (
 							<NoResults
 								className="flex-1"
-								message={
-									debouncedSearchQuery
-										? `'${debouncedSearchQuery}' Analysis Not Found`
-										: 'No Analyses Match The Filters'
-								}
+								message={t('No {mode} Analyses Match Your Search', {
+									mode: MODE_LABEL[mode],
+								})}
 							/>
 						) : (
 							<AnalysisEmptyState
-								title={
-									isPql
-										? 'No PQL Analyses Added Yet'
-										: 'No SQL Analyses Created Yet'
-								}
+								title={t('No {mode} Analyses Created Yet', {
+									mode: MODE_LABEL[mode],
+								})}
 								// PQL analyses are not made from here, so its tab offers neither text nor button.
 								description={
 									isPql
 										? undefined
-										: 'Save a verified SQL query to reuse when answering questions about your data.'
+										: t(
+												'Save a verified SQL query to reuse when answering questions about your data.',
+											)
 								}
 								onCreate={isPql ? undefined : openCreateModal}
-								createLabel="Create New SQL Analysis"
+								createLabel={t('Create New {mode} Analysis', { mode: 'SQL' })}
 							/>
 						)}
 					</div>
@@ -585,7 +591,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 										<div className="flex shrink-0 items-center gap-3">
 											<span className="flex items-center gap-2">
 												<span className="text-sm text-secondary">
-													Created by
+													{t('Created By')}
 												</span>
 												<OwnerLabel owner={creator} />
 											</span>
@@ -606,7 +612,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 											/>
 										) : (
 											<p className="text-sm text-secondary">
-												No Description Added
+												{t('No description')}
 											</p>
 										)}
 									</div>
@@ -614,7 +620,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 										<SqlCodeCard
 											code={a.code}
 											displayCode={isPql ? a.code : formatSql(a.code)}
-											title={`${MODE_LABEL[mode]} Code`}
+											title={t(isPql ? 'PQL Code' : 'SQL Code')}
 											className="mt-4"
 										/>
 									)}
@@ -628,12 +634,10 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 			<ModalCreateNewItem
 				open={modalOpen}
 				onClose={handleClose}
-				title={
-					isEditing
-						? `Edit ${MODE_LABEL[mode]} Analysis`
-						: `Create New ${MODE_LABEL[mode]} Analysis`
-				}
-				submitLabel={submitting ? 'Saving…' : 'Save'}
+				title={t(isEditing ? 'Edit {mode} Analysis' : 'Create New {mode} Analysis', {
+					mode: MODE_LABEL[mode],
+				})}
+				submitLabel={t(submitting ? 'Saving…' : 'Save')}
 				onSubmit={handleSubmit}
 				canSubmit={canSubmit}
 				error={submitError ?? (sqlValidated ? null : currentValidation?.message)}
@@ -642,7 +646,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 					isPql
 						? undefined
 						: {
-								label: validating ? 'Validating…' : 'Validate SQL',
+								label: t(validating ? 'Validating…' : 'Validate SQL'),
 								onClick: handleValidateSql,
 								disabled: trimmedCode.length === 0 || validating || submitting,
 							}
@@ -650,7 +654,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 			>
 				<div>
 					<label className={FIELD_LABEL_CLASSNAME}>
-						Name
+						{t('Name')}
 						<span aria-hidden className="ml-0.5 text-error-text">
 							*
 						</span>
@@ -659,13 +663,13 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 						type="text"
 						value={name}
 						onChange={(e) => setName(e.target.value)}
-						placeholder={`${MODE_LABEL[mode]} Analysis Name`}
+						placeholder={t('{mode} Analysis Name', { mode: MODE_LABEL[mode] })}
 					/>
 				</div>
 
 				<div>
 					<label className={FIELD_LABEL_CLASSNAME}>
-						Description
+						{t('Description')}
 						{isPql && (
 							<span aria-hidden className="ml-0.5 text-error-text">
 								*
@@ -675,7 +679,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 					<Textarea
 						value={description}
 						onChange={(e) => setDescription(e.target.value)}
-						placeholder="Add Short Description"
+						placeholder={t('Add Short Description')}
 						rows={3}
 					/>
 				</div>
@@ -684,7 +688,7 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 					<SqlCodeEditor
 						value={code}
 						onChange={handleCodeChange}
-						title={`${MODE_LABEL[mode]} Code`}
+						title={t(isPql ? 'PQL Code' : 'SQL Code')}
 						placeholder={isPql ? 'PREDICT ...' : 'SELECT ...'}
 					/>
 				</div>
@@ -701,14 +705,13 @@ export const AnalysisView = ({ customAnalysisEnabled, pqlAnalysisEnabled }: Anal
 				open={deletingItem !== null}
 				onCancel={handleDeleteClose}
 				onConfirm={handleDeleteConfirm}
-				title={`Delete ${MODE_LABEL[mode]} Analysis`}
-				message={
-					<>
-						Are you sure you want to delete{' '}
-						<strong>&apos;{deletingItem?.name}&apos;</strong>? This action cannot be
-						undone.
-					</>
-				}
+				title={t('Delete {mode} Analysis', { mode: MODE_LABEL[mode] })}
+				message={t(
+					'Are you sure you want to delete {name}? This action cannot be undone.',
+					{
+						name: deletingItem?.name ?? '',
+					},
+				)}
 				confirming={deleting}
 				error={deleteError}
 			/>

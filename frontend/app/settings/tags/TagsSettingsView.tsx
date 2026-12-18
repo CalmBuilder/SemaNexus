@@ -102,8 +102,9 @@ const TAG_PILL =
  * beside `AUTO_GENERATED_LABEL` in `constants/tags.ts` says.
  */
 const TagAuthorCell = ({ author }: { author: TagAuthor | null | undefined }) => {
+	const { t } = useI18n();
 	const name = author?.name || author?.email || '';
-	const label = name || AUTO_GENERATED_LABEL;
+	const label = name || t(AUTO_GENERATED_LABEL);
 
 	return (
 		<span className="flex min-w-0 items-center gap-2">

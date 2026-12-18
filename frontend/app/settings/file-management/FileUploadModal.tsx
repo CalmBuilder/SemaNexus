@@ -57,12 +57,17 @@ export type FileUploadModalProps = {
 };
 
 const StatusMark = ({ status }: { status: FileStatus }) => {
-	if (status === 'uploading') return <Spinner aria-label="Uploading" />;
+	const { t } = useI18n();
+	if (status === 'uploading') return <Spinner aria-label={t('Uploading')} />;
 	if (status === 'success') {
-		return <Icon name={IconName.StatusSuccess} className="h-6 w-6" aria-label="Uploaded" />;
+		return (
+			<Icon name={IconName.StatusSuccess} className="h-6 w-6" aria-label={t('Uploaded')} />
+		);
 	}
 	if (status === 'error') {
-		return <Icon name={IconName.StatusError} className="h-6 w-6" aria-label="Upload failed" />;
+		return (
+			<Icon name={IconName.StatusError} className="h-6 w-6" aria-label={t('Upload failed')} />
+		);
 	}
 	return null;
 };
@@ -229,7 +234,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 					size={Size.SMALL}
 					iconOnly
 					onClick={handleClose}
-					aria-label="Close"
+					aria-label={t('Close')}
 				>
 					<Icon name={IconName.CloseX} className="h-6 w-6" aria-hidden />
 				</Button>
@@ -263,7 +268,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 							<Text
 								as="p"
 								variant={TextVariant.Note}
-								text={`JSON file type format Only (Max. ${MAX_FILES} files)`}
+								text={t('Only JSON files (up to {count})', { count: MAX_FILES })}
 							/>
 						</div>
 					</div>
@@ -299,7 +304,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 														void handleReplace(item);
 													}}
 												>
-													Replace
+													{t('Replace')}
 												</Button>
 											)}
 											<StatusMark status={item.status} />
@@ -309,7 +314,9 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 												iconOnly
 												disabled={item.status === 'uploading'}
 												onClick={() => removeFile(item.id)}
-												aria-label={`Remove ${item.file.name}`}
+												aria-label={t('Remove {name}', {
+													name: item.file.name,
+												})}
 											>
 												<Icon
 													name={IconName.Trash}
@@ -354,7 +361,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 				)}
 				<div className="flex shrink-0 items-center gap-2">
 					<Button theme={ButtonTheme.Outline} size={Size.REGULAR} onClick={handleClose}>
-						Cancel
+						{t('Cancel')}
 					</Button>
 					<Button
 						theme={ButtonTheme.Primary}
@@ -367,7 +374,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 						}}
 					>
 						{uploading ? (
-							<Spinner aria-label="Uploading" />
+							<Spinner aria-label={t('Uploading')} />
 						) : (
 							<Icon name={IconName.Upload} className="h-6 w-6" />
 						)}

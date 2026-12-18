@@ -11,6 +11,7 @@ import { Tag } from '@/common/Tag';
 import { Text, TOOLTIP_CLASS } from '@/common/Text';
 import { Tooltip } from '@/common/Tooltip';
 import { ButtonTheme, Size } from '@/enums/button';
+import { useI18n } from '@/i18n';
 
 export type NodeInfoStat = {
 	icon: IconName;
@@ -40,46 +41,50 @@ type NodeInfoCardProps = {
 };
 
 /** One bordered count with a go-to arrow (Figma "Exploration / Informational Window"). */
-const StatBox = ({ icon, label, value, onOpen }: NodeInfoStat) => (
-	<div className="flex min-w-0 flex-1 items-center justify-between rounded-lg border border-divider p-2 text-xs text-body">
-		<span className="flex min-w-0 items-center gap-0.5">
-			<Icon name={icon} className="h-6 w-6 shrink-0" aria-hidden />
-			<span className="truncate">{label}:</span>
-			<span className="ml-0.5 truncate">{value}</span>
-		</span>
-		{onOpen == null ? null : typeof value === 'string' || value > 0 ? (
-			<Tooltip
-				slotContent={`View ${label}`}
-				side="bottom"
-				align="end"
-				className={TOOLTIP_CLASS}
-			>
+const StatBox = ({ icon, label, value, onOpen }: NodeInfoStat) => {
+	const { t } = useI18n();
+	const actionLabel = t('View {label}', { label: t(label) });
+	return (
+		<div className="flex min-w-0 flex-1 items-center justify-between rounded-lg border border-divider p-2 text-xs text-body">
+			<span className="flex min-w-0 items-center gap-0.5">
+				<Icon name={icon} className="h-6 w-6 shrink-0" aria-hidden />
+				<span className="truncate">{t('{label}:', { label: t(label) })}</span>
+				<span className="ml-0.5 truncate">{value}</span>
+			</span>
+			{onOpen == null ? null : typeof value === 'string' || value > 0 ? (
+				<Tooltip
+					slotContent={actionLabel}
+					side="bottom"
+					align="end"
+					className={TOOLTIP_CLASS}
+				>
+					<Button
+						theme={ButtonTheme.Icon}
+						size={Size.SMALL}
+						iconOnly
+						type="button"
+						onClick={onOpen}
+						aria-label={actionLabel}
+					>
+						<Icon name={IconName.GoToLink} className="h-6 w-6" aria-hidden />
+					</Button>
+				</Tooltip>
+			) : (
+				// Nothing to open: the arrow stays, greyed out.
 				<Button
 					theme={ButtonTheme.Icon}
 					size={Size.SMALL}
 					iconOnly
 					type="button"
-					onClick={onOpen}
-					aria-label={`View ${label}`}
+					disabled
+					aria-label={actionLabel}
 				>
 					<Icon name={IconName.GoToLink} className="h-6 w-6" aria-hidden />
 				</Button>
-			</Tooltip>
-		) : (
-			// Nothing to open: the arrow stays, greyed out.
-			<Button
-				theme={ButtonTheme.Icon}
-				size={Size.SMALL}
-				iconOnly
-				type="button"
-				disabled
-				aria-label={`View ${label}`}
-			>
-				<Icon name={IconName.GoToLink} className="h-6 w-6" aria-hidden />
-			</Button>
-		)}
-	</div>
-);
+			)}
+		</div>
+	);
+};
 
 /**
  * Bottom "Showing info on this …" window opened by clicking a graph node,
@@ -97,18 +102,21 @@ export const NodeInfoCard = ({
 	actions,
 	indicators,
 }: NodeInfoCardProps) => {
+	const { t } = useI18n();
 	const [collapsed, setCollapsed] = useState(false);
 	return (
 		<section className="absolute bottom-4 left-4 z-20 flex w-[720px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lg bg-surface-default dark:bg-surface-system shadow-menu">
 			<header className="flex items-center justify-between bg-surface-header py-1 pl-3 pr-2">
-				<p className="text-xs font-semibold text-body">Showing info on this {heading}</p>
+				<p className="text-xs font-semibold text-body">
+					{t('Showing info on this {type}', { type: t(heading) })}
+				</p>
 				<Button
 					theme={ButtonTheme.IconNeutral}
 					size={Size.SMALL}
 					iconOnly
 					type="button"
 					onClick={() => setCollapsed((value) => !value)}
-					aria-label={collapsed ? 'Expand details' : 'Collapse details'}
+					aria-label={t(collapsed ? 'Expand details' : 'Collapse details')}
 					aria-expanded={!collapsed}
 				>
 					<Icon
@@ -141,7 +149,7 @@ export const NodeInfoCard = ({
 							</div>
 							<div className="pl-1 text-xs text-body">
 								<Text as="p" text={description ?? ''}>
-									{description || 'No description'}
+									{description || t('No description')}
 								</Text>
 							</div>
 							{extra != null && (

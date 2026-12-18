@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { formatDate } from '@/common/date';
+import { formatDateForLocale } from '@/common/date';
 import { SkeletonBlock } from '@/common/Skeleton';
 import { SkeletonVariant } from '@/enums/skeleton';
 import { Icon, IconName } from '@/common/icons';
@@ -20,6 +20,7 @@ import { initials } from '@/lib/initials';
 import type { Owner } from '@/types/owners';
 import type { TagAuthor, TagChip } from '@/types/tags';
 import { tagPath } from '@/app/settings/tags/tags-path';
+import { Translated, useI18n } from '@/i18n';
 
 /** Placeholder bars shaped like the content a card will hold once it loads. */
 export const CardSkeleton = ({
@@ -94,7 +95,9 @@ export const Card = ({
 		<h3 className="flex h-8 items-center gap-1 border-b border-divider px-2 py-1 text-sm font-semibold text-body">
 			<Icon name={icon} className="h-6 w-6 shrink-0 text-secondary" />
 			<span className="min-w-0 flex-1">
-				<Text>{title}</Text>
+				<Text>
+					<Translated text={title} />
+				</Text>
 			</span>
 		</h3>
 		<div className="px-3 py-2 text-sm text-body">{children}</div>
@@ -115,7 +118,9 @@ export const DescriptionCard = ({
 		) : text ? (
 			<p className="wrap-anywhere">{text}</p>
 		) : (
-			<p className="text-secondary">No description</p>
+			<p className="text-secondary">
+				<Translated text="No description" />
+			</p>
 		)}
 	</Card>
 );
@@ -133,8 +138,9 @@ export const ChipsCard = ({
 	loading?: boolean;
 }) => {
 	const router = useRouter();
+	const { t } = useI18n();
 	return (
-		<Card icon={icon} title={loading ? title : `${title} (${chips.length})`}>
+		<Card icon={icon} title={loading ? title : `${t(title)} (${chips.length})`}>
 			{loading ? (
 				<CardSkeleton shape="chips" />
 			) : chips.length > 0 ? (
@@ -152,7 +158,7 @@ export const ChipsCard = ({
 					)}
 				</div>
 			) : (
-				<p className="text-secondary">None</p>
+				<p className="text-secondary">{t('None')}</p>
 			)}
 		</Card>
 	);
@@ -177,7 +183,9 @@ export const TagsCard = ({ tags, loading = false }: { tags: TagChip[]; loading?:
 					))}
 				</div>
 			) : (
-				<p className="text-secondary">No tags</p>
+				<p className="text-secondary">
+					<Translated text="No tags" />
+				</p>
 			)}
 		</Card>
 	);
@@ -206,8 +214,9 @@ export const OwnerCard = ({
 
 /** Who saved it; "Auto Generated" when no account is on record, as the term page reads it. */
 const Person = ({ author }: { author: TagAuthor | null | undefined }) => {
+	const { t } = useI18n();
 	const name = author?.name || author?.email || '';
-	const label = name || AUTO_GENERATED_LABEL;
+	const label = name || t(AUTO_GENERATED_LABEL);
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1">
 			<UserAvatar image={author?.image} muted={name === ''}>
@@ -220,12 +229,15 @@ const Person = ({ author }: { author: TagAuthor | null | undefined }) => {
 	);
 };
 
-const DateRow = ({ date }: { date: string }) => (
-	<span className="inline-flex items-center gap-1">
-		<Icon name={IconName.Date} className="h-6 w-6 shrink-0 text-secondary" />
-		{formatDate(date, 'MMM D,YYYY')}
-	</span>
-);
+const DateRow = ({ date }: { date: string }) => {
+	const { locale } = useI18n();
+	return (
+		<span className="inline-flex items-center gap-1">
+			<Icon name={IconName.Date} className="h-6 w-6 shrink-0 text-secondary" />
+			{formatDateForLocale(date, locale)}
+		</span>
+	);
+};
 
 /** "Created by" / "Last Modified": the person, then the date. Nothing without a date. */
 export const Activity = ({
@@ -330,7 +342,9 @@ export const InfoCard = ({
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<Icon name={row.icon} className="h-6 w-6 shrink-0 text-secondary" />
 							<span className="min-w-0">
-								<Text>{row.label}</Text>
+								<Text>
+									<Translated text={row.label} />
+								</Text>
 							</span>
 						</span>
 						<SkeletonBlock className="h-3 w-10" />
@@ -347,7 +361,9 @@ export const InfoCard = ({
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<Icon name={row.icon} className="h-6 w-6 shrink-0 text-secondary" />
 							<span className="min-w-0">
-								<Text>{row.label}</Text>
+								<Text>
+									<Translated text={row.label} />
+								</Text>
 							</span>
 						</span>
 						<span className="min-w-0 text-secondary">
@@ -416,7 +432,9 @@ export const FieldsCard = ({
 		<h3 className="flex h-8 items-center gap-1 border-b border-divider px-2 py-1 text-sm font-semibold text-body">
 			<Icon name={IconName.Column} className="h-6 w-6 shrink-0 text-secondary" />
 			<span className="min-w-0 flex-1">
-				<Text>{title}</Text>
+				<Text>
+					<Translated text={title} />
+				</Text>
 			</span>
 		</h3>
 		{loading ? (
@@ -429,14 +447,24 @@ export const FieldsCard = ({
 				))}
 			</div>
 		) : rows.length === 0 ? (
-			<p className="px-3 py-2 text-sm text-secondary">None</p>
+			<p className="px-3 py-2 text-sm text-secondary">
+				<Translated text="None" />
+			</p>
 		) : (
 			<table className="w-full table-fixed text-left text-sm text-body">
 				<thead className="bg-surface-header text-sm font-semibold text-body">
 					<tr>
-						<th className="w-[34%] px-3 py-1.5">{typeHeader}</th>
-						<th className="px-3 py-1.5">Name</th>
-						{showTags && <th className="w-[26%] px-3 py-1.5">Tags</th>}
+						<th className="w-[34%] px-3 py-1.5">
+							<Translated text={typeHeader} />
+						</th>
+						<th className="px-3 py-1.5">
+							<Translated text="Name" />
+						</th>
+						{showTags && (
+							<th className="w-[26%] px-3 py-1.5">
+								<Translated text="Tags" />
+							</th>
+						)}
 					</tr>
 				</thead>
 				<tbody>

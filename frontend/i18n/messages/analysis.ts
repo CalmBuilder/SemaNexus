@@ -23,6 +23,12 @@ export default {
 	'Failed to create {mode} analysis': '创建 {mode} 分析失败',
 	'PQL Analyses': 'PQL 分析',
 	'Custom Analyses': '自定义分析',
+	Analyses: '分析',
+	'Analysis type': '分析类型',
+	'PQL Code': 'PQL 代码',
+	'Save a verified SQL query to reuse when answering questions about your data.':
+		'保存已验证的 SQL 查询，以便在回答数据问题时复用。',
+	'{mode} analysis created successfully': '已成功创建 {mode} 分析',
 	'Create New {mode} Analysis': '创建 {mode} 分析',
 	'Search {mode} Analyses…': '搜索 {mode} 分析…',
 	'Search {mode} analyses': '搜索 {mode} 分析',

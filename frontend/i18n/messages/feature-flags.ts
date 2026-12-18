@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const messages: Record<string, string> = {
+	'Writes dated notes on each past conversation when its memory is built, and lets the agent list its subjects, outline and notes before searching it.':
+		'构建对话记忆时生成带日期的笔记，供智能体在检索前查看主题、提纲和笔记。',
 	Management: '功能管理',
 	'Catalog Ingest': '数据接入',
 	'Semantic Layer': '语义层',

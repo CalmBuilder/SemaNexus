@@ -1,6 +1,8 @@
 // All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Translated } from '@/i18n';
+
 /**
  * The header of a filter menu, as the design system's dropdown menu draws it:
  * "Filter By" in the secondary text colour, and the bulk action at the far end
@@ -20,14 +22,16 @@ export const FilterMenuHeader = ({
 	disabled?: boolean;
 }) => (
 	<div className="flex items-center justify-between gap-5 px-4 py-1.5 text-sm leading-5 whitespace-nowrap">
-		<span className="text-secondary">Filter By</span>
+		<span className="text-secondary">
+			<Translated text="Filter By" />
+		</span>
 		<button
 			type="button"
 			onClick={onBulk}
 			disabled={disabled}
 			className="cursor-pointer text-link transition-colors hover:text-link-hover focus-visible:text-link-hover focus-visible:outline-none disabled:cursor-default disabled:text-link/40"
 		>
-			{allSelected ? 'Deselect All' : 'Select All'}
+			<Translated text={allSelected ? 'Deselect All' : 'Select All'} />
 		</button>
 	</div>
 );

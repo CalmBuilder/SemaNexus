@@ -3,6 +3,8 @@
 
 'use client';
 
+import { useI18n } from '@/i18n';
+
 import { Icon, IconName } from '@/common/icons';
 import { Tag } from '@/common/Tag';
 import { catalogNodeInfo } from '@/components/dataPage/catalog-node-utils';
@@ -34,6 +36,7 @@ const StatBox = ({ icon, label, value }: StatChip) => (
  * first row, the description under it, then bordered counts, then tags.
  */
 export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
+	const { t } = useI18n();
 	const isSemantic = node.layer === ExplorationLayer.Semantic;
 
 	const stats: StatChip[] = isSemantic
@@ -94,7 +97,7 @@ export const HoverNodeCard = ({ node, x, y }: HoverNodeCardProps) => {
 					{isSemantic && <span className="ml-auto shrink-0 pl-2"></span>}
 				</div>
 				<p className="line-clamp-2 pl-1 text-xs text-secondary">
-					{node.description || 'No description'}
+					{node.description || t('No description')}
 				</p>
 			</div>
 

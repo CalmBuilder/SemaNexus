@@ -41,7 +41,7 @@ export const FileUpload = ({
 	accept,
 	disabled: disabledProp = false,
 	uploading = false,
-	label = 'Click to upload',
+	label,
 	description,
 	validate,
 	onError,

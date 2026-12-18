@@ -3,6 +3,8 @@
 
 'use client';
 
+import { useI18n } from '@/i18n';
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rulesApi } from '@/api/rules';
 import {
@@ -272,6 +274,7 @@ export const DiscoveryView = ({
 	handoverId = '',
 	hiddenSearchTypes = [],
 }: DiscoveryViewProps) => {
+	const { t } = useI18n();
 	// A search handed over (`?q=`) is a new one; without it the page comes back as it was left.
 	const [restored] = useState<SavedDiscovery | null>(() =>
 		initialQuery.trim() === '' ? savedDiscovery : null,
@@ -576,7 +579,7 @@ export const DiscoveryView = ({
 			<div className="flex min-h-0 min-w-0 flex-1">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-system">
 					<div className="flex shrink-0 items-center justify-between gap-3 px-10 pt-10 pb-5">
-						<PageTitle icon={IconName.Discovery}>Discovery</PageTitle>
+						<PageTitle icon={IconName.Discovery}>{t('Discovery')}</PageTitle>
 						{/* A rule tags whatever the current search matched, so it can
 							    only be offered once the search has matched something — and
 							    once the list in hand is the answer to the tab selected: during
@@ -613,8 +616,8 @@ export const DiscoveryView = ({
 						<InputsSearch
 							value={query}
 							onChange={handleQueryChange}
-							placeholder="Search…"
-							aria-label="Search SemaNexus"
+							placeholder={t('Search…')}
+							aria-label={t('Search SemaNexus')}
 							autoFocus
 							className="min-w-0 flex-1"
 						/>
@@ -648,7 +651,7 @@ export const DiscoveryView = ({
 									onClick={toggle}
 									aria-haspopup="dialog"
 									aria-expanded={open}
-									aria-label="Advanced Filters"
+									aria-label={t('Advanced Filters')}
 									className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-divider bg-surface-default pr-[15px] pl-[7px] text-sm text-body transition-colors hover:border-action-selected hover:bg-action-light-hover hover:text-action-text"
 								>
 									<Icon
@@ -660,7 +663,7 @@ export const DiscoveryView = ({
 										className="h-6 w-6 shrink-0"
 										aria-hidden
 									/>
-									Advanced Filters
+									{t('Advanced Filters')}
 								</button>
 							)}
 						>
@@ -692,7 +695,7 @@ export const DiscoveryView = ({
 									/>
 								) : countsFailed && !countsLoading ? (
 									<div className="flex items-center gap-2 px-2 pb-2 text-sm text-secondary">
-										<span>Result counts are unavailable.</span>
+										<span>{t('Result counts are unavailable.')}</span>
 										<Button
 											theme={ButtonTheme.Minimal}
 											size={Size.SMALL}
@@ -702,7 +705,7 @@ export const DiscoveryView = ({
 												setCountsAttempt((value) => value + 1);
 											}}
 										>
-											Try Again
+											{t('Try Again')}
 										</Button>
 									</div>
 								) : (

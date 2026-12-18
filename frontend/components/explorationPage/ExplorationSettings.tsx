@@ -18,6 +18,7 @@ import { Popover } from '@/common/Popover';
 import { Toggle } from '@/common/Toggle';
 import { CertificationStatus } from '@/enums/certification';
 import { ConnectionType } from '@/enums/connection';
+import { useI18n } from '@/i18n';
 import { tagQueries } from '@/lib/queries/tags';
 import { PopoverAlign } from '@/enums/popover';
 import type { TermAttributeKind } from '@/types/exploration';
@@ -205,6 +206,7 @@ export const ExplorationSettings = ({
 	onShowEdgesChange,
 	onReset,
 }: ExplorationSettingsProps) => {
+	const { t } = useI18n();
 	// Analyses can only be viewed when the app has some: until the count is known the
 	// toggle is left alone, and with none it is off and disabled.
 	const [hasAnalyses, setHasAnalyses] = useState<boolean | null>(null);
@@ -249,7 +251,7 @@ export const ExplorationSettings = ({
 			onClick={onReset}
 			className="cursor-pointer text-link hover:text-[var(--color-link-hover)]"
 		>
-			Reset
+			{t('Reset')}
 		</button>
 	);
 
@@ -266,16 +268,16 @@ export const ExplorationSettings = ({
 					className="flex h-10 cursor-pointer items-center gap-1 rounded-lg border border-transparent bg-surface-default pl-[7px] pr-[15px] text-sm text-body shadow-menu transition-colors hover:border-action-selected hover:bg-action-light-hover hover:text-action-text"
 				>
 					<Icon name={IconName.Settings} className="h-6 w-6 shrink-0" aria-hidden />
-					Settings
+					{t('Settings')}
 				</button>
 			)}
 		>
 			{() => (
 				<div className="flex flex-col">
-					<SectionLabel action={resetButton}>Filter by</SectionLabel>
+					<SectionLabel action={resetButton}>{t('Filter By')}</SectionLabel>
 					<SettingSelect
 						icon={IconName.Database}
-						label={isDataLayer ? 'Databases' : 'Data'}
+						label={t(isDataLayer ? 'Databases' : 'Data')}
 						isOpen={expanded === 'database'}
 						onToggle={() => setExpanded(expanded === 'database' ? null : 'database')}
 						options={databases.map((db) => ({
@@ -291,17 +293,17 @@ export const ExplorationSettings = ({
 						<>
 							<SettingSelect
 								icon={IconName.Certification}
-								label="Certification"
+								label={t('Certification')}
 								isOpen={expanded === 'certification'}
 								onToggle={() =>
 									setExpanded(
 										expanded === 'certification' ? null : 'certification',
 									)
 								}
-								allLabel="All Status"
+								allLabel={t('All Status')}
 								options={Object.values(CertificationStatus).map((status) => ({
 									value: status,
-									label: CERTIFICATION_LABEL[status],
+									label: t(CERTIFICATION_LABEL[status]),
 									certification: status,
 								}))}
 								selected={selectedCertifications}
@@ -313,7 +315,7 @@ export const ExplorationSettings = ({
 						<>
 							<SettingSelect
 								icon={IconName.Schema}
-								label="Schemas"
+								label={t('Schemas')}
 								isOpen={expanded === 'schema'}
 								onToggle={() =>
 									setExpanded(expanded === 'schema' ? null : 'schema')
@@ -348,7 +350,7 @@ export const ExplorationSettings = ({
 					)}
 					<SettingSelect
 						icon={IconName.Tag}
-						label="Tags"
+						label={t('Tags')}
 						isOpen={expanded === 'tag'}
 						onToggle={() => setExpanded(expanded === 'tag' ? null : 'tag')}
 						options={tagList.map((tag) => ({ value: tag.id, label: tag.name }))}
@@ -358,9 +360,10 @@ export const ExplorationSettings = ({
 					/>
 
 					<Divider />
-					<SectionLabel>Data to View</SectionLabel>
+					<SectionLabel>{t('Data to View')}</SectionLabel>
 					{(isDataLayer ? DATA_KIND_ROWS : SEMANTIC_KIND_ROWS).map((row) => {
 						const { kind } = row;
+						const label = t(row.label);
 						const isTermAttribute = isTermAttributeKind(kind);
 						if (!allowBulkReveal && (kind === 'column' || isTermAttribute)) return null;
 						const checked = isTermAttribute
@@ -373,14 +376,16 @@ export const ExplorationSettings = ({
 							<Row
 								key={row.kind}
 								icon={row.icon}
-								label={row.label}
+								label={label}
 								title={
 									unavailable
 										? row.kind === 'materializedView'
-											? 'There are no materialized views'
-											: 'There are no analyses'
+											? t('There are no materialized views')
+											: t('There are no analyses')
 										: isTermAttribute
-											? 'Automatically show attributes for every visible term'
+											? t(
+													'Automatically show attributes for every visible term',
+												)
 											: undefined
 								}
 							>
@@ -388,7 +393,7 @@ export const ExplorationSettings = ({
 									checked={!unavailable && checked}
 									disabled={unavailable}
 									onChange={() => onToggleKind(row.kind)}
-									aria-label={row.label}
+									aria-label={label}
 								/>
 							</Row>
 						);
@@ -397,30 +402,30 @@ export const ExplorationSettings = ({
 					{isDataLayer && (
 						<>
 							<Divider />
-							<SectionLabel>Informations to View</SectionLabel>
-							<Row icon={IconName.Description} label="Details">
+							<SectionLabel>{t('Information to View')}</SectionLabel>
+							<Row icon={IconName.Description} label={t('Details')}>
 								<Toggle
 									checked={showDetails}
 									onChange={onShowDetailsChange}
-									aria-label="Details"
+									aria-label={t('Details')}
 								/>
 							</Row>
 						</>
 					)}
 					<Divider />
-					<SectionLabel>Environment</SectionLabel>
-					<Row icon={IconName.GridDots} label="Grid Dots">
+					<SectionLabel>{t('Environment')}</SectionLabel>
+					<Row icon={IconName.GridDots} label={t('Grid Dots')}>
 						<Toggle
 							checked={showGrid}
 							onChange={onShowGridChange}
-							aria-label="Grid Dots"
+							aria-label={t('Grid Dots')}
 						/>
 					</Row>
-					<Row icon={IconName.RelationshipView} label="Relationship View">
+					<Row icon={IconName.RelationshipView} label={t('Relationship View')}>
 						<Toggle
 							checked={showEdges}
 							onChange={onShowEdgesChange}
-							aria-label="Relationship View"
+							aria-label={t('Relationship View')}
 						/>
 					</Row>
 				</div>

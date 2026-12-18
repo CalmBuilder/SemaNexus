@@ -3,6 +3,8 @@
 
 'use client';
 
+import { useI18n } from '@/i18n';
+
 import NextLink from 'next/link';
 
 import { Button } from '@/common/Button';
@@ -255,6 +257,7 @@ export const RelationshipModal = ({
 	onRetry,
 	onClose,
 }: RelationshipModalProps) => {
+	const { t } = useI18n();
 	const hops = entity?.connectionHops;
 	const types = entity?.relationshipTypes ?? [];
 
@@ -263,14 +266,14 @@ export const RelationshipModal = ({
 			open={entity != null}
 			onClose={onClose}
 			dismissible
-			ariaLabel="Relationship"
+			ariaLabel={t('Relationship')}
 			className="w-full max-w-[1100px] overflow-hidden rounded-lg! outline-none! shadow-[0_6px_12px_var(--color-shadow-key),0_8px_24px_var(--color-shadow-ambient)]!"
 		>
 			<header className="flex items-center justify-between border-b border-[var(--color-menu-divider)] bg-surface-default px-4 py-3">
 				<div className="flex min-w-0 items-center gap-2">
 					<Icon name={IconName.Connection} className="h-6 w-6 shrink-0 text-body" />
 					<h2 className="truncate text-sm font-semibold text-heading">
-						Relationship - {entity?.connectionSource?.name} ↔{' '}
+						{t('Relationship')} · {entity?.connectionSource?.name} ↔{' '}
 						{entity?.connectionTarget?.name}
 					</h2>
 				</div>
@@ -280,7 +283,7 @@ export const RelationshipModal = ({
 					iconOnly
 					type="button"
 					onClick={onClose}
-					aria-label="Close relationship"
+					aria-label={t('Close relationship')}
 				>
 					<Icon name={IconName.CloseX} className="h-6 w-6" aria-hidden />
 				</Button>
@@ -289,7 +292,9 @@ export const RelationshipModal = ({
 				{hops != null && hops.length > 0 && <RelationshipDiagram hops={hops} />}
 				{types.length > 0 && (
 					<section className="flex flex-wrap items-center gap-2 rounded-lg border border-divider bg-surface-default p-3">
-						<h3 className="text-sm font-semibold text-heading">Relationship Types</h3>
+						<h3 className="text-sm font-semibold text-heading">
+							{t('Relationship Types')}
+						</h3>
 						{types.map((type) => (
 							<span
 								key={type}
@@ -302,7 +307,7 @@ export const RelationshipModal = ({
 				)}
 				{failed ? (
 					<div role="alert" className="flex items-center gap-3 text-sm text-error-text">
-						<span>Could not load the relationship.</span>
+						<span>{t('Could not load the relationship.')}</span>
 						{onRetry != null && (
 							<Button
 								theme={ButtonTheme.Secondary}
@@ -310,20 +315,20 @@ export const RelationshipModal = ({
 								type="button"
 								onClick={onRetry}
 							>
-								Retry
+								{t('Retry')}
 							</Button>
 						)}
 					</div>
 				) : hops == null ? (
 					<p role="status" className="text-sm text-secondary">
-						Loading relationship…
+						{t('Loading relationship…')}
 					</p>
 				) : hops.length === 0 ? (
 					<EmptyState
 						variant={EmptyStateVariant.Inline}
 						icon={IconName.Link}
-						title="No Relationship Found"
-						description="These terms no longer share a common table."
+						title={t('No Relationship Found')}
+						description={t('These terms no longer share a common table.')}
 					/>
 				) : (
 					<Table

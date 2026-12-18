@@ -20,6 +20,7 @@ import { SkeletonBlock } from '@/common/Skeleton';
 import { SkeletonVariant } from '@/enums/skeleton';
 import { CertificationStatus } from '@/enums/certification';
 import { SearchObjectType } from '@/enums/search';
+import { useI18n } from '@/i18n';
 // The Tags screen's own URL, from the module that owns it rather than spelled
 // again here — it is a leaf of plain constants, so importing it pulls in no
 // page.
@@ -281,27 +282,33 @@ const TypeTag = ({ kind, label }: { kind: SearchObjectType; label: string }) => 
  * with its own icon, separated by the double arrow. Drawn as plain text
  * rather than as links, because the whole card is already one.
  */
-const CardBreadcrumbs = ({ crumbs }: { crumbs: GlobalSearchItem['breadcrumbs'] }) => (
-	<div
-		className="flex min-w-0 items-center gap-0.5 border-t border-divider px-3 py-1.5"
-		aria-label="Location"
-	>
-		{crumbs.map((crumb, index) => {
-			const icon = SEARCH_TYPE_ICON[crumb.type as SearchObjectType];
-			return (
-				<span key={`${crumb.type}:${crumb.id ?? crumb.name}:${index}`} className="contents">
-					{index > 0 && <span aria-hidden>›</span>}
-					<span className="flex min-w-0 max-w-64 items-center gap-1 py-1 pr-2 pl-1 text-sm text-body">
-						{icon != null && (
-							<Icon name={icon} className="h-6 w-6 shrink-0 text-secondary" />
-						)}
-						<span className="truncate">{crumb.name}</span>
+const CardBreadcrumbs = ({ crumbs }: { crumbs: GlobalSearchItem['breadcrumbs'] }) => {
+	const { t } = useI18n();
+	return (
+		<div
+			className="flex min-w-0 items-center gap-0.5 border-t border-divider px-3 py-1.5"
+			aria-label={t('Location')}
+		>
+			{crumbs.map((crumb, index) => {
+				const icon = SEARCH_TYPE_ICON[crumb.type as SearchObjectType];
+				return (
+					<span
+						key={`${crumb.type}:${crumb.id ?? crumb.name}:${index}`}
+						className="contents"
+					>
+						{index > 0 && <span aria-hidden>›</span>}
+						<span className="flex min-w-0 max-w-64 items-center gap-1 py-1 pr-2 pl-1 text-sm text-body">
+							{icon != null && (
+								<Icon name={icon} className="h-6 w-6 shrink-0 text-secondary" />
+							)}
+							<span className="truncate">{crumb.name}</span>
+						</span>
 					</span>
-				</span>
-			);
-		})}
-	</div>
-);
+				);
+			})}
+		</div>
+	);
+};
 
 /** The term an attribute belongs to, in the footer a location trail takes on other cards. */
 const CardTermFooter = ({ name }: { name: string }) => (
@@ -340,6 +347,7 @@ export const GlobalSearchResults = ({
 	showGoTo = false,
 	selectedKey = null,
 }: GlobalSearchResultsProps) => {
+	const { t, locale } = useI18n();
 	const { data: owners = NO_OWNERS } = useQuery(ownerQueries.all());
 	return (
 		<ul className={`flex flex-col gap-3 ${className}`}>
@@ -387,14 +395,14 @@ export const GlobalSearchResults = ({
 							<div className="flex min-w-0 flex-col gap-2 p-3">
 								<div className="flex min-w-0 items-center justify-between gap-5">
 									<div className="flex min-w-0 items-center gap-1">
-										<TypeTag kind={kind} label={typeLabel} />
+										<TypeTag kind={kind} label={t(typeLabel)} />
 									</div>
 									<span className="flex shrink-0 items-center gap-1 text-sm text-secondary">
 										<Icon
 											name={IconName.LastUsed}
 											className="h-6 w-6 shrink-0"
 										/>
-										{timeAgo(item.modified)}
+										{timeAgo(item.modified, undefined, locale)}
 										{/* Room for the Go to link, which sits over this corner as a sibling of the card. */}
 										{showGoTo && (
 											<span className="ml-1 h-6 w-6 shrink-0" aria-hidden />
@@ -423,7 +431,7 @@ export const GlobalSearchResults = ({
 									)}
 									{snippet != null && (
 										<span className="min-w-0 flex-1 truncate text-sm text-body">
-											(match description:{' '}
+											({t('Description match')}:{' '}
 											<HighlightedText text={snippet} query={query} />)
 										</span>
 									)}
@@ -435,7 +443,7 @@ export const GlobalSearchResults = ({
 													className="h-6 w-6 shrink-0 text-body"
 												/>
 												<span className="text-sm font-semibold text-body">
-													Tags
+													{t('Tags')}
 												</span>
 												{item.tags.slice(0, MAX_CARD_TAGS).map((tag) => (
 													<Tag
@@ -464,7 +472,9 @@ export const GlobalSearchResults = ({
 									<div className={`flex min-w-0 flex-col gap-1 ${CARD_INDENT}`}>
 										{item.synonyms && item.synonyms.length > 0 ? (
 											<p className="min-w-0 truncate text-xs text-secondary">
-												<span className="text-secondary">Synonyms: </span>
+												<span className="text-secondary">
+													{t('Synonyms:')}{' '}
+												</span>
 												{item.synonyms.map((synonym, index) => (
 													<span key={`${item.id}-${synonym}`}>
 														{index > 0 ? ', ' : null}
@@ -485,10 +495,10 @@ export const GlobalSearchResults = ({
 						{/* A quick way to the object's own page: a link beside the card's own, not inside it,
 						    so a plain click on the card can still open the Quick View. */}
 						{showGoTo && (
-							<Hint text="Go to Single Page">
+							<Hint text={t('Go to Single Page')}>
 								<Link
 									href={href}
-									aria-label={`Go to ${item.name ?? item.id}`}
+									aria-label={t('Go to {name}', { name: item.name ?? item.id })}
 									onClick={() => {
 										if (!openInNewTab) onNavigate();
 									}}

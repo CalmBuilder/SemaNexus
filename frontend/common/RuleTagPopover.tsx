@@ -2,6 +2,8 @@
 
 'use client';
 
+import { Translated, useI18n } from '@/i18n';
+
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,9 +85,6 @@ type RuleTagFormProps = Pick<
  * differently: a result cap is something a person can search their way around,
  * an untaggable kind (a Database, a Schema, an analysis) is not.
  */
-const taggableLabel = (count: number): string =>
-	`${count} taggable ${count === 1 ? 'item' : 'items'}`;
-
 const RULE_HINT = [
 	'All search results will be labelled with the selected tags. Future items that match the search will be tagged automatically as well.',
 	'To manage or delete the rule, use the link below or go to Settings → Rules.',
@@ -98,6 +97,7 @@ const skippedHint = (
 	count: number,
 	matched: number | undefined,
 	listed: number | undefined,
+	t: ReturnType<typeof useI18n>['t'],
 ): string | null => {
 	const total = matched ?? count;
 	if (total <= count) return null;
@@ -106,12 +106,18 @@ const skippedHint = (
 	const parts: string[] = [];
 	if (untaggable > 0) {
 		parts.push(
-			`${untaggable} of the ${total} results can't carry tags (Databases, Schemas and analyses can't), so the rule skips ${untaggable === 1 ? 'it' : 'them'}.`,
+			t('The rule skips {untaggable} of {total} results that cannot carry tags.', {
+				untaggable,
+				total,
+			}),
 		);
 	}
 	if (capped > 0) {
 		parts.push(
-			`The rule only reaches the first ${listed} results; narrow the search to include the other ${capped}.`,
+			t(
+				'The rule only reaches the first {listed} results. Narrow the search to include the other {capped}.',
+				{ listed: listed ?? 0, capped },
+			),
 		);
 	}
 	return parts.join(' ');
@@ -133,8 +139,9 @@ const RuleTagForm = ({
 	onNavigate,
 	onDone,
 }: RuleTagFormProps) => {
+	const { t } = useI18n();
 	const queryClient = useQueryClient();
-	const skipped = skippedHint(itemsCount, matchedCount, listedCount);
+	const skipped = skippedHint(itemsCount, matchedCount, listedCount, t);
 	const [selected, setSelected] = useState<TagChip[]>([]);
 	const [search, setSearch] = useState('');
 	const [name, setName] = useState('');
@@ -224,9 +231,19 @@ const RuleTagForm = ({
 					name={IconName.Lightning}
 					className="h-6 w-6 shrink-0 self-center text-body"
 				/>
-				<h3 className="text-sm font-semibold text-heading">Create a New Rule Based Tag</h3>
-				<span className="text-xs text-secondary">{taggableLabel(itemsCount)}</span>
-				<InfoHint hint={ruleHint(skipped).join(' ')} />
+				<h3 className="text-sm font-semibold text-heading">
+					{t('Create a New Rule Based Tag')}
+				</h3>
+				<span className="text-xs text-secondary">
+					{t(itemsCount === 1 ? '{count} taggable item' : '{count} taggable items', {
+						count: itemsCount,
+					})}
+				</span>
+				<InfoHint
+					hint={ruleHint(skipped)
+						.map((line) => t(line))
+						.join(' ')}
+				/>
 			</div>
 
 			<div className="space-y-4 bg-surface-system p-4">
@@ -237,16 +254,20 @@ const RuleTagForm = ({
 							className="h-6 w-6 shrink-0 text-secondary"
 						/>
 						<label htmlFor="rule-name" className="text-sm font-semibold text-heading">
-							Rule Name
+							{t('Rule Name')}
 						</label>
-						<InfoHint hint="Every item this search matches is labelled with these tags, and so is every item that matches it later." />
+						<InfoHint
+							hint={t(
+								'Every item this search matches is labelled with these tags, and so is every item that matches it later.',
+							)}
+						/>
 					</div>
 					<TextInput
 						id="rule-name"
 						type="text"
 						value={name}
 						onChange={(event) => setName(event.target.value)}
-						placeholder="Name This Rule and Save It!"
+						placeholder={t('Name This Rule and Save It!')}
 						autoFocus
 					/>
 				</div>
@@ -254,7 +275,7 @@ const RuleTagForm = ({
 				<div>
 					<p className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-heading">
 						<Icon name={IconName.Tag} className="h-6 w-6 shrink-0 text-secondary" />
-						Add Tag/s…
+						{t('Add Tag/s…')}
 					</p>
 
 					{selected.length > 0 ? (
@@ -279,8 +300,8 @@ const RuleTagForm = ({
 						<InputsSearch
 							value={search}
 							onChange={setSearch}
-							placeholder="Select or Search to Add a Tag…"
-							aria-label="Search tags"
+							placeholder={t('Select or Search to Add a Tag…')}
+							aria-label={t('Search tags')}
 							className="w-full"
 						/>
 						{/* Fixed rather than fitted: the panel hangs off its trigger, so a
@@ -298,7 +319,7 @@ const RuleTagForm = ({
 											className={`h-[26px] ${width}`}
 										/>
 									))}
-									<span className="sr-only">Loading tags</span>
+									<span className="sr-only">{t('Loading tags')}</span>
 								</div>
 							) : matches.length > 0 ? (
 								<ul className="flex flex-wrap gap-2">
@@ -326,15 +347,20 @@ const RuleTagForm = ({
 									className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-action-fill transition-colors hover:bg-action-light-hover disabled:cursor-default disabled:opacity-60 dark:text-action-text dark:hover:bg-action-light-hover"
 								>
 									<Icon name={IconName.Plus} className="h-6 w-6 shrink-0" />
-									{`${trimmedSearch} (Create Tag - Max. ${MAX_TAG_NAME_LENGTH})`}
+									{t('{name} (Create Tag - Max. {count})', {
+										name: trimmedSearch,
+										count: MAX_TAG_NAME_LENGTH,
+									})}
 								</button>
 							) : (
 								<p className="px-2 text-xs text-secondary">
-									{options.length === 0
-										? 'No tags exist yet'
-										: unselected.length === 0
-											? 'Every tag is already selected'
-											: 'No tag matches this search'}
+									{t(
+										options.length === 0
+											? 'No tags exist yet'
+											: unselected.length === 0
+												? 'Every tag is already selected'
+												: 'No tag matches this search',
+									)}
 								</p>
 							)}
 						</div>
@@ -355,7 +381,7 @@ const RuleTagForm = ({
 					className="inline-flex items-center gap-1.5 text-sm text-link no-underline transition-colors hover:text-link-hover"
 				>
 					<Icon name={IconName.Tag} className="h-6 w-6 shrink-0" />
-					Manage Rule Based Tags
+					{t('Manage Rule Based Tags')}
 				</Link>
 				<Button
 					theme={ButtonTheme.Primary}
@@ -367,7 +393,7 @@ const RuleTagForm = ({
 						void handleApply();
 					}}
 				>
-					{saving ? 'Creating…' : 'Create'}
+					{t(saving ? 'Creating…' : 'Create')}
 				</Button>
 			</div>
 		</>
@@ -407,7 +433,7 @@ export const RuleTagPopover = ({
 					iconPosition="left"
 				>
 					<Icon name={IconName.Lightning} className="h-6 w-6" />
-					Create a Ruled Tag
+					<Translated text="Create a Ruled Tag" />
 				</Button>
 			</span>
 		</Hint>
@@ -424,7 +450,7 @@ export const RuleTagPopover = ({
 					iconPosition="left"
 				>
 					<Icon name={IconName.Lightning} className="h-6 w-6" />
-					Create a Ruled Tag
+					<Translated text="Create a Ruled Tag" />
 				</Button>
 			)}
 		>

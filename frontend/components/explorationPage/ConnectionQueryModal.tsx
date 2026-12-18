@@ -14,6 +14,7 @@ import { Modal } from '@/common/modal';
 import { catalogNodeInfo } from '@/components/dataPage/catalog-node-utils';
 import { Size, ButtonTheme } from '@/enums/button';
 import { ExplorationLayer } from '@/enums/exploration';
+import { useI18n } from '@/i18n';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
 import type {
 	ExplorationDataNode,
@@ -111,6 +112,7 @@ const connectionChains = (
  * the tables themselves. Usage, frequency and last-queried are not data the app has.
  */
 export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryModalProps) => {
+	const { t } = useI18n();
 	const [state, setState] = useState<{ linkKey: string | null; index: number }>({
 		linkKey: null,
 		index: 0,
@@ -128,13 +130,13 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 			open={link != null}
 			onClose={onClose}
 			dismissible
-			ariaLabel="Connection query"
+			ariaLabel={t('Connection Query')}
 			className="w-full max-w-[1100px] overflow-hidden rounded-lg! outline-none! shadow-[0_6px_12px_var(--color-shadow-key),0_8px_24px_var(--color-shadow-ambient)]!"
 		>
 			<header className="flex items-center justify-between border-b border-[var(--color-menu-divider)] bg-surface-default px-4 py-3">
 				<div className="flex min-w-0 items-center gap-2">
 					<Icon name={IconName.SystemQuery} className="h-6 w-6 shrink-0 text-body" />
-					<h2 className="truncate text-sm font-semibold text-heading">Query</h2>
+					<h2 className="truncate text-sm font-semibold text-heading">{t('Query')}</h2>
 				</div>
 				<div className="flex items-center gap-2">
 					{queries.length > 1 && (
@@ -146,7 +148,7 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 								type="button"
 								disabled={index === 0}
 								onClick={() => setState({ linkKey, index: index - 1 })}
-								aria-label="Previous query"
+								aria-label={t('Previous query')}
 							>
 								<Icon name={IconName.ChevronLeft} className="h-6 w-6" aria-hidden />
 							</Button>
@@ -160,7 +162,7 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 								type="button"
 								disabled={index === queries.length - 1}
 								onClick={() => setState({ linkKey, index: index + 1 })}
-								aria-label="Next query"
+								aria-label={t('Next query')}
 							>
 								<Icon
 									name={IconName.ChevronRight}
@@ -176,7 +178,7 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 						iconOnly
 						type="button"
 						onClick={onClose}
-						aria-label="Close query"
+						aria-label={t('Close query')}
 					>
 						<Icon name={IconName.CloseX} className="h-6 w-6" aria-hidden />
 					</Button>
@@ -209,7 +211,7 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 				)}
 				{(link?.foreignKeys?.length ?? 0) > MAX_FOREIGN_KEY_CHAINS && (
 					// The chains above draw the first few keys; only the rest are listed.
-					<Section icon={IconName.Column} title="More Foreign Keys">
+					<Section icon={IconName.Column} title={t('More Foreign Keys')}>
 						{link?.foreignKeys?.slice(MAX_FOREIGN_KEY_CHAINS).map((key) => (
 							<p
 								key={`${key.sourceColumn}:${key.targetColumn}`}
@@ -220,7 +222,7 @@ export const ConnectionQueryModal = ({ link, tables, onClose }: ConnectionQueryM
 						))}
 					</Section>
 				)}
-				<Section icon={IconName.Table} title={`Data Objects (${tables.length})`}>
+				<Section icon={IconName.Table} title={`${t('Data Objects')} (${tables.length})`}>
 					{tables.map((table) => (
 						<div
 							key={table.id}

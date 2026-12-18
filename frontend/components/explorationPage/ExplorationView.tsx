@@ -3,6 +3,8 @@
 
 'use client';
 
+import { useI18n } from '@/i18n';
+
 import {
 	useCallback,
 	useEffect,
@@ -135,6 +137,7 @@ const LegendItem = ({
 	hidden?: boolean;
 	onToggle?: () => void;
 }) => {
+	const { t } = useI18n();
 	// "System Tags": the type colour at 20% as the fill, the tag text colour for the
 	// icon and count (light and dark values), no border. Set as variables because the
 	// colours are not static class names.
@@ -147,7 +150,7 @@ const LegendItem = ({
 		'--tag-text-dark': NODE_TYPE_TAG_TEXT_COLOR_DARK[kind],
 	} as CSSProperties;
 	return (
-		<Hint text={`${hidden ? 'Show' : 'Hide'} ${label}`}>
+		<Hint text={t(hidden ? 'Show {label}' : 'Hide {label}', { label })}>
 			<button
 				type="button"
 				onClick={onToggle}
@@ -272,6 +275,7 @@ let reloadHandled = false;
 let savedExploration: SavedExploration | null = null;
 
 export const ExplorationView = () => {
+	const { t } = useI18n();
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const semanticId = searchParams.get('semanticId');
@@ -1477,14 +1481,14 @@ export const ExplorationView = () => {
 		<main className={`relative h-full min-h-0 w-full overflow-hidden ${graphBackground}`}>
 			{graphLimitNotice ? (
 				<ExplorationAlertHeader
-					label="Graph limit:"
+					label={t('Graph limit:')}
 					text={`Only the first ${graph.nodes.length} ${graphObjectLabel} are loaded. Filters apply to those results. Select a database to load its full graph.`}
 					onDismiss={() => setGraphLimitNoticeDismissed(true)}
 				/>
 			) : (
 				attributeLimitNotice && (
 					<ExplorationAlertHeader
-						label="Limit:"
+						label={t('Limit:')}
 						text={
 							layer === ExplorationLayer.Semantic
 								? `Attributes are shown up to ${TERM_COLUMN_ATTRIBUTE_EXPAND_LIMIT} per term, so a term with more shows only the first ones. Open a term to see them all.`
@@ -1514,16 +1518,16 @@ export const ExplorationView = () => {
 								// The X on a picked name also drops that node's selection.
 								if (wasPicked && next === '') handleSelectNode(null);
 							}}
-							placeholder={
+							placeholder={t(
 								layer === ExplorationLayer.Semantic
 									? 'Search terms…'
-									: 'Search data objects…'
-							}
-							aria-label={
+									: 'Search data objects…',
+							)}
+							aria-label={t(
 								layer === ExplorationLayer.Semantic
 									? 'Search terms in exploration'
-									: 'Search data objects in exploration'
-							}
+									: 'Search data objects in exploration',
+							)}
 						/>
 						{filteredNodes.length > 0 && (
 							<ul className="absolute top-12 max-h-[calc(100dvh-8.5rem)] w-full overflow-y-auto rounded-lg bg-[var(--color-menu-surface)] py-1.5 shadow-menu">
@@ -1598,7 +1602,7 @@ export const ExplorationView = () => {
 			{!loading && error != null && (
 				<div className="flex h-full items-center justify-center px-6 text-center">
 					<div className="rounded-xl border border-error-bg bg-surface-default px-8 py-6 text-sm text-error-text shadow-lg dark:border-error-bg">
-						Couldn&apos;t load exploration: {error}
+						{t("Couldn't load exploration: {error}", { error })}
 					</div>
 				</div>
 			)}
@@ -1607,15 +1611,15 @@ export const ExplorationView = () => {
 				<EmptyState
 					variant={EmptyStateVariant.Borderless}
 					icon={IconName.Exploration}
-					title={
+					title={t(
 						layer === ExplorationLayer.Semantic
 							? selectedDatabaseId !== null
 								? 'No Terms Match This Filter'
 								: 'No Terms Created Yet'
 							: selectedDatabaseId !== null
 								? 'No Data Objects Match This Filter'
-								: 'No Data Objects Found'
-					}
+								: 'No Data Objects Found',
+					)}
 				/>
 			)}
 
@@ -1645,7 +1649,7 @@ export const ExplorationView = () => {
 					style={{ left: hoveredEdgePosition.x, top: hoveredEdgePosition.y }}
 					className="pointer-events-none absolute z-30 rounded-lg border border-divider bg-surface-default dark:bg-surface-system px-2 py-1 text-xs whitespace-nowrap text-body shadow-menu"
 				>
-					View Connection
+					{t('View Connection')}
 				</div>
 			)}
 
@@ -1712,7 +1716,7 @@ export const ExplorationView = () => {
 
 			{!loading && (
 				<div className="absolute bottom-4 right-4 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-2 rounded-lg border border-divider bg-surface-default px-3 py-2 shadow-menu">
-					<span className="text-sm text-secondary">Viewing:</span>
+					<span className="text-sm text-secondary">{t('Currently Viewing')}</span>
 					{layer === ExplorationLayer.Semantic ? (
 						<>
 							{legendKinds.map((item) => {
@@ -1722,7 +1726,7 @@ export const ExplorationView = () => {
 										key={item.kind}
 										kind={item.kind}
 										icon={item.icon}
-										label={item.label}
+										label={t(item.label)}
 										count={count}
 										hidden={hiddenKinds.has(item.kind)}
 										onToggle={() => toggleKind(item.kind)}
@@ -1742,7 +1746,7 @@ export const ExplorationView = () => {
 										key={item.type}
 										kind={dataNodeKind(item.type)}
 										icon={catalogNodeInfo[item.type].icon}
-										label={item.label}
+										label={t(item.label)}
 										count={dataLayerTableTypeCounts?.[item.type] ?? 0}
 										hidden={hiddenKinds.has(dataNodeKind(item.type))}
 										onToggle={() => toggleKind(dataNodeKind(item.type))}
@@ -1762,7 +1766,7 @@ export const ExplorationView = () => {
 											key={item.kind}
 											kind={item.kind}
 											icon={item.icon}
-											label={item.label}
+											label={t(item.label)}
 											count={count}
 											hidden={hiddenKinds.has(item.kind)}
 											onToggle={() => toggleKind(item.kind)}

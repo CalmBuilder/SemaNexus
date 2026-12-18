@@ -5,6 +5,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	Upload: '上传',
+	Uploaded: '已上传',
+	'Upload failed': '上传失败',
+	Replace: '替换',
+	'Only JSON files (up to {count})': '仅支持 JSON 文件（最多 {count} 个）',
+	'Remove {name}': '移除{name}',
+	'Tagged Date': '添加标签时间',
 	Settings: '设置',
 	Themes: '主题',
 	'Accent color': '主题颜色',

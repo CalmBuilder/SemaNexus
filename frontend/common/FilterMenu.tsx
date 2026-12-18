@@ -11,6 +11,7 @@ import { InputsSearch } from '@/common/InputsSearch';
 import { OwnerLabel } from '@/common/OwnerLabel';
 import { Popover } from '@/common/Popover';
 import { TOOLBAR_BUTTON } from '@/common/SortMenu';
+import { Translated, useI18n } from '@/i18n';
 import type { Owner } from '@/types/owners';
 
 /** One choice in a filter group. */
@@ -72,6 +73,7 @@ export const FilterDropdown = ({
 	searchable?: boolean;
 	allLabel?: string;
 }) => {
+	const { t } = useI18n();
 	const [query, setQuery] = useState('');
 	// Stays visible while a query is applied, so a list that shrinks under it can still be cleared.
 	const searchable = forceSearchable || options.length > SEARCH_THRESHOLD || query !== '';
@@ -82,14 +84,14 @@ export const FilterDropdown = ({
 			{searchable && (
 				<>
 					<div className="flex items-start justify-between py-1.5 pr-4 pl-4 text-sm">
-						<span className="text-secondary">Filter By</span>
+						<span className="text-secondary">{t('Filter By')}</span>
 						{!single && selected.length > 0 && (
 							<button
 								type="button"
 								onClick={() => onChange([])}
 								className={LINK_BUTTON}
 							>
-								Deselect All
+								{t('Deselect All')}
 							</button>
 						)}
 					</div>
@@ -97,7 +99,7 @@ export const FilterDropdown = ({
 						borderless
 						value={query}
 						onChange={setQuery}
-						aria-label="Search filter options"
+						aria-label={t('Search filter options')}
 						className="mb-1.5 w-full"
 					/>
 				</>
@@ -112,7 +114,7 @@ export const FilterDropdown = ({
 				)}
 				{shown.length === 0 ? (
 					<p className="py-1.5 pl-4 text-sm text-secondary">
-						{options.length === 0 ? 'Nothing to filter by' : 'No matches'}
+						{t(options.length === 0 ? 'Nothing to filter by' : 'No matches')}
 					</p>
 				) : (
 					shown.map((option) => (
@@ -169,7 +171,7 @@ export const FilterPill = ({ isOpen, filtered }: { isOpen: boolean; filtered: bo
 				: 'border-action text-action-text group-hover:border-transparent group-hover:bg-[var(--color-action-button-hover)] group-hover:text-on-button'
 		}`}
 	>
-		{filtered ? 'Filtered' : 'All'}
+		<Translated text={filtered ? 'Filtered' : 'All'} />
 		<Icon
 			name={IconName.ChevronDown}
 			className={`h-6 w-6 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -184,6 +186,7 @@ export const FilterPill = ({ isOpen, filtered }: { isOpen: boolean; filtered: bo
  * filters the same way.
  */
 export const FilterMenu = ({ groups, selected, onChange, onReset }: FilterMenuProps) => {
+	const { t } = useI18n();
 	const [expanded, setExpanded] = useState<string | null>(null);
 	const active = groups.some((group) => (selected[group.key] ?? []).length > 0);
 
@@ -197,7 +200,7 @@ export const FilterMenu = ({ groups, selected, onChange, onReset }: FilterMenuPr
 				<button
 					type="button"
 					onClick={toggle}
-					aria-label="Filter"
+					aria-label={t('Filter')}
 					aria-haspopup="dialog"
 					aria-expanded={open}
 					className={`inline-flex items-center justify-center transition-colors ${TOOLBAR_BUTTON}`}
@@ -214,7 +217,7 @@ export const FilterMenu = ({ groups, selected, onChange, onReset }: FilterMenuPr
 			{() => (
 				<div>
 					<div className="flex h-7 items-center justify-between pr-4 pl-4 text-sm">
-						<span className="text-secondary">Filter By</span>
+						<span className="text-secondary">{t('Filter By')}</span>
 						{active && (
 							<button
 								type="button"
@@ -224,7 +227,7 @@ export const FilterMenu = ({ groups, selected, onChange, onReset }: FilterMenuPr
 								}}
 								className={LINK_BUTTON}
 							>
-								Reset
+								{t('Reset')}
 							</button>
 						)}
 					</div>

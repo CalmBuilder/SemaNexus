@@ -18,6 +18,7 @@ import { getTableType } from '@/components/dataPage/get-table-type';
 import type { AttributeColumnRef } from '@/types/terms';
 import { SearchObjectType } from '@/enums/search';
 import { TagItemType } from '@/enums/tags';
+import { Translated, useI18n } from '@/i18n';
 import { catalogPathFromFocusId } from '@/lib/data/data-catalog-path';
 import { findOwner } from '@/lib/owners';
 import { ownerQueries } from '@/lib/queries/owners';
@@ -196,7 +197,9 @@ export const AttributeBody = ({ item }: { item: GlobalSearchItem }) => {
 						))}
 					</div>
 				) : (
-					<p className="text-secondary">None</p>
+					<p className="text-secondary">
+						<Translated text="None" />
+					</p>
 				)}
 			</Card>
 			<OwnerCard
@@ -379,6 +382,7 @@ export const AnalysisBody = ({ item }: { item: GlobalSearchItem }) => {
 
 /** A table or view: its description, owner, tags, counts, related terms and fields. */
 export const TableBody = ({ item }: { item: GlobalSearchItem }) => {
+	const { t } = useI18n();
 	const owners = useQuery(ownerQueries.all());
 	const schemaId = crumbOf(item, 'Schema')?.id ?? null;
 	const databaseName = crumbOf(item, 'Database')?.name;
@@ -436,7 +440,11 @@ export const TableBody = ({ item }: { item: GlobalSearchItem }) => {
 				icon={IconName.Info}
 				title="Information"
 				rows={[
-					{ icon: tableInfo.icon, label: 'Type', value: tableInfo.title },
+					{
+						icon: tableInfo.icon,
+						label: 'Type',
+						value: <Translated text={tableInfo.title} />,
+					},
 					{
 						icon: IconName.Schema,
 						label: 'Schema',
@@ -485,7 +493,7 @@ export const TableBody = ({ item }: { item: GlobalSearchItem }) => {
 				title={
 					columns.isLoading
 						? 'Fields'
-						: `Fields (${detail?.columns_count ?? fields.length})`
+						: t('Fields ({count})', { count: detail?.columns_count ?? fields.length })
 				}
 				loading={columns.isLoading}
 				rows={fields}
@@ -621,6 +629,7 @@ export const ColumnBody = ({ item }: { item: GlobalSearchItem }) => {
 
 /** A tag: when it was made and changed, and everything it labels. */
 export const TagBody = ({ item }: { item: GlobalSearchItem }) => {
+	const { t } = useI18n();
 	const tag = useQuery({
 		queryKey: ['quick-view', 'tag', item.id] as const,
 		queryFn: async () => unwrap(await tagsApi.getById(item.id)),
@@ -665,8 +674,11 @@ export const TagBody = ({ item }: { item: GlobalSearchItem }) => {
 					targets.isLoading
 						? 'Fields'
 						: targetTotal > fields.length
-							? `Fields (${fields.length} of ${targetTotal})`
-							: `Fields (${fields.length})`
+							? t('Fields ({count} of {total})', {
+									count: fields.length,
+									total: targetTotal,
+								})
+							: t('Fields ({count})', { count: fields.length })
 				}
 				rows={fields}
 				showTags={false}

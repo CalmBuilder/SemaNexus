@@ -3,6 +3,8 @@
 
 'use client';
 
+import { Translated, useI18n } from '@/i18n';
+
 import { CertificationFileIcon, type CertificationIconFile } from '@/common/CertificationBadge';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -144,7 +146,9 @@ const FilterRow = ({ icon, title, changed, children }: FilterRowProps) => (
 	<div className="col-span-2 grid min-h-11 grid-cols-subgrid items-center gap-x-2 px-4 py-1">
 		<span className="flex min-w-0 items-center gap-1.5">
 			<Icon name={icon} className="h-6 w-6 shrink-0 text-secondary" />
-			<span className="truncate text-sm text-body">{title}</span>
+			<span className="truncate text-sm text-body">
+				<Translated text={title} />
+			</span>
 			{changed && (
 				<span
 					className="h-1.5 w-1.5 shrink-0 self-start rounded-full bg-error"
@@ -174,7 +178,9 @@ const FilterSection = ({ title, children }: { title: string; children: ReactNode
 				aria-expanded={open}
 				className="group col-span-2 flex w-full cursor-pointer items-center justify-between px-4 py-2 text-sm text-secondary transition-colors hover:bg-action-light-hover hover:text-action-text focus-visible:bg-action-light-hover focus-visible:text-action-text focus-visible:outline-none"
 			>
-				<span>{title}</span>
+				<span>
+					<Translated text={title} />
+				</span>
 				<Icon
 					name={IconName.ArrowDownFull}
 					className={`h-6 w-6 shrink-0 text-secondary transition-colors group-hover:text-action-text group-focus-visible:text-action-text ${open ? '' : '-rotate-90'}`}
@@ -244,7 +250,9 @@ const ObjectOption = ({ type, checked, onToggle }: ObjectOptionProps) => (
 		<input type="checkbox" checked={checked} onChange={onToggle} className="sr-only" />
 		<span className="flex min-w-0 items-center gap-1">
 			<Icon name={OBJECT_FILTER_ICON[type]} className="h-6 w-6 shrink-0" aria-hidden />
-			<span className="truncate">{SEARCH_TYPE_TAB_LABEL[type]}</span>
+			<span className="truncate">
+				<Translated text={SEARCH_TYPE_TAB_LABEL[type]} />
+			</span>
 		</span>
 		{checked && <Icon name={IconName.Checked} className="h-6 w-6 shrink-0" aria-hidden />}
 	</label>
@@ -271,6 +279,7 @@ const ObjectsFilter = ({
 	onChange: (selected: SearchObjectType[] | null) => void;
 	types: readonly SearchObjectType[];
 }) => {
+	const { t } = useI18n();
 	const effective = selected ?? types;
 	const allSelected = selected === null;
 	const groups = OBJECT_FILTER_GROUPS.map((group) => ({
@@ -301,9 +310,9 @@ const ObjectsFilter = ({
 					theme={SelectButtonTheme.SelectField}
 					onClick={toggle}
 					aria-expanded={open}
-					aria-label="Filter by object type"
+					aria-label={t('Filter by object type')}
 				>
-					<span className="truncate">{selectionSummary(selected)}</span>
+					<span className="truncate">{selectionSummary(selected, t)}</span>
 					<Icon
 						name={IconName.ChevronRight}
 						className="h-6 w-6 shrink-0 rotate-90 text-secondary transition-colors group-hover:text-action-dark-hover"
@@ -321,9 +330,9 @@ const ObjectsFilter = ({
 						<div className="h-px bg-(--color-menu-divider)" />
 					</div>
 					{groups.map((group) => (
-						<div key={group.title} role="group" aria-label={group.title}>
+						<div key={group.title} role="group" aria-label={t(group.title)}>
 							<p className="py-1.5 pl-4 text-xs leading-[18px] text-secondary">
-								{group.title}
+								{t(group.title)}
 							</p>
 							{group.types.map((type) => (
 								<ObjectOption
@@ -385,6 +394,7 @@ const TagsFilter = ({
 	selected: string[] | null;
 	onChange: (selected: string[] | null) => void;
 }) => {
+	const { t } = useI18n();
 	const [search, setSearch] = useState('');
 	// The vocabulary the rest of the app already holds — the layout prefetches
 	// it, so this panel usually opens on the tags rather than on "Loading".
@@ -399,7 +409,7 @@ const TagsFilter = ({
 	const matches = options.filter((tag) => tag.name.toLowerCase().includes(query));
 	// Searchable like the tags are, so the option can be reached by typing
 	// rather than only by scrolling past a long vocabulary to the top.
-	const untaggedMatches = ready && (query === '' || '(blanks)'.includes(query));
+	const untaggedMatches = ready && (query === '' || t('(Blanks)').toLowerCase().includes(query));
 	// A failed read and a pending one each leave the list empty for a reason
 	// worth naming, and neither is "no tag matches this search".
 	const emptyMessage =
@@ -432,7 +442,7 @@ const TagsFilter = ({
 	// Named by count rather than by name: tag names run to 25 characters and
 	// the field is one column of a narrow panel, so a single name would be
 	// truncated to nothing recognisable and two would not fit at all.
-	const summary = selectionSummary(selected);
+	const summary = selectionSummary(selected, t);
 
 	return (
 		<Popover
@@ -444,7 +454,7 @@ const TagsFilter = ({
 					theme={SelectButtonTheme.SelectField}
 					onClick={togglePanel}
 					aria-expanded={open}
-					aria-label="Filter by tag"
+					aria-label={t('Filter by tag')}
 				>
 					<span className="truncate">{summary}</span>
 					<Icon
@@ -460,19 +470,19 @@ const TagsFilter = ({
 						borderless
 						value={search}
 						onChange={setSearch}
-						placeholder="Search tags…"
-						aria-label="Search tags"
+						placeholder={t('Search tags…')}
+						aria-label={t('Search tags')}
 						className="mb-1.5 w-full"
 					/>
 					<MenuAllRow
-						label="All Tags"
+						label={t('All Tags')}
 						active={allSelected}
 						onClick={() => onChange(null)}
 					/>
 					<div className="max-h-56 overflow-y-auto [scrollbar-gutter:stable]">
 						{untaggedMatches && (
 							<TagOption
-								label="(Blanks)"
+								label={t('(Blanks)')}
 								checked={effective.includes(UNTAGGED_TAG_FILTER)}
 								onToggle={() => toggle(UNTAGGED_TAG_FILTER)}
 							/>
@@ -487,7 +497,7 @@ const TagsFilter = ({
 								/>
 							))}
 						{emptyMessage !== null && (
-							<p className="px-2 py-1.5 text-xs text-secondary">{emptyMessage}</p>
+							<p className="px-2 py-1.5 text-xs text-secondary">{t(emptyMessage)}</p>
 						)}
 					</div>
 				</div>
@@ -602,6 +612,7 @@ export const DiscoveryFiltersPanel = ({
 	dirty,
 	hiddenTypes = [],
 }: DiscoveryFiltersPanelProps) => {
+	const { t } = useI18n();
 	const changedCount = changedDiscoveryFilterCount(filters);
 	const types = SEARCH_TYPE_TAB_ORDER.filter((type) => !hiddenTypes.includes(type));
 
@@ -612,7 +623,7 @@ export const DiscoveryFiltersPanel = ({
 			    defaults and searches at once, as it always has. */}
 			<div className="flex h-[60px] shrink-0 items-center justify-between gap-3 border-b border-divider px-4">
 				<span className="flex items-center gap-1.5">
-					<span className="text-base font-semibold text-heading">Filters</span>
+					<span className="text-base font-semibold text-heading">{t('Filters')}</span>
 					<Icon name={IconName.Filter} className="h-6 w-6 text-body" />
 				</span>
 				{changedCount > 0 && (
@@ -621,7 +632,12 @@ export const DiscoveryFiltersPanel = ({
 						onClick={onReset}
 						className="cursor-pointer truncate text-xs text-link transition-colors hover:text-link-hover focus-visible:text-link-hover focus-visible:outline-none"
 					>
-						Reset All ({changedCount} {changedCount === 1 ? 'filter' : 'filters'})
+						{t(
+							changedCount === 1
+								? 'Reset All ({count} filter)'
+								: 'Reset All ({count} filters)',
+							{ count: changedCount },
+						)}
 					</button>
 				)}
 			</div>
@@ -687,7 +703,7 @@ export const DiscoveryFiltersPanel = ({
 						<Checkbox
 							checked={filters.tagNames}
 							onChange={(tagNames) => onChange({ ...filters, tagNames })}
-							aria-label="Search in tags"
+							aria-label={t('Search In Tags')}
 						/>
 					</FilterRow>
 					<FilterRow
@@ -698,7 +714,7 @@ export const DiscoveryFiltersPanel = ({
 						<Checkbox
 							checked={filters.description}
 							onChange={(description) => onChange({ ...filters, description })}
-							aria-label="Search in description"
+							aria-label={t('Search In Description')}
 						/>
 					</FilterRow>
 				</FilterSection>
@@ -718,7 +734,10 @@ export const DiscoveryFiltersPanel = ({
 							label="Data types"
 							selected={filters.dataTypes}
 							onChange={(dataTypes) => onChange({ ...filters, dataTypes })}
-							options={DATA_TYPE_OPTIONS}
+							options={DATA_TYPE_OPTIONS.map((option) => ({
+								...option,
+								label: t(option.label),
+							}))}
 							emptyText="No data types"
 							panelClassName="w-[185px] py-1.5"
 						/>
@@ -745,7 +764,10 @@ export const DiscoveryFiltersPanel = ({
 							label="Certification"
 							selected={filters.certification}
 							onChange={(certification) => onChange({ ...filters, certification })}
-							options={CERTIFICATION_OPTIONS}
+							options={CERTIFICATION_OPTIONS.map((option) => ({
+								...option,
+								label: t(option.label),
+							}))}
 							allLabel="All Status"
 							emptyText="No statuses"
 							panelClassName="w-[197px] overflow-hidden !border-0 !shadow-menu py-1.5"
@@ -775,7 +797,7 @@ export const DiscoveryFiltersPanel = ({
 					onClick={onApply}
 					disabled={!dirty}
 				>
-					Apply Filters
+					{t('Apply Filters')}
 				</Button>
 			</div>
 		</div>

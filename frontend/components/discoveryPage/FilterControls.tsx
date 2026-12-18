@@ -15,14 +15,18 @@ import { Popover } from '@/common/Popover';
 import { Radio } from '@/common/Radio';
 import { ButtonTheme, SelectButtonTheme, Size } from '@/enums/button';
 import { PopoverAlign } from '@/enums/popover';
+import { Translated, useI18n } from '@/i18n';
 import type { CountFilter, CountFilterOp } from '@/types/search';
 import { FilterMenuHeader } from './FilterMenuHeader';
 
 /** What the closed select field says about a list selection. */
-export const selectionSummary = (selected: string[] | null): string => {
-	if (selected === null) return 'All';
-	if (selected.length === 0) return 'None';
-	return `Selected (${selected.length})`;
+export const selectionSummary = (
+	selected: string[] | null,
+	t: ReturnType<typeof useI18n>['t'],
+): string => {
+	if (selected === null) return t('All');
+	if (selected.length === 0) return t('None');
+	return t('Selected ({count})', { count: selected.length });
 };
 
 /** The select field every filter shows: its summary, and the chevron. */
@@ -36,20 +40,23 @@ const SelectField = ({
 	open: boolean;
 	onClick: (e: React.MouseEvent) => void;
 	label: string;
-}) => (
-	<SelectButton
-		theme={SelectButtonTheme.SelectField}
-		onClick={onClick}
-		aria-expanded={open}
-		aria-label={label}
-	>
-		<span className="truncate">{summary}</span>
-		<Icon
-			name={IconName.ChevronRight}
-			className="h-6 w-6 shrink-0 rotate-90 text-secondary transition-colors group-hover:text-action-dark-hover"
-		/>
-	</SelectButton>
-);
+}) => {
+	const { t } = useI18n();
+	return (
+		<SelectButton
+			theme={SelectButtonTheme.SelectField}
+			onClick={onClick}
+			aria-expanded={open}
+			aria-label={t('Filter by {label}', { label: t(label.toLowerCase()) })}
+		>
+			<span className="truncate">{t(summary)}</span>
+			<Icon
+				name={IconName.ChevronRight}
+				className="h-6 w-6 shrink-0 rotate-90 text-secondary transition-colors group-hover:text-action-dark-hover"
+			/>
+		</SelectButton>
+	);
+};
 
 export type MultiOption = {
 	value: string;
@@ -101,6 +108,7 @@ export const MultiSelectFilter = ({
 	panelClassName = 'w-[220px] py-1.5',
 	allLabel,
 }: MultiSelectFilterProps) => {
+	const { t } = useI18n();
 	const [search, setSearch] = useState('');
 	const ready = status === 'ready';
 	const query = search.trim().toLowerCase();
@@ -119,13 +127,13 @@ export const MultiSelectFilter = ({
 
 	const emptyMessage =
 		status === 'error'
-			? `Could not load ${label.toLowerCase()}`
+			? t('Could not load {label}', { label: t(label.toLowerCase()) })
 			: status === 'loading'
-				? `Loading ${label.toLowerCase()}…`
+				? t('Loading {label}…', { label: t(label.toLowerCase()) })
 				: options.length === 0
-					? emptyText
+					? t(emptyText)
 					: matches.length === 0
-						? 'Nothing matches this search'
+						? t('Nothing matches this search')
 						: null;
 
 	return (
@@ -135,10 +143,10 @@ export const MultiSelectFilter = ({
 			panelClassName={panelClassName}
 			trigger={({ open, toggle: togglePanel }) => (
 				<SelectField
-					summary={selectionSummary(selected)}
+					summary={selectionSummary(selected, t)}
 					open={open}
 					onClick={togglePanel}
-					label={`Filter by ${label.toLowerCase()}`}
+					label={label}
 				/>
 			)}
 		>
@@ -158,14 +166,14 @@ export const MultiSelectFilter = ({
 							borderless
 							value={search}
 							onChange={setSearch}
-							placeholder={searchPlaceholder}
-							aria-label={searchPlaceholder}
+							placeholder={t(searchPlaceholder)}
+							aria-label={t(searchPlaceholder)}
 							className="mb-1.5 w-full"
 						/>
 					)}
 					{allLabel !== undefined && (
 						<MenuAllRow
-							label={allLabel}
+							label={t(allLabel)}
 							active={selected === null}
 							onClick={() => onChange(null)}
 						/>
@@ -248,7 +256,7 @@ export const SingleSelectFilter = <T extends string>({
 				summary={options.find((option) => option.value === value)?.label ?? ''}
 				open={open}
 				onClick={toggle}
-				label={`Filter by ${label.toLowerCase()}`}
+				label={label}
 			/>
 		)}
 	>
@@ -272,7 +280,7 @@ export const SingleSelectFilter = <T extends string>({
 									: 'text-body hover:bg-action-light-hover hover:text-action-text focus-visible:bg-action-light-hover focus-visible:text-action-text'
 							}`}
 						>
-							{option.label}
+							<Translated text={option.label} />
 						</button>
 					);
 				})}
@@ -312,6 +320,7 @@ const CountMenu = ({
 	onApply: (value: CountFilter | null) => void;
 	close: () => void;
 }) => {
+	const { t } = useI18n();
 	// Edited as a draft and committed by Apply, as the design's footer has it:
 	// picking an operator or typing a value changes nothing until then.
 	const [op, setOp] = useState<CountFilterOp | null>(value?.op ?? null);
@@ -345,9 +354,9 @@ const CountMenu = ({
 				name="count-op"
 				checked={op === option}
 				onChange={() => setOp(option)}
-				aria-label={text}
+				aria-label={t(text)}
 			/>
-			<span>{text}</span>
+			<span>{t(text)}</span>
 		</label>
 	);
 	const divider = (
@@ -364,12 +373,12 @@ const CountMenu = ({
 				<div key={option.op}>{radio(option.op, option.label)}</div>
 			))}
 			{divider}
-			<p className="py-1.5 pl-4 text-sm leading-5 text-secondary">Enter Values</p>
+			<p className="py-1.5 pl-4 text-sm leading-5 text-secondary">{t('Enter Values')}</p>
 			<div className="flex items-center gap-2 px-4 pb-1.5">
 				<TextInput
 					inputMode="numeric"
-					placeholder="Value"
-					aria-label={needsTo ? 'From value' : 'Value'}
+					placeholder={t('Value')}
+					aria-label={t(needsTo ? 'From value' : 'Value')}
 					value={from}
 					disabled={op === null}
 					error={from !== '' && fromNumber === null}
@@ -381,8 +390,8 @@ const CountMenu = ({
 						<span className="text-base text-secondary">-</span>
 						<TextInput
 							inputMode="numeric"
-							placeholder="Value"
-							aria-label="To value"
+							placeholder={t('Value')}
+							aria-label={t('To value')}
 							value={to}
 							error={to !== '' && toNumber === null}
 							onChange={(e) => setTo(e.target.value)}
@@ -394,7 +403,7 @@ const CountMenu = ({
 			{divider}
 			<div className="flex items-center justify-end gap-[5px] px-4 py-2">
 				<Button theme={ButtonTheme.Outline} size={Size.SMALL} onClick={close}>
-					Cancel
+					{t('Cancel')}
 				</Button>
 				<Button
 					theme={ButtonTheme.Primary}
@@ -402,7 +411,7 @@ const CountMenu = ({
 					onClick={apply}
 					disabled={!valid}
 				>
-					Apply
+					{t('Apply')}
 				</Button>
 			</div>
 		</div>
@@ -427,12 +436,7 @@ export const CountFilterField = ({
 		align={PopoverAlign.Right}
 		panelClassName="w-[280px] py-1.5"
 		trigger={({ open, toggle }) => (
-			<SelectField
-				summary={countSummary(value)}
-				open={open}
-				onClick={toggle}
-				label={`Filter by ${label.toLowerCase()}`}
-			/>
+			<SelectField summary={countSummary(value)} open={open} onClick={toggle} label={label} />
 		)}
 	>
 		{({ close }) => <CountMenu value={value} onApply={onChange} close={close} />}

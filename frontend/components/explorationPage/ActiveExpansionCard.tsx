@@ -3,6 +3,8 @@
 
 'use client';
 
+import { useI18n } from '@/i18n';
+
 import { Button } from '@/common/Button';
 import { Size, ButtonTheme } from '@/enums/button';
 import { EmptyState } from '@/common/EmptyState';
@@ -150,22 +152,23 @@ const PathChain = ({ hops }: { hops: ExplorationLinkPathHopDto[] }) => {
  * comment) case where they genuinely share no traceable path.
  */
 const ConnectionDetails = ({ hops }: { hops: ExplorationLinkPathHopDto[] | null | undefined }) => {
+	const { t } = useI18n();
 	if (hops == null) {
-		return <p className="text-sm text-secondary">Loading connection…</p>;
+		return <p className="text-sm text-secondary">{t('Loading connection…')}</p>;
 	}
 	if (hops.length === 0) {
 		return (
 			<EmptyState
 				variant={EmptyStateVariant.Inline}
 				icon={IconName.Link}
-				title="No Connection Found"
-				description="These terms no longer share a common table."
+				title={t('No Connection Found')}
+				description={t('These terms no longer share a common table.')}
 			/>
 		);
 	}
 	return (
 		<div className="flex flex-col gap-1.5">
-			<p className="text-sm text-secondary">Details</p>
+			<p className="text-sm text-secondary">{t('Details')}</p>
 			<PathChain hops={hops} />
 		</div>
 	);
@@ -284,8 +287,14 @@ type ActiveExpansionCardProps = {
  * instead of a single row for the raw composite `id`, and skips the "View"
  * button entirely since it doesn't name a single entity to view.
  */
-export const ActiveExpansionCard = ({ node, onClose, onView, onOpen }: ActiveExpansionCardProps) =>
-	node.kind === 'columnAttribute' || node.kind === 'sqlAttribute' ? (
+export const ActiveExpansionCard = ({
+	node,
+	onClose,
+	onView,
+	onOpen,
+}: ActiveExpansionCardProps) => {
+	const { t } = useI18n();
+	return node.kind === 'columnAttribute' || node.kind === 'sqlAttribute' ? (
 		// Attributes are presented like Terms: the bottom info window.
 		<NodeInfoCard
 			heading={TYPE_LABEL[node.kind]}
@@ -316,9 +325,11 @@ export const ActiveExpansionCard = ({ node, onClose, onView, onOpen }: ActiveExp
 					iconPosition="right"
 					onClick={onView}
 				>
-					{node.viewHref.startsWith('/terms')
-						? 'View Attribute'
-						: TYPE_VIEW_LABEL[node.kind]}
+					{t(
+						node.viewHref.startsWith('/terms')
+							? 'View Attribute'
+							: TYPE_VIEW_LABEL[node.kind],
+					)}
 					<Icon name={IconName.GoToLink} className="h-6 w-6" aria-hidden />
 				</Button>
 			}
@@ -327,7 +338,7 @@ export const ActiveExpansionCard = ({ node, onClose, onView, onOpen }: ActiveExp
 		<section className="absolute right-4 top-20 bottom-28 z-20 flex w-[380px] flex-col overflow-hidden rounded-lg border border-divider bg-surface-default dark:bg-surface-system shadow-xl">
 			<header className="flex shrink-0 items-center justify-between border-b border-divider px-4 py-2.5">
 				<p className="text-sm font-semibold text-body">
-					Showing info on this {TYPE_LABEL[node.kind]}
+					{t('Showing info on this {type}', { type: t(TYPE_LABEL[node.kind]) })}
 				</p>
 				<Button
 					theme={ButtonTheme.IconNeutral}
@@ -335,7 +346,7 @@ export const ActiveExpansionCard = ({ node, onClose, onView, onOpen }: ActiveExp
 					iconOnly
 					type="button"
 					onClick={onClose}
-					aria-label={`Close ${TYPE_LABEL[node.kind].toLowerCase()} details`}
+					aria-label={t('Close {type} details', { type: t(TYPE_LABEL[node.kind]) })}
 				>
 					<Icon name={IconName.Close} className="h-6 w-6" />
 				</Button>
@@ -403,3 +414,4 @@ export const ActiveExpansionCard = ({ node, onClose, onView, onOpen }: ActiveExp
 			</div>
 		</section>
 	);
+};

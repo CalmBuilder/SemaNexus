@@ -259,7 +259,7 @@ export const FileManagementView = () => {
 								iconOnly
 								type="button"
 								onClick={toggle}
-								aria-label={`Actions for ${upload.file_name}`}
+								aria-label={t('Actions for {name}', { name: upload.file_name })}
 							>
 								<Icon name={IconName.DotsVertical} className="h-6 w-6" />
 							</Button>
@@ -333,7 +333,7 @@ export const FileManagementView = () => {
 				<div className="flex items-center gap-3">
 					<Icon name={IconName.File} className="h-6 w-6 shrink-0 text-body" />
 					<Text as="h1" variant={TextVariant.PageTitle}>
-						File Management
+						{t('File Management')}
 					</Text>
 				</div>
 
@@ -352,8 +352,8 @@ export const FileManagementView = () => {
 						groups={[
 							{
 								key: 'status',
-								label: 'Status',
-								options: statuses.map((value) => ({ value, label: value })),
+								label: t('Status'),
+								options: statuses.map((value) => ({ value, label: t(value) })),
 							},
 						]}
 						selected={filter}

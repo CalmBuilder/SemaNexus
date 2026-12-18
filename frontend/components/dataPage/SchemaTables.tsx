@@ -154,7 +154,9 @@ const TableCard = ({ href, table, owners, blockNavigation = false }: TableCardPr
 				</span>
 				<CertificationBadge status={certificationOf(table)} iconOnly focusable={false} />
 				<span className="sr-only">
-					{table.description_certified === true ? 'Certified' : 'Not certified'}
+					<Translated
+						text={table.description_certified === true ? 'Certified' : 'Not certified'}
+					/>
 				</span>
 			</div>
 			<div className="flex flex-wrap items-center gap-3">
@@ -202,7 +204,11 @@ const TableEditCard = ({ table, owners, draft, onChange, disabled }: TableEditCa
 					</span>
 					<CertificationBadge status={certificationOf(table)} iconOnly decorative />
 					<span className="sr-only">
-						{table.description_certified === true ? 'Certified' : 'Not certified'}
+						<Translated
+							text={
+								table.description_certified === true ? 'Certified' : 'Not certified'
+							}
+						/>
 					</span>
 				</div>
 				<div className="flex flex-wrap items-center gap-3">
@@ -341,9 +347,13 @@ const TableList = ({ databaseId, schemaId, tables, owners, edit }: TableListProp
 									decorative
 								/>
 								<span className="sr-only">
-									{table.description_certified === true
-										? 'Certified'
-										: 'Not certified'}
+									<Translated
+										text={
+											table.description_certified === true
+												? 'Certified'
+												: 'Not certified'
+										}
+									/>
 								</span>
 							</div>
 						</td>
