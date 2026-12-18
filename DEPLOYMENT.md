@@ -6,88 +6,192 @@
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Deploying SemaNexus on Kubernetes
+# SemaNexus v0.3.0 部署与使用指南
 
-[中文](#中文部署说明) · [English](#released-artifacts)
+[四个制品](#四个制品) · [单机安装](#单机安装) · [集群安装](#集群安装) · [首次使用](#首次使用) · [接入智能体](#接入智能体) · [排错](#排错) · [English](#english)
 
-## 中文部署说明
+## 四个制品
 
-本仓库的 Helm Chart 位于 `helm/semanexus`。部署前请先构建本仓库镜像，将其放到 Kubernetes 集群可访问的镜像仓库，并在本地 Chart 中填写镜像地址和版本。
+**第一次试用，只有一台电脑或服务器**，选择 [Docker Compose](#单机安装)。**已有 Kubernetes 集群**，选择 [Helm](#集群安装)。两种方式任选其一，都能从浏览器使用问数功能。如果已经能登录 SemaNexus，只想让智能体访问它，直接看 [MCP](#接入智能体)。
 
-1. 在项目根目录构建后端和前端镜像。以下命令使用本机架构；发布和镜像仓库登录选项可通过 `make help` 查看。
+| 发布的制品 | 做什么 | 怎样用 |
+| --- | --- | --- |
+| `semanexus-server` | 后端负责语义管理和问数，接入服务读取数据结构。二者使用同一镜像，分别监听 3001、3002。数据库迁移也使用这份镜像。 | Compose 或 Helm 分别启动这些任务。只启动一个 server 容器无法打开网页。 |
+| `semanexus-web` | 提供登录、数据源管理、语义编译和问数页面，负责将请求送到后端。还包含前端数据库迁移脚本。 | 安装后用浏览器打开 3000 端口。用户和智能体登录都需要它。 |
+| `semanexus-mcp` | 可选的只读访问服务，让支持 MCP 的智能体在登录授权后查询数据。 | 单独运行，客户端连接 `/mcp`。仅使用网页时可以跳过。 |
+| `charts/semanexus` | Helm 安装包，告诉 Kubernetes 怎样创建数据库、迁移任务、后端、数据接入和前端。 | 用 `helm install` 安装。包里已写好正式镜像地址，不包含 MCP 服务。 |
 
-   ```bash
-   make build TAG=0.3.0
-   ```
-
-   将构建的后端镜像和前端镜像推送到集群可以拉取的仓库。数据接入服务与后端使用同一镜像。
-
-2. 用编辑器创建仅自己可读取的配置文件，例如 `semanexus-values.yaml`。请将地址、版本和密码替换成实际值，并将此配置存放在仓库外。可在界面添加数据连接，也可填写 `connectionStrings`。将 `appUrl` 设为用户实际访问的完整源地址。
-
-   ```yaml
-   defaultModelsApiKey: "替换为模型服务密钥"
-   postgresPassword: "替换为数据库密码"
-   adminEmail: "替换为管理员邮箱"
-   adminPassword: "替换为管理员密码"
-   appUrl: "http://localhost:3000"
-   backend:
-     image:
-       repository: "registry.example.com/your-team/semanexus/server"
-       tag: "your-version"
-   ingestion:
-     image:
-       repository: "registry.example.com/your-team/semanexus/server"
-       tag: "your-version"
-   frontend:
-     image:
-       repository: "registry.example.com/your-team/semanexus/web"
-       tag: "your-version"
-   ```
-
-   ```bash
-   chmod 600 semanexus-values.yaml
-   ```
-
-3. 安装本地 Chart 并查看安装状态。
-
-   ```bash
-   helm install semanexus ./helm/semanexus -f semanexus-values.yaml
-   helm list
-   ```
-
-   升级已有实例前，请保留原 release 名称、数据库用户名和数据库名。读取现有 PostgreSQL StatefulSet 的 `app.kubernetes.io/name` 选择器，并在 values 文件中设置相同的 `nameOverride`；如果旧前端仍使用旧后端 Service 地址，先将该名称填入 `backend.compatibilityServiceName`，待前端完成切换后再移除。使用 Vault 的旧实例需在升级前显式设置原有 `vaultKvMount` 和 `vaultAuthMount`（本地部署对应 `VAULT_KV_MOUNT` 和 `VAULT_AUTH_MOUNT`）；新环境默认分别为 `semanexus` 和 `approle`，改动挂载路径不会迁移已有密钥；确实完成迁移后才能设置 `vaultAllowMountChange=true`。Chart 会检查已存在的 PostgreSQL 选择器和托管 Secret 中的数据库身份，发现不一致时停止。
-
-   已部署的实例使用原 release 名称执行 `helm upgrade`。管理员邮箱和密码是必填项，安装时会创建首位管理员。完整选项见 [values.yaml](./helm/semanexus/values.yaml)。Chart 还会运行后端 Alembic 迁移和前端 Prisma 结构同步。升级旧数据库前应备份并检查数据；若旧版 `frontend.conversation_analytics` 表缺少 `user_id` 列，前端脚本会清空该表的旧统计记录，不会因此清空会话表。如需本机端口转发，可运行以下命令。
-
-   ```bash
-   kubectl port-forward svc/frontend 3000:3000
-   ```
-
-前端和 pgAdmin 的服务默认使用集群内地址。直接在本机使用时，按前文的端口转发命令访问。需要通过节点 IP 访问时，可设置 `frontend.service.type=NodePort`，并把 `appUrl` 设置成浏览器实际访问的完整地址。
-
-然后打开 <http://localhost:3000>。如果使用远程域名、镜像拉取凭据或独立身份服务，请同时按实际环境设置相关 Chart 选项。
-
-## English deployment guide
-
-Build the backend and frontend images from this checkout, then place them in a
-registry accessible to the cluster. The ingestion service uses the backend
-image. For a local build with the chart's default image tag:
+[正式版 v0.3.0](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.0) 的三个应用镜像均提供 Linux AMD64 和 ARM64 版本。**镜像使用 `0.3.0`，Helm 安装包使用 `0.3.0+fix.1`**。原版安装包存在存储卷模板错误。GHCR 页面显示的 `0.3.0_fix.1` 与 Helm 命令中的 `0.3.0+fix.1` 指向同一份修订包。以下命令仅用于单独下载或预拉取，执行后不会启动服务。按需选择即可。
 
 ```bash
-make build TAG=0.3.0
+docker pull ghcr.io/calmbuilder/semanexus-server:0.3.0
+docker pull ghcr.io/calmbuilder/semanexus-web:0.3.0
+docker pull ghcr.io/calmbuilder/semanexus-mcp:0.3.0
+helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
 ```
 
-Create a private values file as shown above, setting `appUrl`, the administrator
-credentials, database password, model configuration, and all three image
-repositories and tags. Keep the file outside Git and restrict its permissions.
-Then install the local chart:
+[查看两种安装方式的实测记录](https://github.com/CalmBuilder/SemaNexus/actions/runs/50263929613)。测试在 Linux AMD64 临时环境中检查全新安装、Web 健康状态、管理员登录、OAuth 服务信息及 MCP 拒绝未授权访问。测试不使用业务库或外部模型。
+
+## 安装前准备
+
+- 以下命令在 Bash 中执行，面向空白环境。已有实例请先看[升级注意事项](#升级注意事项)。本机演示使用 `http://localhost:3000`，远程访问要将应用地址改为浏览器实际使用的地址，包括协议和端口。
+- 准备一个管理员邮箱和强密码。系统关闭自助注册，首次安装会创建管理员。不同服务使用不同密码，可用 `openssl rand -hex 24` 分别生成。请妥善保管配置文件，不要提交到 Git。
+- 首次登录可先不连接业务库。要使用语义编译和问数，请准备对话模型和向量模型的接口地址、密钥、模型 ID，并确认向量维度。下文示例假设两种模型共用密钥。将示例中的占位值换成真实值。若先做启动检查，请删去示例中的模型配置行，之后补齐并更新服务。
+- 主机或集群需能从 GHCR 拉取应用镜像，并能下载 PostgreSQL 等依赖镜像。
+
+## 单机安装
+
+准备 Git、Docker 和 Docker Compose v2。请在空闲、可信的主机上操作，检查 3000、3001、3002、5050 和 5432 端口。默认 Compose 会向宿主机发布这些端口，请限制外部访问，尤其是数据库、pgAdmin 和内部接口。
+
+### 1. 获取启动文件
 
 ```bash
-helm install semanexus ./helm/semanexus -f semanexus-values.yaml
-kubectl port-forward svc/frontend 3000:3000
+git clone --depth 1 --branch v0.3.0 https://github.com/CalmBuilder/SemaNexus.git semanexus-030
+cd semanexus-030
+curl -fsSL https://raw.githubusercontent.com/CalmBuilder/SemaNexus/b85b430c59e7aa50aeb3b4be1684a96add5fe628/docs/compose.ghcr.yaml -o compose.ghcr.yaml
+umask 077
+touch .env
+chmod 600 .env
 ```
 
-Use the existing release name when upgrading. Inspect and back up existing data
-first. The Helm frontend migration clears old `frontend.conversation_analytics`
-rows if the old table lacks `user_id`; Compose instead stops if it cannot add
-the column without data loss. Neither policy clears conversation tables.
+保留原版本的 `docker-compose.yml`。额外下载的[镜像配置](./docs/compose.ghcr.yaml)只替换五个服务和任务的镜像地址。后续命令都在此目录执行。
+
+### 2. 编辑 .env
+
+用编辑器将以下内容写入 `.env`。`AUTH_SECRET` 用 `openssl rand -hex 32` 生成，重启和升级时保留同一个值。如果使用自己的邮箱，请替换下方的示例邮箱。首次安装先将 `CONNECTION_STRINGS` 留空。
+
+```dotenv
+POSTGRES_USER=semanexus
+POSTGRES_DATABASE=semanexus
+POSTGRES_PORT=5432
+POSTGRES_PASSWORD=填写数据库密码
+PGADMIN_EMAIL=admin@example.org
+PGADMIN_PASSWORD=填写数据库管理工具密码
+APP_URL=http://localhost:3000
+AUTH_SECRET=填写生成的随机串
+SEMANEXUS_ADMIN_EMAIL=admin@example.org
+SEMANEXUS_ADMIN_PASSWORD=填写管理员密码
+CONNECTION_STRINGS=
+DEFAULT_MODELS_ENDPOINT=https://your-provider.example/v1
+DEFAULT_MODELS_API_KEY=填写密钥
+DEFAULT_MODELS_MODEL=填写对话模型ID
+EMBED_ENDPOINT=https://your-provider.example/v1
+EMBED_API_KEY=填写密钥
+EMBED_MODEL=填写向量模型ID
+EMBED_DIMENSIONS=2048
+```
+
+### 3. 启动和检查
+
+```bash
+docker compose -f docker-compose.yml -f compose.ghcr.yaml config --images
+docker compose -f docker-compose.yml -f compose.ghcr.yaml up -d --no-build
+docker compose -f docker-compose.yml -f compose.ghcr.yaml ps -a
+```
+
+第一条输出应包含 `ghcr.io/calmbuilder/semanexus-server:0.3.0` 和 `ghcr.io/calmbuilder/semanexus-web:0.3.0`。启动时自动拉取缺少的镜像。`semanexus-migrate` 和 `frontend-migrate` 完成后退出码为 0 属于正常情况。其余服务应保持运行。继续看[首次使用](#首次使用)。
+
+暂停时运行 `docker compose -f docker-compose.yml -f compose.ghcr.yaml stop`。恢复或修改配置后，重新执行上面的 `up -d --no-build` 命令。不要使用 `down -v`，它会删除数据卷。
+
+## 集群安装
+
+准备已连接目标集群的 kubectl 和 Helm 3。先确认集群、存储类和可用容量。默认 PostgreSQL 需要一个 5 GiB 的可写持久卷。没有默认存储类时，请在配置中指定 `postgres.persistence.storageClassName` 或事先提供匹配的卷。
+
+```bash
+kubectl config current-context
+kubectl get storageclass
+mkdir -p "$HOME/semanexus-030-helm"
+cd "$HOME/semanexus-030-helm"
+umask 077
+helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
+helm show chart ./semanexus-0.3.0+fix.1.tgz
+touch values.yaml
+chmod 600 values.yaml
+```
+
+用编辑器填写 `values.yaml`。这里关闭可选的 pgAdmin。Helm 自动生成登录签名密钥，升级时会沿用。这个示例使用发布的压缩包，源码目录里的 Chart 默认镜像地址不同。
+
+```yaml
+postgresPassword: "填写数据库密码"
+adminEmail: "admin@example.org"
+adminPassword: "填写管理员密码"
+appUrl: "http://localhost:3000"
+pgadmin:
+  enabled: false
+defaultModelsEndpoint: "https://your-provider.example/v1"
+defaultModelsApiKey: "填写共享密钥"
+defaultModelsModel: "填写对话模型ID"
+embedEndpoint: "https://your-provider.example/v1"
+embedModel: "填写向量模型ID"
+embedDimensions: "2048"
+```
+
+检查配置并安装到独立的 `semanexus` 命名空间。先确认该命名空间没有同名服务或旧数据库。
+
+```bash
+helm template semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus -f values.yaml >/dev/null
+helm install semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
+kubectl -n semanexus get pods,jobs,pvc
+kubectl -n semanexus port-forward svc/frontend 3000:3000
+```
+
+预期看到 PostgreSQL 的 PVC 为 `Bound`、迁移任务完成、应用 Pod 就绪。最后一条命令保持运行，在同一台电脑上打开网页。按 Ctrl+C 只会停止端口转发。正式对外提供服务时请配置 HTTPS 入口并同步修改 `appUrl`。
+
+## 首次使用
+
+1. 在另一个终端执行下面两条命令。第一条检查网页服务，第二条检查登录授权信息。预期都返回 HTTP 200。
+2. 打开 <http://localhost:3000>，用安装时填写的管理员邮箱和密码登录。它们与 PostgreSQL 和 pgAdmin 的账号分开。
+3. 在数据源管理页按[连接说明](./docs/connections.md)添加一个只读测试库。数据库地址要能从容器或集群访问，容器里的 `localhost` 指向容器自身。先确认能看到预期的表和列。
+4. 确认模型配置后再执行语义编译。对话模型负责生成描述和问答，向量模型用于检索，两者通常使用不同的模型 ID。将示例中的 2048 改成实际输出维度，接入和查询要保持一致。编译可能向模型服务发送业务元数据并产生费用。
+5. 先选一张已知行数的表，检查生成的中文表描述、术语和字段含义。例如，对订单表提问“订单表共有多少条记录？”，核对回答、生成的 SQL 和同条件下的 `COUNT(*)`。能登录只说明 Web 可用。
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://localhost:3000/api/health
+curl -sS -o /dev/null -w '%{http_code}\n' http://localhost:3000/.well-known/oauth-authorization-server
+```
+
+## 接入智能体
+
+仅在需要连接 MCP 客户端时执行。以下示例适用于 Linux Docker 主机，Web 应用或上面的端口转发已在这台主机监听 3000 端口。使用主机网络让容器能访问该地址，并把 MCP 限制在本机。
+
+```bash
+docker run -d --name semanexus-mcp --network host \
+  -e SEMANEXUS_API_URL=http://localhost:3000 \
+  -e SEMANEXUS_MCP_HOST=127.0.0.1 \
+  ghcr.io/calmbuilder/semanexus-mcp:0.3.0
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3003/mcp
+```
+
+等待几秒再检查。未登录请求预期返回 `401`。在同机客户端选择 HTTP，填写 `http://localhost:3003/mcp`，按提示在浏览器登录授权，再尝试列出可见数据源。客户端配置格式和远程部署见 [MCP 使用说明](./docs/mcp.md)。远程访问需同时核对 Web 对外地址、MCP 公开地址和授权回调，不要直接将本机示例暴露到公网。
+
+## 排错
+
+| 现象 | 先检查什么 |
+| --- | --- |
+| Helm 提示 `apiVersion not set` | 原版 `0.3.0` 的存储卷模板缺少有效的 API 版本。下载 `0.3.0+fix.1`，确认安装命令也使用新文件名。先用 `helm list -a -n semanexus` 检查是否有失败记录。 |
+| `ImagePullBackOff` 或拉取失败 | 核对版本、镜像地址和节点网络。执行 `kubectl -n semanexus describe pod <Pod名称>` 看事件。 |
+| 数据库一直 Pending | 执行 `kubectl -n semanexus describe pvc postgres-data`，确认有匹配的存储类和剩余空间。 |
+| 迁移失败或页面打不开 | 单机查看 `docker compose -f docker-compose.yml -f compose.ghcr.yaml logs --tail 80 semanexus-migrate frontend-migrate`。集群查看 `kubectl -n semanexus get jobs`，再用 `kubectl -n semanexus logs job/<任务名>`。 |
+| 登录失败或跳回登录页 | 核对浏览器地址与 `APP_URL` 或 `appUrl`，确认端口转发仍在运行。检查是否沿用了旧数据库的管理员账号。 |
+| 能登录却无法问数 | 检查数据源连接、编译状态、模型服务地址、授权、模型 ID 和向量维度。不要把含密钥的配置或原始日志公开。 |
+
+## 升级注意事项
+
+先备份并验证数据库可恢复，保留原命名空间、Release 名称、数据库名、用户名、密码和登录密钥。旧版 `frontend.conversation_analytics` 缺少 `user_id` 时，Helm 前端迁移会清空该表的历史统计，保留会话表。Compose 在无法无损添加必填列时会停止。回退应用版本不会自动恢复数据库。
+
+核对原 PostgreSQL StatefulSet 的 `app.kubernetes.io/name` 选择器，必要时通过 `nameOverride` 保持一致。旧前端依赖旧后端服务名时，先配置 `backend.compatibilityServiceName`，前端切换后再移除。使用 Vault 时保留原 `vaultKvMount` 和 `vaultAuthMount`，修改挂载路径不会搬迁密钥。完成迁移后才能启用 `vaultAllowMountChange`。更多选项见 [values.yaml](./helm/semanexus/values.yaml)。
+
+已有同名实例并确认配置完整后，可在保存安装包和完整配置的目录执行以下命令。其他名称或命名空间请按原值替换。仅使用单机 Compose 的用户无需执行。
+
+```bash
+helm history semanexus -n semanexus
+helm upgrade semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus -f values.yaml --wait --wait-for-jobs --timeout 8m
+```
+
+## English
+
+The [v0.3.0 release](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.0) provides Linux AMD64 and ARM64 images. The server image runs the API, ingestion and database migration in separate workloads. The web image serves the UI and runs the frontend migration. MCP is an optional read-only bridge for authenticated agents. The Helm chart installs the web and server workloads with PostgreSQL. Run MCP separately if needed.
+
+- For one machine, follow the [Compose example](#单机安装). Use both Compose files and `--no-build`. Set unique passwords, generate a persistent `AUTH_SECRET` and restrict access to published ports.
+- For Kubernetes, use the [corrected chart and private values file](#集群安装). Keep the application images at `0.3.0`. Replace the example database password, admin credentials, chat and embedding settings. Set `appUrl` to the exact browser origin. Port-forward the frontend, sign in with the bootstrap account and follow the [first-use checks](#首次使用).
+- Before upgrading, back up your database and retain the existing release, database identity, selectors and Vault mounts. Helm clears old frontend analytics rows if the table lacks `user_id`. Compose stops if adding that column would lose data. Neither policy clears conversation tables.

@@ -18,6 +18,8 @@ SemaNexus is an Enterprise Universal Semantic Layer Engine. It connects business
 
 ## 中文
 
+已有发布镜像，可直接安装。请先看[四个制品分别做什么](./DEPLOYMENT.md#四个制品)，再选择[单机 Docker 安装](./DEPLOYMENT.md#单机安装)、[Kubernetes 安装](./DEPLOYMENT.md#集群安装)或[接入智能体](./DEPLOYMENT.md#接入智能体)。
+
 智能体能查阅文档和查询数据库，但业务分析还需要可靠的业务上下文，包括概念是什么意思、数据在哪里、如何关联和计算、从哪里来，以及结果是否可信。本体把这些信息整理为一张可共享、可治理的地图，将人们的问题连接到背后的数据。
 
 SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元数据和查询历史草拟本体，协调不同系统的定义，并通过 MCP、命令行和 API 向智能体提供上下文。它可与已有语义模型配合，并通过 [Apache Ossie](https://ossie.apache.org/) 交换模型。目前首先支持结构化数据分析，也就是自然语言转 SQL。
