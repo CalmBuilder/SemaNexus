@@ -494,3 +494,80 @@ def test_rollback_refuses_later_changes_to_localized_content(
         localization.rollback(batch["id"], "admin")
     for key, value in later_edit.items():
         assert _term(warehouse["term"])[key] == value
+
+
+@pytest.mark.parametrize("language", ["zh-CN", "en"])
+def test_recover_placeholder_in_place(warehouse, monkeypatch, language):
+    from semanexus.semantic import recovery
+    from semanexus.semantic.language import compilation_language
+    from semanexus.dal.terms import fallback_targets
+
+    db, term = warehouse["database"], warehouse["term"]
+    store().query_write(
+        update(s.term)
+        .where(s.term.c.id == term)
+        .values(
+            generation_status="fallback",
+            generation_note="placeholder",
+            name_certified=True,
+        )
+    )
+    original = _term(term)
+    assert fallback_targets(db) == [(warehouse["table"], term)]
+    monkeypatch.setattr(recovery, "get_llm_client", lambda **_: object())
+    zh = language == "zh-CN"
+    name = "导入文件记录" if zh else "Imported document"
+
+    def generate(client, messages, schema):
+        assert ("简体中文" in messages[0].content) == zh
+        assert "sample_values" not in messages[1].content
+        return schema(
+            name=name,
+            description="记录导入的文件。" if zh else "Tracks imported documents.",
+            attributes=[
+                dict(
+                    column="created_at",
+                    name="创建时间" if zh else "Created on",
+                    description="文件创建时间。"
+                    if zh
+                    else "When the document was created.",
+                )
+            ],
+        )
+
+    monkeypatch.setattr(recovery, "safe_invoke_with_structured_output", generate)
+    with compilation_language(language):
+        assert recovery.recover_placeholders(db) == 0
+        assert original == _term(term)
+        store().query_write(
+            update(s.term).where(s.term.c.id == term).values(name_certified=False)
+        )
+        scope = localization._scope(warehouse["table"])
+        changes = recovery.propose(scope, term)
+        assert changes
+        with monkeypatch.context() as m:
+            m.setattr(localization, "embed_rows", lambda *_a, **_kw: [])
+            with pytest.raises(RuntimeError):
+                recovery.apply_changes(scope, changes, term)
+            assert _term(term)["name"] == original["name"]
+        store().query_write(
+            update(s.column_attribute)
+            .where(s.column_attribute.c.id == warehouse["attr"])
+            .values(certified=True)
+        )
+        with pytest.raises(localization.LocalizationConflict):
+            recovery.apply_changes(scope, changes, term)
+        assert recovery.recover_placeholders(db) == 0
+        store().query_write(
+            update(s.column_attribute)
+            .where(s.column_attribute.c.id == warehouse["attr"])
+            .values(certified=False)
+        )
+        assert recovery.recover_placeholders(db) == 1
+        assert recovery.recover_placeholders(db) == 0
+    current = _term(term)
+    assert current["name"] == name and current["generation_status"] == "generated"
+    assert (
+        current["generation_note"] is None and original["name"] in current["synonyms"]
+    )
+    assert snapshot_rows(SEMANTIC_VDB_COLLECTION, db, [term])

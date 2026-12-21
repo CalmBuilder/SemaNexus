@@ -426,7 +426,10 @@ def _affected_ids(
 
 
 def _documents(
-    affected: tuple[set[str], set[str], set[str], set[str]], scope: dict[str, Any]
+    affected: tuple[set[str], set[str], set[str], set[str]],
+    scope: dict[str, Any],
+    *,
+    include_samples: bool = True,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     data_ids, term_ids, attr_ids, sql_ids = affected
     database = scope["database"]
@@ -453,6 +456,8 @@ def _documents(
             row["id"]: row for row in scope["objects"][dal.COLUMN_ATTRIBUTE]
         }
         for attr in attrs:
+            if not include_samples:
+                attr.pop("sample_values", None)
             links = [
                 link
                 for link in scope["column_links"]
@@ -475,7 +480,11 @@ def _documents(
         semantic.extend(
             docs_to_embedding_rows(fetch_sql_attribute_docs(attr_id), database)
         )
-    data = catalog_embedding_rows(sorted(data_ids)) if data_ids else []
+    data = (
+        catalog_embedding_rows(sorted(data_ids), include_samples=include_samples)
+        if data_ids
+        else []
+    )
 
     def by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         indexed: dict[str, dict[str, Any]] = {}
@@ -577,28 +586,8 @@ def _selected_candidates(
     return [allowed[key] for key in selection]
 
 
-def apply(batch_id: str, selection: list[str], user_id: str) -> dict[str, Any]:
-    selection = sorted(set(selection))
-    batch = _batch(batch_id)
-    receipt = batch["receipt"]
-    if batch["status"] == "applied" and receipt["selected"] == selection:
-        return public_batch(batch)
-    if batch["status"] != "preview":
-        raise LocalizationConflict(
-            "Create a new preview to apply a different selection"
-        )
-    selected = _selected_candidates(receipt, selection)
-
-    # Capture normal vector input before and after the metadata changes using a
-    # short rolled-back transaction. The model call runs after releasing locks.
-    with write_transaction(rollback_only=True):
-        scope = _check_scope(batch, checksum=receipt["before_checksum"], lock=True)
-        changes = _changes(selected, scope)
-        affected = _affected_ids(changes, scope)
-        before = _documents(affected, scope)
-        _write_changes(changes, "after")
-        after = _documents(affected, scope)
-    database = scope["database"]
+def prepare_replacements(before: dict, after: dict) -> tuple[dict, dict]:
+    """Embed changed documents only, outside the transaction holding catalog locks."""
     replacements = {}
     targets = {}
     for collection, docs in after.items():
@@ -621,6 +610,32 @@ def apply(batch_id: str, selection: list[str], user_id: str) -> dict[str, Any]:
         targets[collection] = {
             row["metadata"]["id"]: row["metadata"]["label"] for row in changed
         }
+    return replacements, targets
+
+
+def apply(batch_id: str, selection: list[str], user_id: str) -> dict[str, Any]:
+    selection = sorted(set(selection))
+    batch = _batch(batch_id)
+    receipt = batch["receipt"]
+    if batch["status"] == "applied" and receipt["selected"] == selection:
+        return public_batch(batch)
+    if batch["status"] != "preview":
+        raise LocalizationConflict(
+            "Create a new preview to apply a different selection"
+        )
+    selected = _selected_candidates(receipt, selection)
+
+    # Capture normal vector input before and after the metadata changes using a
+    # short rolled-back transaction. The model call runs after releasing locks.
+    with write_transaction(rollback_only=True):
+        scope = _check_scope(batch, checksum=receipt["before_checksum"], lock=True)
+        changes = _changes(selected, scope)
+        affected = _affected_ids(changes, scope)
+        before = _documents(affected, scope)
+        _write_changes(changes, "after")
+        after = _documents(affected, scope)
+    database = scope["database"]
+    replacements, targets = prepare_replacements(before, after)
 
     with write_transaction():
         batch = _batch(batch_id, lock=True)

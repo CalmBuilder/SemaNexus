@@ -28,7 +28,9 @@ from semanexus.vdb.records import write_embedded_rows
 logger = logging.getLogger(__name__)
 
 
-def catalog_embedding_rows(node_ids: list[str]) -> list[dict[str, Any]]:
+def catalog_embedding_rows(
+    node_ids: list[str], *, include_samples: bool = True
+) -> list[dict[str, Any]]:
     """Build the current Table/Column documents for a set of catalog ids."""
     unique_ids = set(dict.fromkeys(node_ids))
 
@@ -49,6 +51,8 @@ def catalog_embedding_rows(node_ids: list[str]) -> list[dict[str, Any]]:
         )
         return []
 
+    if not include_samples and "sample_values" in columns_df:
+        columns_df = columns_df.assign(sample_values=None)
     embed_df = CatalogEmbeddingRowsOp(database_name=database_name).process(
         (tables_df, columns_df),
     )

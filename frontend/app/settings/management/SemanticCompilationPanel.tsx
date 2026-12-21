@@ -32,10 +32,11 @@ export const SemanticCompilationPanel = ({
 	onError: (message: string) => void;
 	children: ReactNode;
 }) => {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const [confirmModalOpen, setConfirmModalOpen] = useState(false);
 	const [running, setRunning] = useState(false);
 	const [lastSuccessAt, setLastSuccessAt] = useState<string | null>(null);
+	const [placeholders, setPlaceholders] = useState(0);
 	const [lastFailureAt, setLastFailureAt] = useState<string | null>(null);
 
 	// Fetched on mount, then again after an enable save returns. The form bumps
@@ -50,6 +51,7 @@ export const SemanticCompilationPanel = ({
 				setRunning(result.running);
 				setLastSuccessAt(result.last_success_at);
 				setLastFailureAt(result.last_failure_at);
+				setPlaceholders(result.placeholder_count ?? 0);
 			})
 			.catch(() => {});
 		return () => {
@@ -62,7 +64,8 @@ export const SemanticCompilationPanel = ({
 	const failed = !running && lastFailureAt !== null;
 	// A newly enabled instance that hasn't finished its first pass has no
 	// history; showing "ready" with a "—" placeholder would be misleading.
-	const hasHistory = running || lastSuccessAt !== null || lastFailureAt !== null;
+	const hasHistory =
+		placeholders > 0 || running || lastSuccessAt !== null || lastFailureAt !== null;
 
 	const handleReset = () => {
 		setConfirmModalOpen(false);
@@ -93,19 +96,33 @@ export const SemanticCompilationPanel = ({
 						<span className="text-sm font-medium text-heading dark:text-zinc-100">
 							{running && t('Semantic compilation is running')}
 							{!running && failed && t('Semantic compilation failed')}
-							{!running && !failed && t('Semantic compilation is ready')}
+							{!running &&
+								!failed &&
+								(placeholders
+									? t(
+											'Semantic compilation partially complete. Terms with failed generation: {count}.',
+											{ count: placeholders },
+										)
+									: t('Semantic compilation is ready'))}
 						</span>
 						<span className="text-xs text-secondary">
 							{failed && !running
 								? t('Last attempt: {time}', {
 										time: formatDate(
 											lastFailureAt as string,
-											'MMM DD YYYY, HH:mm Z',
+											locale === 'zh-CN'
+												? 'YYYY年MM月DD日 HH:mm Z'
+												: 'MMM DD YYYY, HH:mm Z',
 										),
 									})
 								: t('Last semantic compilation: {time}', {
 										time: lastSuccessAt
-											? formatDate(lastSuccessAt, 'MMM DD YYYY, HH:mm Z')
+											? formatDate(
+													lastSuccessAt,
+													locale === 'zh-CN'
+														? 'YYYY年MM月DD日 HH:mm Z'
+														: 'MMM DD YYYY, HH:mm Z',
+												)
 											: '—',
 									})}
 						</span>
@@ -113,6 +130,10 @@ export const SemanticCompilationPanel = ({
 					{running ? (
 						<span title={t('Semantic Compilation Is Running')}>
 							<Spinner className="h-4 w-4 shrink-0 text-[#205ca8]" />
+						</span>
+					) : !failed && placeholders > 0 ? (
+						<span className="text-amber-600">
+							<Icon name={IconName.Info} className="h-4 w-4" />
 						</span>
 					) : failed ? (
 						<span

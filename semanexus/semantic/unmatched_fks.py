@@ -126,7 +126,9 @@ def _attach_table(
             }
             for col in columns
         }
-        fill_missing_column_descriptions(table_id, columns, profiling)
+        fill_missing_column_descriptions(
+            table_id, columns, profiling, table_name=table["name"]
+        )
     specs = column_attribute_specs(columns, [])
     if not specs:
         return 0

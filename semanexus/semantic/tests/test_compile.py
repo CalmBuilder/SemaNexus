@@ -19,6 +19,7 @@ from semanexus.semantic import compile as semantic_compile
 @pytest.fixture(autouse=True)
 def _every_stage_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run every stage unless a test says otherwise, without reading Postgres."""
+    monkeypatch.setattr("semanexus.semantic.recovery.fallback_targets", lambda _: [])
     monkeypatch.setattr(semantic_compile, "is_flag_enabled", lambda key: True)
 
 
@@ -121,6 +122,7 @@ def _run_with_flags(
 ) -> dict[str, MagicMock]:
     """Run a compilation with only the *enabled* flags on; report stage calls."""
     stages = {name: MagicMock(return_value=0) for name in _STAGE_FLAGS}
+    monkeypatch.setattr("semanexus.semantic.recovery.fallback_targets", lambda _: [])
     monkeypatch.setattr(semantic_compile, "is_flag_enabled", lambda key: key in enabled)
     with (
         patch.object(semantic_compile, "load_domain_summary", return_value=MagicMock()),

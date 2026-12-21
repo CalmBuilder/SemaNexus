@@ -4705,6 +4705,11 @@
             ],
             "title": "Last Success At"
           },
+          "placeholder_count": {
+            "default": 0,
+            "title": "Placeholder Count",
+            "type": "integer"
+          },
           "running": {
             "title": "Running",
             "type": "boolean"

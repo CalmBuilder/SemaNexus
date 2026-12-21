@@ -235,6 +235,8 @@ export default {
 	'Please connect any data source': '请先连接数据源',
 	'Semantic compilation is running': '语义编译进行中',
 	'Semantic compilation failed': '语义编译失败',
+	'Semantic compilation partially complete. Terms with failed generation: {count}.':
+		'语义编译部分完成。{count} 个术语因生成失败仍使用占位内容。',
 	'Semantic compilation is ready': '语义编译已就绪',
 	'Semantic Compilation Is Running': '语义编译进行中',
 	'Semantic Compilation Failed': '语义编译失败',

@@ -79,3 +79,13 @@ def test_reset_proxy_runs_outside_the_event_loop(
     assert resp.status_code == 202
     assert resp.json() == {"status": "accepted"}
     assert worker_calls == ["sales"]
+
+
+def test_partial_status_counts_terms_once(client, monkeypatch):
+    monkeypatch.setattr(module, "semantic_layer_calculated", lambda: True)
+    monkeypatch.setattr(module, "fallback_targets", lambda: [("a", "1"), ("b", "1")])
+    monkeypatch.setattr(module, "is_semantic_compilation_running", lambda: False)
+    monkeypatch.setattr(module, "get_last_successful_run", lambda: None)
+    monkeypatch.setattr(module, "get_last_failure_if_most_recent", lambda: None)
+    status = client.get("/api/semantic-compilation/status").json()
+    assert status["calculated"] and status["placeholder_count"] == 1

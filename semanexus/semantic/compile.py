@@ -51,7 +51,7 @@ SEMANTIC_LLM_MAX_INFLIGHT = int(os.environ.get("SEMANTIC_LLM_MAX_INFLIGHT", "6")
 _FALLBACK_TERM_LOG_LIMIT = 20
 
 
-def _report_fallback_terms(database_name: str) -> None:
+def _report_fallback_terms(database_name: str) -> int | None:
     """Name stored placeholders after every stage that can create a Term."""
     try:
         fallback_terms = fetch_fallback_term_names_for_database(database_name)
@@ -68,6 +68,8 @@ def _report_fallback_terms(database_name: str) -> None:
             displayed_terms,
             f" and {remaining} more" if remaining else "",
         )
+
+    return len(fallback_terms)
 
 
 def run_semantic_compilation(
@@ -92,6 +94,10 @@ def _run_semantic_compilation(
     domain_summary: DomainSummary | None = None,
 ) -> int:
     """Body of :func:`run_semantic_compilation`, run under the concurrency bound."""
+    from semanexus.semantic.recovery import recover_placeholders
+
+    # Retry only earlier passes. Never hammer a failing endpoint in this pass.
+    recover_placeholders(database_name)
     summary = domain_summary or load_domain_summary(database_name)
 
     started = time.monotonic()
@@ -245,7 +251,7 @@ def _run_semantic_compilation(
     finally:
         # unmatched-FK can create a fallback Term after the table-by-table pass.
         # Read the database at the end of the complete Term-producing sequence.
-        _report_fallback_terms(database_name)
+        remaining_placeholders = _report_fallback_terms(database_name)
 
     if embedder is not None and not is_cancelled():
         try:
@@ -268,6 +274,8 @@ def _run_semantic_compilation(
         if table_failure is None
         else f"with {len(table_failure.failed_tables)} failed table(s)"
     )
+    if table_failure is None and remaining_placeholders:
+        verdict = f"partially with {remaining_placeholders} placeholder(s)"
     logger.info("=" * 60)
     logger.log(
         logging.INFO if table_failure is None else logging.ERROR,

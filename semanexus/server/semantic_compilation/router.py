@@ -19,7 +19,7 @@ import logging
 
 from fastapi import APIRouter, Query
 
-from semanexus.dal.terms import semantic_layer_calculated
+from semanexus.dal.terms import fallback_targets, semantic_layer_calculated
 from semanexus.ingestion_service.history import (
     get_last_failure_if_most_recent,
     get_last_successful_run,
@@ -72,7 +72,7 @@ def reset(
 
 
 @router.get("/semantic-compilation/status", response_model=SemanticStatusResponse)
-def semantic_status() -> dict[str, bool | str | None]:
+def semantic_status() -> dict[str, bool | str | int | None]:
     """Report whether the semantic layer has been calculated (any Term exists),
     whether the ingestion service is compiling it right now, when the last
     pass completed successfully, and when it last failed.
@@ -86,6 +86,7 @@ def semantic_status() -> dict[str, bool | str | None]:
     """
     return {
         "calculated": semantic_layer_calculated(),
+        "placeholder_count": len({term_id for _, term_id in fallback_targets()}),
         "running": is_semantic_compilation_running(),
         "last_success_at": get_last_successful_run(),
         "last_failure_at": get_last_failure_if_most_recent(),

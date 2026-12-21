@@ -262,6 +262,8 @@ def fill_missing_column_descriptions(
     table_id: str,
     columns: list[dict[str, Any]],
     columns_profiling_samples: dict[str, dict[str, Any]] | None = None,
+    *,
+    table_name: str | None = None,
 ) -> list[str]:
     """Give each of *columns* lacking a description a short generated one.
 
@@ -275,6 +277,24 @@ def fill_missing_column_descriptions(
     ]
     generated = _generate_column_descriptions(undocumented, columns_profiling_samples)
     missing = [col["name"] for col in undocumented if col["name"] not in generated]
+    # A partial batch often misses a short identifier. Use table context
+    # without samples, once per table. Avoid a retry storm on a total outage.
+    if table_name and generated and missing:
+        fields = [
+            {"name": c["name"], "type": c.get("data_type")}
+            for c in undocumented
+            if c["name"] in missing
+        ]
+        generated.update(
+            describe_columns(
+                localized_prompt(_DESCRIPTION_SYSTEM, _DESCRIPTION_SYSTEM_ZH),
+                json.dumps(
+                    {"table": table_name, "columns": fields}, ensure_ascii=False
+                ),
+                missing,
+            )
+        )
+        missing = [name for name in missing if name not in generated]
     if missing:
         logger.warning(
             "Table %s has columns without generated descriptions: %s", table_id, missing

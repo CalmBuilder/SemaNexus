@@ -208,6 +208,7 @@ class HealthResponse(_Payload):
 
 
 class SemanticStatusResponse(_Payload):
+    placeholder_count: int = 0
     calculated: bool
     running: bool
     last_success_at: str | None

@@ -39,6 +39,7 @@ export const SemanticCompilationForm = ({
 	const [message, setMessage] = useState<string | null>(null);
 	const [running, setRunning] = useState(false);
 	const [lastSuccessAt, setLastSuccessAt] = useState<string | null>(null);
+	const [placeholders, setPlaceholders] = useState(0);
 	const [lastFailureAt, setLastFailureAt] = useState<string | null>(null);
 	useEffect(() => {
 		semanticCompilationApi
@@ -47,6 +48,7 @@ export const SemanticCompilationForm = ({
 				setRunning(result.running);
 				setLastSuccessAt(result.last_success_at);
 				setLastFailureAt(result.last_failure_at);
+				setPlaceholders(result.placeholder_count ?? 0);
 			})
 			.catch(() => {});
 	}, []);
@@ -57,7 +59,8 @@ export const SemanticCompilationForm = ({
 	// enabled instance that hasn't finished its first pass has none of these,
 	// so there's nothing meaningful to show — surfacing "ready" with a "—"
 	// placeholder would be misleading.
-	const hasHistory = running || lastSuccessAt !== null || lastFailureAt !== null;
+	const hasHistory =
+		placeholders > 0 || running || lastSuccessAt !== null || lastFailureAt !== null;
 
 	const handleToggle = async () => {
 		if (saving) return;
@@ -86,6 +89,7 @@ export const SemanticCompilationForm = ({
 						setRunning(status.running);
 						setLastSuccessAt(status.last_success_at);
 						setLastFailureAt(status.last_failure_at);
+						setPlaceholders(status.placeholder_count ?? 0);
 					})
 					.catch(() => {});
 			}
@@ -166,7 +170,14 @@ export const SemanticCompilationForm = ({
 									<span className="text-sm font-medium text-heading dark:text-zinc-100">
 										{running && t('Semantic compilation is running')}
 										{!running && failed && t('Semantic compilation failed')}
-										{!running && !failed && t('Semantic compilation is ready')}
+										{!running &&
+											!failed &&
+											(placeholders
+												? t(
+														'Semantic compilation partially complete. Terms with failed generation: {count}.',
+														{ count: placeholders },
+													)
+												: t('Semantic compilation is ready'))}
 									</span>
 									<span className="text-xs text-secondary">
 										{failed && !running
@@ -193,6 +204,10 @@ export const SemanticCompilationForm = ({
 								{running ? (
 									<span title={t('Semantic Compilation Is Running')}>
 										<Spinner className="h-4 w-4 shrink-0 text-brand dark:text-brand-light" />
+									</span>
+								) : !failed && placeholders > 0 ? (
+									<span className="text-amber-600">
+										<Icon name={IconName.Info} className="h-4 w-4" />
 									</span>
 								) : failed ? (
 									<span

@@ -157,3 +157,30 @@ def test_fk_targets_deduped() -> None:
         {"target_table": "products"},
     ]
     assert fk_target_table_names(fks) == ["customers", "products"]
+
+
+def test_partial_column_batch_retries_only_missing_metadata(monkeypatch):
+    columns = [
+        dict(name="amount", id="1"),
+        dict(name="ref", id="2", data_type="text", sample_values=["secret"]),
+    ]
+    with (
+        patch(
+            f"{_MODULE}._generate_column_descriptions",
+            return_value={"amount": "Total amount."},
+        ),
+        patch(
+            f"{_MODULE}.describe_columns", return_value={"ref": "Record identifier."}
+        ) as retry,
+        patch(f"{_MODULE}.store_column_descriptions", return_value=["1", "2"]),
+        patch(f"{_MODULE}.refresh_catalog_embeddings"),
+    ):
+        assert fill_missing_column_descriptions("t", columns, table_name="orders") == [
+            "amount",
+            "ref",
+        ]
+        assert retry.call_args.args[2] == ["ref"]
+        assert (
+            "orders" in retry.call_args.args[1]
+            and "secret" not in retry.call_args.args[1]
+        )

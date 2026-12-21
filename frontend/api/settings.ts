@@ -81,6 +81,7 @@ export const semanticCompilationApi = {
 	getStatus: () =>
 		json<{
 			calculated: boolean;
+			placeholder_count: number;
 			running: boolean;
 			last_success_at: string | null;
 			last_failure_at: string | null;

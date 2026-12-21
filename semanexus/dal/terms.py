@@ -686,6 +686,37 @@ def upsert_table_term(
     raise RuntimeError(f"Could not allocate a private Term name for table {table_id}")
 
 
+def fallback_targets(database_name: str | None = None) -> list[tuple[str, str]]:
+    """Existing placeholder identities, in stable order for serial recovery."""
+    query = (
+        select(s.table__term.c.table_id, s.term.c.id)
+        .select_from(
+            s.term.join(s.table__term)
+            .join(s.catalog_table)
+            .join(s.catalog_schema)
+            .join(s.catalog_database)
+        )
+        .where(
+            s.term.c.generation_status == "fallback", s.term.c.source == SEMANTIC_SOURCE
+        )
+        .order_by(s.table__term.c.table_id, s.term.c.id)
+    )
+    if database_name is not None:
+        query = query.where(s.catalog_database.c.name == database_name)
+    return [(row["table_id"], row["id"]) for row in store().query_read(query)]
+
+
+def finish_recovery(term_id: str) -> None:
+    rows = store().query_write(
+        update(s.term)
+        .where(s.term.c.id == term_id, s.term.c.generation_status == "fallback")
+        .values(generation_status="generated", generation_note=None)
+        .returning(s.term.c.id)
+    )
+    if not rows:
+        raise ValueError("Term no longer needs recovery")
+
+
 def fetch_fallback_term_names(table_ids: list[str]) -> list[str]:
     """Names of the placeholder Terms these tables represent (#533).
 
