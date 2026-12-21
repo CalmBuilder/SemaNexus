@@ -18,6 +18,10 @@ SemaNexus is an Enterprise Universal Semantic Layer Engine. It connects business
 
 ## 中文
 
+[部署与升级](./DEPLOYMENT.md) · [模型交换](https://ossie.apache.org/) · [智能体接入](./docs/mcp.md) · [对话 API](./docs/conversation-api.md)
+
+例如，问“今年有多少订单”时，可分别核对订单总数和有发货记录的订单数，多次发货的订单在后一项中只算一次。问数只允许只读查询。系统可对照参考资料提示时间、分母或统计对象的冲突，仍需用业务标准答案验证。可用 `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` 关闭这一步。
+
 已有发布镜像，可直接安装。请先看[四个制品分别做什么](./DEPLOYMENT.md#四个制品)，再选择[单机 Docker 安装](./DEPLOYMENT.md#单机安装)、[Kubernetes 安装](./DEPLOYMENT.md#集群安装)或[接入智能体](./DEPLOYMENT.md#接入智能体)。
 
 智能体能查阅文档和查询数据库，但业务分析还需要可靠的业务上下文，包括概念是什么意思、数据在哪里、如何关联和计算、从哪里来，以及结果是否可信。本体把这些信息整理为一张可共享、可治理的地图，将人们的问题连接到背后的数据。
@@ -153,7 +157,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 | Postgres + pgvector | 目录、本体、应用数据和向量 | 5432 |
 | HashiCorp Vault | 可选的连接凭据存储 | 不适用 |
 
-浏览器和 API 客户端经 3000 端口访问前端，MCP 客户端经 3003 端口访问 MCP 服务。请将 3001、3002 端口留在私有网络。FastAPI 信任前端转发的 `x-semanexus-user-id`，而数据接入服务的接入、删除、重置和编译接口没有独立鉴权。完整架构图和流水线见 [docs/architecture.md](./docs/architecture.md)。
+浏览器和 API 客户端经 3000 端口访问前端，MCP 客户端经 3003 端口访问 MCP 服务。请将 3001、3002 端口留在私有网络。Web 网关认证用户，后端和接入服务校验由共享 AUTH_SECRET 生成的服务凭据。完整架构图和流水线见 [docs/architecture.md](./docs/architecture.md)。
 
 ### 从智能体使用
 
@@ -307,6 +311,10 @@ SemaNexus 采用 [Apache License 2.0](./LICENSE)，SPDX 标识符为 `Apache-2.0
 
 
 ## English
+
+[Deployment](./DEPLOYMENT.md) · [Evaluation](#evaluate) · [Agent access](./docs/mcp.md) · [Conversation API](./docs/conversation-api.md)
+
+For example, compare all orders this year with orders that have shipments, counting each order once. Chat queries are read-only. When reference evidence is present, the system can flag conflicting periods, denominators or populations. Check results against known answers. Set `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` to disable this review.
 
 Agents can retrieve documents and query databases, but reliability gates agentic analytics: a revenue metric answered faster is worth nothing if the number is wrong. Agents need context to answer accurately: what each business concept means, where it lives, how it connects, how to calculate it, where it comes from, and whether to trust it. An ontology holds that context: a shared, governed map from the concepts people ask about to the data behind them.
 
@@ -511,7 +519,7 @@ flowchart LR
     ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
-  src[("Source databases: 11 connectors")]
+  src[("Source databases: 13 connectors")]
   models["Model endpoints: OpenAI-compatible (reasoning, non-reasoning, embed, rerank)"]
   vault["Vault (optional): connection credentials"]
   kumo["KumoRFM (optional): predictions"]
@@ -544,10 +552,7 @@ flowchart LR
 
 Browser and API clients go through the web app on port 3000, and MCP clients
 through the MCP server on port 3003, which calls the same public API. Keep
-ports 3001 and 3002 on a private network: FastAPI trusts the user identity the
-frontend forwards in the `x-semanexus-user-id` header, and the ingestion
-service's endpoints (ingest, delete, reset, compile) have no authentication of
-their own.
+ports 3001 and 3002 on a private network. Both Python services verify a gateway credential derived from AUTH_SECRET.
 
 Full pipeline detail, with tool-flow diagrams for generating an ontology and
 answering a question: [docs/architecture.md](./docs/architecture.md).

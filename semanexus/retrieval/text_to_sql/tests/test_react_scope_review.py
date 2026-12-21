@@ -520,3 +520,33 @@ def test_period_key_does_not_link_independent_statistics() -> None:
     }
     scope_review._add_shared_keys(catalog)
     assert "possible_related_tables" not in catalog["reports"]
+
+
+def test_retry_labels_merge_only_identical_scalar_definitions() -> None:
+    first = scope_review.MeasureQuery(
+        label="期末人数", sql="SELECT people FROM reports WHERE period = 'Q4'"
+    )
+    repeat = scope_review.MeasureQuery(
+        label="四季度人数", sql="select people as n from reports where period='Q4'"
+    )
+    different = scope_review.MeasureQuery(
+        label="上期人数", sql="SELECT people FROM reports WHERE period = 'Q3'"
+    )
+    fallback = scope_review.MeasureQuery(
+        label="备用来源", sql=first.sql, fallback_sql=["SELECT people FROM annual"]
+    )
+    assert scope_review._distinct_measures(
+        [first, repeat, different, fallback], "postgres"
+    ) == [first, different, fallback]
+
+
+def test_retry_after_null_merges_equal_scalar_queries_only() -> None:
+    statement = parse_one(
+        "SELECT (SELECT n FROM t WHERE m=12) AS a, (SELECT n FROM t WHERE m=12) AS b, (SELECT n FROM t WHERE m=11) AS c"
+    )
+    sql = scope_review.distinct_retry_sql(statement, "postgres")
+    assert sql and parse_one(sql).named_selects == ["a", "c"]
+    assert (
+        scope_review.distinct_retry_sql(parse_one("SELECT a,b FROM t"), "postgres")
+        is None
+    )

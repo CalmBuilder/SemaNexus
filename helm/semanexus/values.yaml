@@ -148,7 +148,7 @@ backend:
   # images built from this checkout and accessible to the target cluster.
   image:
     repository: semanexus/server
-    tag: "0.3.1"
+    tag: "0.3.2"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3001
@@ -165,7 +165,7 @@ ingestion:
   image:
     # Reuses the backend image with a different entrypoint arg.
     repository: semanexus/server
-    tag: "0.3.1"
+    tag: "0.3.2"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3002
@@ -181,7 +181,7 @@ ingestion:
 frontend:
   image:
     repository: semanexus/web
-    tag: "0.3.1"
+    tag: "0.3.2"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     # ClusterIP (default), NodePort or LoadBalancer. With ClusterIP, reach the

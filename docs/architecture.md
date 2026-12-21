@@ -36,7 +36,7 @@ flowchart LR
     ing["数据摄取与语义编译（FastAPI，端口 3002）"]
     pg[("Postgres + pgvector：应用数据、目录、本体和嵌入向量")]
   end
-  src[("源数据库：11 种连接器")]
+  src[("源数据库：13 种连接器")]
   models["模型端点：兼容 OpenAI 的接口（推理、非推理、嵌入、重排）"]
   vault["Vault（可选）：连接凭据"]
   kumo["KumoRFM（可选）：预测"]
@@ -71,7 +71,7 @@ flowchart LR
 | 后端、摄取服务 | Vault（可选） | 配置 Vault 后读取连接凭据（`VAULT_ADDR` 及相关变量） |
 | 后端 | KumoRFM（可选） | 设置 `KUMO_RFM_API_URL` 后执行预测 |
 
-MCP 服务不属于 Docker Compose 或 Helm Chart；请按 [docs/mcp.md](./mcp.md) 在部署环境旁单独运行。端口 3001 和 3002 应留在内部网络：后端信任 Web 应用转发的身份，摄取服务本身没有身份认证。
+MCP 服务不属于 Docker Compose 或 Helm Chart；请按 [docs/mcp.md](./mcp.md) 在部署环境旁单独运行。端口 3001 和 3002 应留在内部网络：Web 网关认证用户，后端和接入服务校验由共享 AUTH_SECRET 生成的服务凭据。
 
 ## 生成本体
 
@@ -337,7 +337,7 @@ flowchart LR
     ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
-  src[("Source databases: 11 connectors")]
+  src[("Source databases: 13 connectors")]
   models["Model endpoints: OpenAI-compatible (reasoning, non-reasoning, embed, rerank)"]
   vault["Vault (optional): connection credentials"]
   kumo["KumoRFM (optional): predictions"]
@@ -374,8 +374,7 @@ flowchart LR
 
 The MCP server isn't part of Docker Compose or the Helm chart; run it next to
 your deployment as described in [docs/mcp.md](./mcp.md). Keep ports 3001 and
-3002 on a private network: the backend trusts the identity the web app
-forwards, and the ingestion service has no authentication of its own.
+3002 on a private network. Both Python services verify a gateway credential derived from AUTH_SECRET.
 
 ## Generate an ontology
 

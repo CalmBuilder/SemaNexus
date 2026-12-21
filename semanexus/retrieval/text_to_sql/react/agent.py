@@ -21,7 +21,11 @@ from langchain_core.messages import AIMessage
 
 from semanexus.dal.sql_attribute_reviews import incompatible_reviewed_sql
 from semanexus.retrieval.text_to_sql.base import BaseAgent, record_thought
-from semanexus.retrieval.text_to_sql.models import SQLGenerationModel
+from semanexus.retrieval.text_to_sql.models import (
+    SQLGenerationModel,
+    is_placeholder_string,
+)
+from semanexus.retrieval.text_to_sql.react import evidence_conflict
 from semanexus.retrieval.text_to_sql.react.answer_synthesis import (
     report_calculation_values,
     synthesize_answer,
@@ -237,11 +241,22 @@ class ReactSQLAgent(BaseAgent):
             # non-reasoning call fails, ``invoke_with_structured_output`` retries
             # once on the reasoning model before synthesis gives up to the
             # rows-only answer.
+            # A stub draft is no answer at all here either: synthesis can
+            # keep the draft verbatim when the result exceeds its preview,
+            # so normalise it to an empty draft before calling — its
+            # empty-draft fallback then provides the result prose, as the
+            # synthesis-off path already does below.
+            draft = (
+                submission.response
+                if submission.response
+                and not is_placeholder_string(submission.response)
+                else ""
+            )
             answer = synthesize_answer(
                 state["llm"],
                 question=get_standalone_question(state),
                 sql=submission.sql,
-                draft=submission.response,
+                draft=draft,
                 assumptions=submission.assumptions,
                 result=submission.db_response.result,
                 sliced=bool(getattr(submission.db_response, "sliced", False)),
@@ -253,10 +268,15 @@ class ReactSQLAgent(BaseAgent):
             )
         else:
             # Off by default: the answer is what the model wrote at ``submit``.
-            answer = submission.response or (
-                "查询结果如下。"
-                if state.get("locale") == "zh-CN"
-                else "Here is the result of the query."
+            answer = (
+                submission.response
+                if submission.response
+                and not is_placeholder_string(submission.response)
+                else (
+                    "查询结果如下。"
+                    if state.get("locale") == "zh-CN"
+                    else "Here is the result of the query."
+                )
             )
         answer = report_calculation_values(
             answer,
@@ -272,6 +292,18 @@ class ReactSQLAgent(BaseAgent):
             snapshot = _SNAPSHOT_ZH if state.get("locale") == "zh-CN" else _SNAPSHOT
             answer = f"{answer}\n\n{snapshot}"
             assumptions = f"{assumptions}\n{snapshot}".strip()
+        for conflicts, render_note in (
+            (ctx.evidence_conflicts_applied, evidence_conflict.answer_note),
+            (ctx.evidence_conflicts_mixed, evidence_conflict.mixed_basis_note),
+            (
+                evidence_conflict.episode_population_conflicts(ctx),
+                evidence_conflict.population_note,
+            ),
+        ):
+            if conflicts:
+                note = render_note(conflicts, locale=ctx.locale)
+                answer = f"{answer}\n\n{note}"
+                assumptions = f"{assumptions}\n{note}".strip()
         path_state["sql_generation_result"] = SQLGenerationModel(
             thought=assumptions or _NO_ASSUMPTIONS,
             sql_code=submission.sql,

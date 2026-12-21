@@ -165,6 +165,41 @@ class ScopeCorrection:
     linked_counts: bool = False
 
 
+def _distinct_measures(
+    measures: list[MeasureQuery], dialect: str | None
+) -> list[MeasureQuery]:
+    """Deduplicate identical scalar queries before assigning retry labels.
+
+    A different alias alone cannot define another measure. Keep distinct
+    filters, fallback order and invalid SQL for the regular review checks.
+    """
+    seen: set[tuple[str, ...]] = set()
+    result = []
+    for measure in measures:
+        key = []
+        for sql in (measure.sql, *measure.fallback_sql):
+            check = check_read_query(sql, dialect)
+            query = check.statement
+            if (
+                check.problems
+                or not isinstance(query, exp.Select)
+                or len(query.expressions) != 1
+            ):
+                break
+            expression = query.expressions[0].unalias()
+            key.append(
+                query.copy()
+                .select(expression.copy(), append=False)
+                .sql(dialect=dialect)
+            )
+        else:
+            if tuple(key) in seen:
+                continue
+            seen.add(tuple(key))
+        result.append(measure)
+    return result
+
+
 def _combine_measures(measures: list[MeasureQuery], dialect: str | None) -> str | None:
     projections = []
     labels: set[str] = set()
@@ -625,6 +660,7 @@ def _plan_all_scopes(
                 )
     elif len(measures) == 1 and not request["explicit_total_only"]:
         measures = measures + _published_peers(request, measures[0], dialect)
+    measures = _distinct_measures(measures, dialect)
     for item in measures:
         raw = item.label.strip().encode()
         if len(raw) > 63:
@@ -752,3 +788,24 @@ def review_counting_scope(
     ):
         return ScopeCorrection(review.correction)
     return None
+
+
+def distinct_retry_sql(statement: exp.Expression, dialect: str | None) -> str | None:
+    """A retry can resolve formerly distinct measures to the same scalar SQL."""
+    if not isinstance(statement, exp.Select) or any(
+        value for name, value in statement.args.items() if name != "expressions"
+    ):
+        return None
+    seen = set()
+    kept = []
+    for column in statement.expressions:
+        value = column.unalias()
+        if isinstance(value, exp.Subquery) and value.find(exp.Table) is not None:
+            key = value.sql(dialect=dialect)
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(column)
+    if len(kept) == len(statement.expressions):
+        return None
+    return exp.select(*kept).sql(dialect=dialect)

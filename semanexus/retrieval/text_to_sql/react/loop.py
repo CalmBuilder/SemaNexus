@@ -48,9 +48,11 @@ from semanexus.retrieval.text_to_sql.agents.sql_execution import (
     _run_sql,
     response_for_frame,
 )
+from semanexus.retrieval.text_to_sql.models import is_placeholder_string
 from semanexus.retrieval.text_to_sql.prompts import format_dialect_rules
 from semanexus.retrieval.text_to_sql.react import (
     config,
+    evidence_conflict,
     fanout,
     precision,
     prompts,
@@ -86,7 +88,10 @@ from semanexus.retrieval.text_to_sql.react.requirements import (
     requirements_rejection,
 )
 from semanexus.utils.llm_invoke import invoke_with_retry
-from semanexus.retrieval.text_to_sql.react.scope_review import review_counting_scope
+from semanexus.retrieval.text_to_sql.react.scope_review import (
+    distinct_retry_sql,
+    review_counting_scope,
+)
 from semanexus.retrieval.text_to_sql.react.run_sql import (
     check_query,
     connector_for,
@@ -158,7 +163,10 @@ def submit(
     The first 0-row result from a filtered query comes back with its filters
     checked against the stored values (:mod:`.empty_result`), and the first
     query that does not show a requirement the question states comes back
-    before it runs (:mod:`.requirements`). After a read that found nothing, the
+    before it runs (:mod:`.requirements`). The first query that applies a
+    formula the supplied evidence states, where that formula conflicts with
+    the question, also comes back before it runs
+    (:mod:`.evidence_conflict`). After a read that found nothing, the
     first query that returns that finding without reading a table comes back,
     and a repeat is accepted marked as a snapshot (:mod:`.replayable`).
 
@@ -192,6 +200,15 @@ def submit(
         response = (response or "").strip()
         if not response:
             return "Error: sql and response are both empty.", None
+        # A stub is no answer at all: without SQL the response is the
+        # final answer, and nothing downstream would catch it — so it
+        # is refused here, as an empty one is, and the model can retry
+        # with real words.
+        if is_placeholder_string(response):
+            return (
+                "Error: response must be real content, not an ellipsis placeholder.",
+                None,
+            )
         # Either source will do, and which one is not checked against what the
         # answer says: the rule is that the words were looked up, not that they
         # came from a particular place.
@@ -231,6 +248,21 @@ def submit(
         if set(ctx.pending_scope_labels) != outputs:
             labels = "、".join(ctx.pending_scope_labels)
             return f"Keep all the established output labels in the SQL: {labels}.", None
+        if not reviewed_scope_sql and (
+            distinct := distinct_retry_sql(
+                check.statement, getattr(connector, "dialect", None)
+            )
+        ):
+            retry = check_query(ctx, connector, distinct)
+            if retry.problems:
+                return "Not accepted. Fix these first:\n- " + "\n- ".join(
+                    retry.problems
+                ), None
+            sql, check = distinct, retry
+            ctx.pending_scope_labels = tuple(
+                col.output_name for col in check.statement.selects
+            )
+            response, assumptions = "", ""
     if rejection := count_follow_up_rejection(ctx.question, check.statement):
         return rejection, None
     if rejection := source_scope_rejection(
@@ -245,6 +277,8 @@ def submit(
     if refusal := fanout.submit_refusal(ctx, fanouts, sql, resubmit):
         return refusal, None
     if refusal := requirements_rejection(ctx, check.statement, resubmit):
+        return refusal, None
+    if refusal := evidence_conflict.conflict_rejection(ctx, check.statement, resubmit):
         return refusal, None
     if (
         ctx.submit_sql is not None
@@ -265,6 +299,12 @@ def submit(
                 # error; running it here first would be paid for twice.
                 unrun = QueryResponse(result=[], sliced=False)
                 snapshot = replayable.was_sent_back(ctx, check.statement)
+                ctx.evidence_conflicts_applied = evidence_conflict.applied_conflicts(
+                    ctx, check.statement
+                )
+                ctx.evidence_conflicts_mixed = evidence_conflict.mixed_conflicts(
+                    ctx, check.statement
+                )
                 submission = Submission(
                     sql, (response or "").strip(), assumptions, unrun, snapshot
                 )
@@ -321,6 +361,12 @@ def submit(
     ):
         return rejection, None
     response = (response or "").strip()
+    ctx.evidence_conflicts_applied = evidence_conflict.applied_conflicts(
+        ctx, check.statement
+    )
+    ctx.evidence_conflicts_mixed = evidence_conflict.mixed_conflicts(
+        ctx, check.statement
+    )
     submission = Submission(sql, response, assumptions, db_response, snapshot)
     ctx.submitted_database = getattr(connector, "database_name", None)
     if snapshot:
@@ -576,6 +622,11 @@ def _start_follow_up(ctx: ToolContext, question: str) -> None:
     ctx.scope_reviewed = False
     ctx.pending_scope_labels = ()
     ctx.requirements_checked.clear()
+    ctx.evidence_conflicts = None
+    ctx.evidence_denominator_refused.clear()
+    ctx.evidence_population_refused.clear()
+    ctx.evidence_conflicts_applied.clear()
+    ctx.evidence_conflicts_mixed.clear()
     ctx.empty_result_checked.clear()
     ctx.fanout_refused.clear()
     ctx.snapshot_checked.clear()
@@ -784,7 +835,35 @@ def run_episode(
     ``ask_user`` tool beside its own, except on the turns for the answer alone
     (the last one, and those after the queries run out); each call of it
     counts against the budget like any other.
+
+    The *evidence* argument is the episode's evidence: the prompt shows
+    it to the model, and the submit-time conflict check reads it from
+    the context, not from this argument. So resolve the effective
+    evidence here and use it for both: the argument wins when given,
+    and the context's evidence stands when the caller omits it —
+    otherwise a caller that passes evidence only as an argument gets
+    its prompt shown but its conflicts never read. The *question*
+    argument is the episode's question the same way: when the context
+    has none, it stands, so the conflict check reads the question the
+    episode was actually asked — a nonempty standalone question
+    already on the context is kept. The extraction client is the
+    same: when the context has none, the episode's model reads the
+    conflicts, so a direct caller that supplies only *llm* does not
+    get an empty check cached — an explicitly supplied client is
+    kept.
     """
+    if evidence is None:
+        evidence = ctx.evidence
+    else:
+        ctx.evidence = evidence
+    if not ctx.question:
+        # The episode's question is the one the checks read: a direct
+        # caller that passes the question only as this argument leaves
+        # the context's question blank, and the submit-time conflict
+        # check then reads nothing.
+        ctx.question = question
+    if ctx.prediction_llm is None:
+        ctx.prediction_llm = llm
     # A predict episode ends with a prediction; a no-calculation episode
     # cannot write a query at all. Neither wants the dialect rules, the
     # exemplars or the value anchors, all of which only shape SQL.

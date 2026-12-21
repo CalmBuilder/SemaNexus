@@ -52,7 +52,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ### 信任边界
 
-调用方应访问 Next.js 网关，也就是 `APP_URL`，在 Docker Compose 中通常为 3000 端口。网关确认用户身份后，通过内部 `x-semanexus-user-id` 请求头把身份转发给 FastAPI。FastAPI 位于 3001 端口，它信任该请求头而不会自行验证，因此应将该端口限制在私有网络中。直接调用 FastAPI 时，不带 `conversation_id` 的请求保持无状态，带有该字段的请求需要可信身份请求头。
+调用方应通过 Next.js 网关（APP_URL，Compose 默认端口 3000）访问 API。网关确认用户身份，后端验证由共享密钥生成的服务凭据。仅传入 x-semanexus-user-id 无法直接调用内部业务接口。带有 conversation_id 的请求需要已认证的用户身份。
 
 ## English
 
@@ -151,8 +151,7 @@ owns it. The web UI manages its own conversation IDs.
 
 ## Trust boundary
 
-Call the Next.js gateway (`APP_URL`, port 3000 in Docker Compose). It resolves
-the user and forwards an internal `x-semanexus-user-id` header to FastAPI
-(port 3001). FastAPI trusts that header without verifying it, so keep port 3001
-on a private network. A direct FastAPI request without `conversation_id` stays
-stateless; one with `conversation_id` requires the trusted identity header.
+Call the Next.js gateway (APP_URL, port 3000 in Compose). It authenticates the user.
+The backend verifies a service credential derived from the shared AUTH_SECRET.
+The user ID header alone cannot authorize direct calls. Requests with
+a conversation_id require an authenticated user. Keep internal ports private.

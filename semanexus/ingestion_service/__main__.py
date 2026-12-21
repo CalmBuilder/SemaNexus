@@ -55,6 +55,10 @@ from semanexus.ingestion_service.conversation_graph_scheduler import (  # noqa: 
     ConversationGraphScheduler,
 )
 from semanexus.ingestion_service.data_scheduler import DataScheduler  # noqa: E402
+from semanexus.infra.gateway_auth import (  # noqa: E402
+    GatewayAuthMiddleware,
+    require_gateway_secret,
+)
 from semanexus.ingestion_service.router import router  # noqa: E402
 from semanexus.ingestion_service.semantic_scheduler import SemanticScheduler  # noqa: E402
 from semanexus.version import get_app_version  # noqa: E402
@@ -71,6 +75,7 @@ async def lifespan(app: FastAPI):
     # nobody is watching a request come back 500, so the failure surfaces as an
     # empty catalog hours later.
     require_current_schema()
+    require_gateway_secret()
 
     # uvicorn owns SIGINT/SIGTERM; each scheduler exposes a stop() that unwinds
     # its in-flight wait promptly on shutdown. Schedulers are stored on
@@ -122,6 +127,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SemaNexus Ingestion Service", version=get_app_version(), lifespan=lifespan
 )
+app.add_middleware(GatewayAuthMiddleware, exempt_paths=("/health", "/health/live"))
 app.include_router(router)
 
 

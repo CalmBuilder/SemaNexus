@@ -56,7 +56,7 @@ export const NavRail = ({
 							title={t(item.label)}
 							aria-label={t(item.label)}
 							aria-current={isActive ? 'page' : undefined}
-							className={`flex h-9 w-full shrink-0 items-center overflow-hidden rounded-lg ${
+							className={`flex h-9 w-full shrink-0 items-center overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${
 								isActive
 									? 'bg-brand/15 text-brand dark:bg-brand-light/15 dark:text-brand-light'
 									: 'text-body hover:bg-zinc-100 hover:text-heading dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'

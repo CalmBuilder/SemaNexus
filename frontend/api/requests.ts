@@ -25,11 +25,27 @@ export const pageQuery = ({ skip, limit }: PageParams = {}): QueryParams => ({
 const isServer = typeof window === 'undefined';
 
 const api = axios.create({
+	// Keep service credentials on the configured backend, including on redirects.
+	...(isServer ? { allowAbsoluteUrls: false, maxRedirects: 0 } : {}),
 	baseURL: isServer ? `${process.env.PYTHON_API_URL ?? 'http://127.0.0.1:3001'}/api` : '/api',
 	headers: {
 		'Content-Type': 'application/json',
 	},
 });
+
+// Server components call the backend directly, not through the Next.js route
+// handlers, so they carry the gateway token themselves. Imported on demand: the
+// module uses node:crypto and this file is also bundled for the browser, where
+// this branch never runs.
+if (isServer) {
+	api.interceptors.request.use(async (config) => {
+		const { buildGatewayHeaders } = await import('@/lib/server/gatewayAuth');
+		for (const [name, value] of Object.entries(buildGatewayHeaders())) {
+			config.headers.set(name, value);
+		}
+		return config;
+	});
+}
 
 const responseBody = <DataType>({ data }: AxiosResponse<DataType>): DataType => data;
 
