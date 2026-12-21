@@ -5,7 +5,6 @@
 import pytest
 from langchain_core.messages import AIMessage
 
-from semanexus.retrieval.interactive import sql_postprocess
 from semanexus.retrieval.interactive.agent import (
     InteractiveHooks,
     InteractiveTask,
@@ -117,22 +116,3 @@ def test_a_task_runs_both_phases_in_one_episode(shop: None) -> None:
         t["content"] for t in result.trajectory if t.get("role") == "tool"
     )
     assert "Active Customer" in knowledge_reply
-
-
-def test_real_columns_come_from_introspection_not_a_paid_query() -> None:
-    import pandas as pd
-
-    class Introspected:
-        def get_columns(self) -> pd.DataFrame:
-            return pd.DataFrame(
-                {
-                    "table_schema": ["public", "public", "audit"],
-                    "column_name": ["Score", "label", "weight"],
-                    "data_type": ["double precision", "text", "real"],
-                }
-            )
-
-        def execute(self, sql: str) -> None:
-            raise AssertionError("introspection should not run a query")
-
-    assert sql_postprocess.real_column_names(Introspected()) == {"score"}

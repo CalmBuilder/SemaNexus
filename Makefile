@@ -149,6 +149,11 @@ migrate-revision:
 	fi >&2; exit 2)
 	uv run alembic revision --autogenerate -m "$(m)"
 
-.PHONY: migrate migrate-check migrate-revision
+# Backend tests against a disposable Postgres (see dev_tools/run_tests.sh).
+# Pass pytest args with ARGS, e.g. make test ARGS="semanexus/dal -q".
+test:
+	dev_tools/run_tests.sh $(ARGS)
+
+.PHONY: migrate migrate-check migrate-revision test
 
 

@@ -108,7 +108,14 @@ def test_generated_output_schema_annotations_are_chinese_or_standard_acronyms() 
     _, zh_tools = handshake("zh-CN")
     _, en_tools = handshake("en")
     generated = set(zh_tools) - {"ask_question", "check_readiness"}
-    assert len(generated) == 7
+    assert generated == {
+        "describe_table",
+        "get_sql_attribute",
+        "get_term",
+        "get_term_columns",
+        "get_term_sql_attributes",
+        "search_terms",
+    }
     for name in generated:
         annotations = schema_metadata(zh_tools[name].outputSchema)
         assert annotations

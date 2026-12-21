@@ -135,7 +135,9 @@ class MeasureQuery(StrictLLMOutputModel):
 
 
 class LinkedOutcome(StrictLLMOutputModel):
-    label: str
+    label: str = Field(
+        description="Name the base entities with a match, never the number of detail rows."
+    )
     detail_table: str
 
 
@@ -613,6 +615,14 @@ def _plan_all_scopes(
                 "Verify the related counts and their keys against the catalog: "
                 + ", ".join(item.label for item in plan.linked_outcomes)
             )
+        # Only the appended EXISTS counts inherit the base population. Keep the
+        # unit at the end so it survives PostgreSQL's alias length limit.
+        original = {id(item) for item in plan.measures}
+        for measure in measures:
+            if id(measure) not in original:
+                measure.label = measure.label.strip() + (
+                    "（按主表对象计）" if ctx.locale == "zh-CN" else " (base entities)"
+                )
     elif len(measures) == 1 and not request["explicit_total_only"]:
         measures = measures + _published_peers(request, measures[0], dialect)
     for item in measures:

@@ -366,11 +366,17 @@ def test_missing_population_cannot_fall_back_to_broader_category() -> None:
     assert sql and "'all'" not in sql
 
 
+@mark.parametrize(
+    "locale, suffix", [("zh-CN", "（按主表对象计）"), ("en", " (base entities)")]
+)
 def test_missing_linked_definition_inherits_event_date(
     monkeypatch: MonkeyPatch,
+    locale: str,
+    suffix: str,
 ) -> None:
     ctx = ToolContext(
         connectors=[],
+        locale=locale,
         question="How many applications were filed in 2024?",
         interactive_clarification=True,
         seen_tables={
@@ -413,7 +419,8 @@ def test_missing_linked_definition_inherits_event_date(
         ctx, parse_one("SELECT COUNT(*) FROM applications"), "test", "sqlite"
     )
     assert result and result.sql
-    assert result.labels == ("All", "Approved")
+    assert result.labels == ("All", "Approved" + suffix)
+    assert result.labels[1] in result.sql
     assert result.sql.count("filed_year = 2024") == 2 and "EXISTS" in result.sql
 
 

@@ -8,7 +8,7 @@
 
 import { useI18n } from '@/i18n';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Icon, IconName } from '@/common/icons';
 import { SkeletonBlock, SkeletonTable } from '@/common/Skeleton';
 import { TABLE_THEAD_CLASSNAME } from '@/common/Table';
@@ -30,64 +30,6 @@ type SettingsSectionProps = {
 	onCreate: (content: string) => Promise<void>;
 	onUpdate: (id: string, content: string) => Promise<void>;
 	onDelete: (id: string) => Promise<void>;
-};
-
-const PromptEditor = ({
-	initialValue,
-	isNew,
-	onSave,
-	onCancel,
-}: {
-	initialValue: string;
-	isNew: boolean;
-	onSave: (content: string) => void;
-	onCancel: () => void;
-}) => {
-	const { t } = useI18n();
-	const [value, setValue] = useState(initialValue);
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-	useEffect(() => {
-		textareaRef.current?.focus();
-	}, []);
-
-	return (
-		<div className="space-y-3 p-4">
-			<div className="rounded-lg border border-zinc-200/90 bg-white p-4 dark:border-zinc-700/90 dark:bg-zinc-900/60">
-				<span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-secondary">
-					{t('Prompt')}
-				</span>
-				<div className="space-y-2">
-					<textarea
-						ref={textareaRef}
-						value={value}
-						onChange={(e) => setValue(e.target.value)}
-						rows={3}
-						placeholder={t('Enter Your Custom Prompt Prefix…')}
-						className="w-full resize-y rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-body outline-none transition-colors placeholder:text-secondary focus:border-brand dark:focus:border-brand-light focus:ring-2 focus:ring-brand/30 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:placeholder:text-zinc-600"
-					/>
-					<div className="flex justify-end gap-2">
-						<Button
-							theme={ButtonTheme.Secondary}
-							size={Size.SMALL}
-							type="button"
-							onClick={onCancel}
-						>
-							{t('Cancel')}
-						</Button>
-						<Button
-							theme={ButtonTheme.Primary}
-							size={Size.SMALL}
-							type="button"
-							onClick={() => onSave(value)}
-						>
-							{isNew ? t('Add') : t('Save')}
-						</Button>
-					</div>
-				</div>
-			</div>
-		</div>
-	);
 };
 
 const AcronymRow = ({
@@ -392,26 +334,37 @@ const SettingsSection = ({
 	const hasPrompts = prompts.length > 0;
 	const [editing, setEditing] = useState(false);
 
+	const [draft, setDraft] = useState('');
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+
 	const handleButtonClick = () => {
+		setDraft(prompts[0]?.content ?? '');
+		setSaveError(null);
 		setEditing(true);
 	};
 
-	const handleSave = async (content: string) => {
-		const trimmed = content.trim();
-		if (hasPrompts) {
-			if (trimmed) {
-				await onUpdate(prompts[0].id, trimmed);
-			} else {
-				await onDelete(prompts[0].id);
-			}
-		} else if (trimmed) {
-			await onCreate(trimmed);
+	const handleSave = async () => {
+		const trimmed = draft.trim();
+		if (saving || (!hasPrompts && !trimmed)) return;
+		setSaving(true);
+		setSaveError(null);
+		try {
+			if (!hasPrompts) await onCreate(trimmed);
+			else if (trimmed) await onUpdate(prompts[0].id, trimmed);
+			else await onDelete(prompts[0].id);
+			setEditing(false);
+		} catch {
+			setSaveError(
+				!hasPrompts
+					? t('Failed to create custom prompt.')
+					: trimmed
+						? t('Failed to save custom prompt.')
+						: t('Failed to delete custom prompt.'),
+			);
+		} finally {
+			setSaving(false);
 		}
-		setEditing(false);
-	};
-
-	const handleCancel = () => {
-		setEditing(false);
 	};
 
 	return (
@@ -421,25 +374,61 @@ const SettingsSection = ({
 					<h2 className="text-sm font-semibold text-heading">{title}</h2>
 					<span className="text-sm text-secondary">{subtitle}</span>
 				</div>
-				<Button
-					theme={ButtonTheme.Outline}
-					size={Size.SMALL}
-					type="button"
-					onClick={handleButtonClick}
-					iconPosition="left"
-				>
-					<Icon name={IconName.Pencil} className="h-3.5 w-3.5" />
-					{hasPrompts ? t('Edit') : t('Add')}
-				</Button>
+				{editing ? (
+					<div className="flex shrink-0 gap-2">
+						<Button
+							theme={ButtonTheme.Outline}
+							type="button"
+							disabled={saving}
+							onClick={() => setEditing(false)}
+						>
+							{t('Discard')}
+						</Button>
+						<Button
+							theme={ButtonTheme.Primary}
+							type="button"
+							disabled={saving || (!hasPrompts && !draft.trim())}
+							onClick={() => void handleSave()}
+						>
+							{saving ? t('Saving…') : t('Save')}
+						</Button>
+					</div>
+				) : (
+					<Button
+						theme={ButtonTheme.Outline}
+						size={Size.SMALL}
+						type="button"
+						disabled={loading}
+						onClick={handleButtonClick}
+						iconPosition="left"
+					>
+						<Icon name={IconName.Pencil} className="h-3.5 w-3.5" />
+						{hasPrompts ? t('Edit') : t('Add')}
+					</Button>
+				)}
 			</div>
 
 			{editing ? (
-				<PromptEditor
-					initialValue={hasPrompts ? prompts[0].content : ''}
-					isNew={!hasPrompts}
-					onSave={handleSave}
-					onCancel={handleCancel}
-				/>
+				<div className="settings-edit-field space-y-2 p-4">
+					<textarea
+						autoFocus
+						aria-label={t('Prompt')}
+						placeholder={t('Enter Your Custom Prompt Prefix…')}
+						className="w-full rounded-lg p-3 text-sm text-body"
+						readOnly={saving}
+						rows={Math.max(4, draft.split('\n').length)}
+						value={draft}
+						onChange={(e) => {
+							setDraft(e.target.value);
+							setSaveError(null);
+						}}
+					/>
+					{saveError ? (
+						<p role="alert" className="text-sm text-red-600">
+							{saveError}
+						</p>
+					) : null}
+				</div>
 			) : hasPrompts ? (
 				<div className="space-y-3 p-4">
 					<div className="rounded-lg border border-zinc-200/90 bg-white p-4 dark:border-zinc-700/90 dark:bg-zinc-900/60">
@@ -510,28 +499,18 @@ export default function SemanticInputSettingsPage() {
 				setPrompts(recovered);
 				return;
 			}
-			setError(t('Failed to create custom prompt.'));
+			throw new Error('Prompt creation failed');
 		}
 	};
 
 	const handleUpdate = async (id: string, content: string) => {
-		try {
-			setError(null);
-			const updated = await promptsApi.update(id, { content });
-			setPrompts((prev) => prev.map((p) => (p.id === id ? updated : p)));
-		} catch {
-			setError(t('Failed to save custom prompt.'));
-		}
+		const updated = await promptsApi.update(id, { content });
+		setPrompts((prev) => prev.map((p) => (p.id === id ? updated : p)));
 	};
 
 	const handleDelete = async (id: string) => {
-		try {
-			setError(null);
-			await promptsApi.delete(id);
-			setPrompts((prev) => prev.filter((p) => p.id !== id));
-		} catch {
-			setError(t('Failed to delete custom prompt.'));
-		}
+		await promptsApi.delete(id);
+		setPrompts((prev) => prev.filter((p) => p.id !== id));
 	};
 
 	return (
@@ -550,7 +529,7 @@ export default function SemanticInputSettingsPage() {
 							'Default prompt prefixes automatically applied to all user prompts in this account',
 						)}
 						prompts={prompts}
-						loading={loading}
+						loading={loading || Boolean(error)}
 						onCreate={handleCreate}
 						onUpdate={handleUpdate}
 						onDelete={handleDelete}

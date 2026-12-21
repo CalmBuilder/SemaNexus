@@ -6,7 +6,7 @@
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# SemaNexus v0.3.0 部署与使用指南
+# SemaNexus v0.3.1 部署与使用指南
 
 [四个制品](#四个制品) · [单机安装](#单机安装) · [集群安装](#集群安装) · [首次使用](#首次使用) · [接入智能体](#接入智能体) · [排错](#排错) · [English](#english)
 
@@ -21,16 +21,15 @@ SPDX-License-Identifier: Apache-2.0
 | `semanexus-mcp` | 可选的只读访问服务，让支持 MCP 的智能体在登录授权后查询数据。 | 单独运行，客户端连接 `/mcp`。仅使用网页时可以跳过。 |
 | `charts/semanexus` | Helm 安装包，告诉 Kubernetes 怎样创建数据库、迁移任务、后端、数据接入和前端。 | 用 `helm install` 安装。包里已写好正式镜像地址，不包含 MCP 服务。 |
 
-[正式版 v0.3.0](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.0) 的三个应用镜像均提供 Linux AMD64 和 ARM64 版本。**镜像使用 `0.3.0`，Helm 安装包使用 `0.3.0+fix.1`**。原版安装包存在存储卷模板错误。GHCR 页面显示的 `0.3.0_fix.1` 与 Helm 命令中的 `0.3.0+fix.1` 指向同一份修订包。以下命令仅用于单独下载或预拉取，执行后不会启动服务。按需选择即可。
+[正式版 v0.3.1](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.1) 的三个应用镜像均提供 Linux AMD64 和 ARM64 版本。**镜像使用 `0.3.1`，Helm 安装包使用 `0.3.1`**。以下命令仅用于单独下载或预拉取，执行后不会启动服务。按需选择即可。
 
 ```bash
-docker pull ghcr.io/calmbuilder/semanexus-server:0.3.0
-docker pull ghcr.io/calmbuilder/semanexus-web:0.3.0
-docker pull ghcr.io/calmbuilder/semanexus-mcp:0.3.0
-helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
+docker pull ghcr.io/calmbuilder/semanexus-server:0.3.1
+docker pull ghcr.io/calmbuilder/semanexus-web:0.3.1
+docker pull ghcr.io/calmbuilder/semanexus-mcp:0.3.1
+helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.1
 ```
 
-[查看两种安装方式的实测记录](https://github.com/CalmBuilder/SemaNexus/actions/runs/50263929613)。测试在 Linux AMD64 临时环境中检查全新安装、Web 健康状态、管理员登录、OAuth 服务信息及 MCP 拒绝未授权访问。测试不使用业务库或外部模型。
 
 ## 安装前准备
 
@@ -46,15 +45,15 @@ helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
 ### 1. 获取启动文件
 
 ```bash
-git clone --depth 1 --branch v0.3.0 https://github.com/CalmBuilder/SemaNexus.git semanexus-030
-cd semanexus-030
-curl -fsSL https://raw.githubusercontent.com/CalmBuilder/SemaNexus/b85b430c59e7aa50aeb3b4be1684a96add5fe628/docs/compose.ghcr.yaml -o compose.ghcr.yaml
+git clone --depth 1 --branch v0.3.1 https://github.com/CalmBuilder/SemaNexus.git semanexus-031
+cd semanexus-031
+cp docs/compose.ghcr.yaml compose.ghcr.yaml
 umask 077
 touch .env
 chmod 600 .env
 ```
 
-保留原版本的 `docker-compose.yml`。额外下载的[镜像配置](./docs/compose.ghcr.yaml)只替换五个服务和任务的镜像地址。后续命令都在此目录执行。
+保留原版本的 `docker-compose.yml`。随版本提供的[镜像配置](./docs/compose.ghcr.yaml)只替换五个服务和任务的镜像地址。后续命令都在此目录执行。
 
 ### 2. 编辑 .env
 
@@ -89,7 +88,7 @@ docker compose -f docker-compose.yml -f compose.ghcr.yaml up -d --no-build
 docker compose -f docker-compose.yml -f compose.ghcr.yaml ps -a
 ```
 
-第一条输出应包含 `ghcr.io/calmbuilder/semanexus-server:0.3.0` 和 `ghcr.io/calmbuilder/semanexus-web:0.3.0`。启动时自动拉取缺少的镜像。`semanexus-migrate` 和 `frontend-migrate` 完成后退出码为 0 属于正常情况。其余服务应保持运行。继续看[首次使用](#首次使用)。
+第一条输出应包含 `ghcr.io/calmbuilder/semanexus-server:0.3.1` 和 `ghcr.io/calmbuilder/semanexus-web:0.3.1`。启动时自动拉取缺少的镜像。`semanexus-migrate` 和 `frontend-migrate` 完成后退出码为 0 属于正常情况。其余服务应保持运行。继续看[首次使用](#首次使用)。
 
 暂停时运行 `docker compose -f docker-compose.yml -f compose.ghcr.yaml stop`。恢复或修改配置后，重新执行上面的 `up -d --no-build` 命令。不要使用 `down -v`，它会删除数据卷。
 
@@ -100,11 +99,11 @@ docker compose -f docker-compose.yml -f compose.ghcr.yaml ps -a
 ```bash
 kubectl config current-context
 kubectl get storageclass
-mkdir -p "$HOME/semanexus-030-helm"
-cd "$HOME/semanexus-030-helm"
+mkdir -p "$HOME/semanexus-031-helm"
+cd "$HOME/semanexus-031-helm"
 umask 077
-helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.0+fix.1
-helm show chart ./semanexus-0.3.0+fix.1.tgz
+helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.1
+helm show chart ./semanexus-0.3.1.tgz
 touch values.yaml
 chmod 600 values.yaml
 ```
@@ -129,8 +128,8 @@ embedDimensions: "2048"
 检查配置并安装到独立的 `semanexus` 命名空间。先确认该命名空间没有同名服务或旧数据库。
 
 ```bash
-helm template semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus -f values.yaml >/dev/null
-helm install semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
+helm template semanexus ./semanexus-0.3.1.tgz -n semanexus -f values.yaml >/dev/null
+helm install semanexus ./semanexus-0.3.1.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
 kubectl -n semanexus get pods,jobs,pvc
 kubectl -n semanexus port-forward svc/frontend 3000:3000
 ```
@@ -158,7 +157,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://localhost:3000/.well-known/oaut
 docker run -d --name semanexus-mcp --network host \
   -e SEMANEXUS_API_URL=http://localhost:3000 \
   -e SEMANEXUS_MCP_HOST=127.0.0.1 \
-  ghcr.io/calmbuilder/semanexus-mcp:0.3.0
+  ghcr.io/calmbuilder/semanexus-mcp:0.3.1
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3003/mcp
 ```
 
@@ -168,7 +167,6 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3003/mcp
 
 | 现象 | 先检查什么 |
 | --- | --- |
-| Helm 提示 `apiVersion not set` | 原版 `0.3.0` 的存储卷模板缺少有效的 API 版本。下载 `0.3.0+fix.1`，确认安装命令也使用新文件名。先用 `helm list -a -n semanexus` 检查是否有失败记录。 |
 | `ImagePullBackOff` 或拉取失败 | 核对版本、镜像地址和节点网络。执行 `kubectl -n semanexus describe pod <Pod名称>` 看事件。 |
 | 数据库一直 Pending | 执行 `kubectl -n semanexus describe pvc postgres-data`，确认有匹配的存储类和剩余空间。 |
 | 迁移失败或页面打不开 | 单机查看 `docker compose -f docker-compose.yml -f compose.ghcr.yaml logs --tail 80 semanexus-migrate frontend-migrate`。集群查看 `kubectl -n semanexus get jobs`，再用 `kubectl -n semanexus logs job/<任务名>`。 |
@@ -185,13 +183,13 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3003/mcp
 
 ```bash
 helm history semanexus -n semanexus
-helm upgrade semanexus ./semanexus-0.3.0+fix.1.tgz -n semanexus -f values.yaml --wait --wait-for-jobs --timeout 8m
+helm upgrade semanexus ./semanexus-0.3.1.tgz -n semanexus -f values.yaml --wait --wait-for-jobs --timeout 8m
 ```
 
 ## English
 
-The [v0.3.0 release](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.0) provides Linux AMD64 and ARM64 images. The server image runs the API, ingestion and database migration in separate workloads. The web image serves the UI and runs the frontend migration. MCP is an optional read-only bridge for authenticated agents. The Helm chart installs the web and server workloads with PostgreSQL. Run MCP separately if needed.
+The [v0.3.1 release](https://github.com/CalmBuilder/SemaNexus/releases/tag/v0.3.1) provides Linux AMD64 and ARM64 images. The server image runs the API, ingestion and database migration in separate workloads. The web image serves the UI and runs the frontend migration. MCP is an optional read-only bridge for authenticated agents. The Helm chart installs the web and server workloads with PostgreSQL. Run MCP separately if needed.
 
 - For one machine, follow the [Compose example](#单机安装). Use both Compose files and `--no-build`. Set unique passwords, generate a persistent `AUTH_SECRET` and restrict access to published ports.
-- For Kubernetes, use the [corrected chart and private values file](#集群安装). Keep the application images at `0.3.0`. Replace the example database password, admin credentials, chat and embedding settings. Set `appUrl` to the exact browser origin. Port-forward the frontend, sign in with the bootstrap account and follow the [first-use checks](#首次使用).
+- For Kubernetes, use the [chart and private values file](#集群安装). Keep the application images at `0.3.1`. Replace the example database password, admin credentials, chat and embedding settings. Set `appUrl` to the exact browser origin. Port-forward the frontend, sign in with the bootstrap account and follow the [first-use checks](#首次使用).
 - Before upgrading, back up your database and retain the existing release, database identity, selectors and Vault mounts. Helm clears old frontend analytics rows if the table lacks `user_id`. Compose stops if adding that column would lose data. Neither policy clears conversation tables.

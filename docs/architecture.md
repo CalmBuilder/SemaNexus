@@ -15,7 +15,6 @@ SPDX-License-Identifier: Apache-2.0
 - [服务](#服务)
 - [生成本体](#生成本体)
 - [回答问题](#回答问题)
-- [检查问题能否回答](#检查问题能否回答)
 - [设置](#设置)
 - [English](#english)
 
@@ -170,7 +169,7 @@ flowchart TD
 ### 输出与认证
 
 - 本体保存在 Postgres 中，包括术语、列属性、SQL 属性和语义外键；嵌入向量保存在 pgvector 中。
-- 在问答界面用真实问题测试草稿，或通过 MCP 调用 `check_answerable` 和 `ask_question`。
+- 在问答界面用真实问题测试草稿，或通过 MCP 调用 `ask_question`。
 - 在界面或 REST API 中完善术语、描述、SQL 属性和关系。保存时会重新生成相关嵌入向量，后续问题会使用这些修改；下次编译也会保留修改，因为它只编译尚无术语的表。例外是：每次编译都会重新选择各连接使用的语义外键，因此关闭某个选择不会一直保留。
 - 模型无法命名术语时，编译会保存一个占位术语（生成状态为 `fallback`）并记录其名称。此时该表已有术语，之后的编译会跳过它；可手动编辑占位术语，或重置语义层后重新生成。
 - 对名称、描述或属性执行认证，会在界面和搜索结果中标记为已审核；这不会改变智能体的检索方式。
@@ -281,17 +280,7 @@ ReAct 智能体不会主动提出澄清问题。
 
 ### 与 MCP 工具的关系
 
-ReAct 工具均不是 MCP 工具。MCP 服务的工具（`check_readiness`、`search_terms`、`get_term`、`get_term_columns`、`get_term_sql_attributes`、`get_sql_attribute`、`describe_table`、`check_answerable`、`ask_question`）从外部调用公共 REST API。ReAct 工具在后端内部运行，直接读取相同的目录和本体。`retrieve` 覆盖术语和表相关工具所暴露的信息；MCP 客户端通过 `ask_question` 访问 ReAct 智能体，该工具会调用 `POST /api/chat/completions`。
-
-## 检查问题能否回答
-
-`POST /api/question-entity-coverage` 通过 MCP 暴露为 `check_answerable`，它不编写 SQL，而是评估本体对问题的覆盖程度（`semanexus/retrieval/entity_coverage/`）：
-
-1. `REASONING` LLM：提取问题中提到的实体。
-2. `EMBED` + `REASONING` LLM：在 pgvector 中搜索候选列属性、SQL 属性、自定义分析和主题术语，保留模型判断为相关的结果（`CandidateRetrievalAgent`）。
-3. 确定性计算：统计具有距离阈值内候选项的实体所占比例；若实体与检索到的列中已保存的某个样本值完全匹配，也计入覆盖（不包含 PII 列）。
-
-问答界面不会调用此接口。智能体可先调用它，再决定是否请用户澄清。
+ReAct 工具均不是 MCP 工具。MCP 服务的工具（`check_readiness`、`search_terms`、`get_term`、`get_term_columns`、`get_term_sql_attributes`、`get_sql_attribute`、`describe_table`、`ask_question`）从外部调用公共 REST API。ReAct 工具在后端内部运行，直接读取相同的目录和本体。`retrieve` 覆盖术语和表相关工具所暴露的信息；MCP 客户端通过 `ask_question` 访问 ReAct 智能体，该工具会调用 `POST /api/chat/completions`。
 
 ## 设置
 
@@ -328,7 +317,6 @@ two a step uses.
 - [Services](#services)
 - [Generate an ontology](#generate-an-ontology)
 - [Answer a question](#answer-a-question)
-- [Check answerability](#check-answerability)
 - [Settings](#settings)
 
 ## Services
@@ -492,8 +480,7 @@ time. All LLM calls in compilation use the `REASONING` model, capped at
 
 - The ontology lives in Postgres (terms, column attributes, SQL attributes,
   semantic foreign keys) with embeddings in pgvector.
-- Test the draft with real questions in Chat, or with `check_answerable` and
-  `ask_question` over MCP.
+- Test the draft with real questions in Chat, or with `ask_question` over MCP.
 - Refine terms, descriptions, SQL attributes, and relationships in the UI or
   through the REST API. Edits are re-embedded when saved, so the next question
   uses them, and the next compilation keeps them: it compiles only tables that
@@ -643,28 +630,11 @@ earlier result, and the repeat still counts against the tool budget.
 None of the ReAct tools are MCP tools. The MCP server's tools
 (`check_readiness`, `search_terms`, `get_term`, `get_term_columns`,
 `get_term_sql_attributes`, `get_sql_attribute`, `describe_table`,
-`check_answerable`, `ask_question`) call the public REST API from outside.
+`ask_question`) call the public REST API from outside.
 The ReAct tools run inside the backend and read the same catalog and ontology
 directly. `retrieve` covers what the term and table tools expose, and an MCP
 client reaches the ReAct agent through `ask_question`, which calls
 `POST /api/chat/completions`.
-
-## Check answerability
-
-`POST /api/question-entity-coverage`, exposed over MCP as `check_answerable`,
-grades how well the ontology covers a question without writing SQL
-(`semanexus/retrieval/entity_coverage/`):
-
-1. `REASONING` LLM: extract the entities the question names.
-2. `EMBED` + `REASONING` LLM: search pgvector for candidate column
-   attributes, SQL attributes, custom analyses, and the subject term, and keep
-   the ones a model judges relevant (`CandidateRetrievalAgent`).
-3. Deterministic: grade coverage as the share of entities with a candidate
-   within the distance threshold, or that exactly match a stored sample value
-   of a retrieved column (PII columns excluded).
-
-Chat doesn't call it. An agent calls it first and decides whether to ask the
-user to clarify.
 
 ## Settings
 

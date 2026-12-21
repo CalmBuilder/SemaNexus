@@ -277,19 +277,12 @@ def submit(
                     "Accepted without running it: no budget left for a query.",
                     submission,
                 )
-            db_response = _run_sql(
-                sql, connector, record_numeric_kinds=ctx.numeric_type_alignment
-            )
+            db_response = _run_sql(sql, connector)
         if db_response.error:
             return (
                 f"Not accepted. The database returned an error: {db_response.error}",
                 None,
             )
-        if db_response.sql_correction:
-            return (
-                f"Not accepted. The query only runs as rewritten here; {resubmit} "
-                f"instead:\n{db_response.sql_correction}"
-            ), None
     if reviewed_scope_sql or ctx.pending_scope_labels:
         rows = rows_from_result(db_response.result)
         if rows:
@@ -346,9 +339,7 @@ def _last_run_response(
     last = ctx.last_run
     if last is None or last.sql != sql or last.connector is not connector:
         return None
-    return response_for_frame(
-        sql, connector, last.frame, record_numeric_kinds=ctx.numeric_type_alignment
-    )
+    return response_for_frame(sql, connector, last.frame)
 
 
 def _clip(text: str, limit: int) -> str:

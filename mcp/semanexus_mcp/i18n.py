@@ -26,8 +26,7 @@ TOOL_DESCRIPTIONS_ZH = {
     "get_term_sql_attributes": "列出业务术语下定义的 SQL 属性，例如利润率、比率或滚动合计。复用前检查认证和复核状态；review_status 为 incompatible 表示数据源结构已变化，需要重新审核，不能当作有效认证定义。",
     "get_sql_attribute": "获取一个 SQL 属性的表达式、所属术语、用途及复核状态。review_status 为 incompatible 时，先按当前数据源结构复核，不要直接复用。",
     "describe_table": "描述一张表的业务含义，包括业务术语、已保存查询及与其他表的语义外键。关系证据说明该连接来自数据库约束还是模型推断，以及是否经过字段值或实际关联验证；优先采用证据充分的关系，对未验证的模型推断谨慎使用。",
-    "check_answerable": "评估语义层对问题中实体的覆盖程度，不运行完整智能体。当不确定问题是否在范围内时，先调用此低成本检查，再决定是否调用耗时更长、成本更高的 ask_question。",
-    "ask_question": "使用自然语言询问此 SemaNexus 实例所连接的数据。系统根据语义层理解问题，编写并运行 SQL，返回答案及所用 SQL。\n\n这是主要问答工具。完整运行包含多次串行模型调用，通常需要数十秒。若不确定问题是否在范围内，请先调用 check_answerable，并优先提出一个完整问题。",
+    "ask_question": "使用自然语言询问此 SemaNexus 实例所连接的数据。系统根据语义层理解问题，编写并运行 SQL，返回答案及所用 SQL。\n\n这是主要问答工具。完整运行包含多次串行模型调用，通常需要数十秒。请优先提出一个完整问题。",
     "check_readiness": "检查此 SemaNexus 实例能否回答问题，分别检查数据目录是否已采集、是否存在可执行 SQL 的数据库连接，以及语义层是否已编译。三者均需要就绪。\n\n第一次使用陌生实例时，或 ask_question 返回空答案时，先执行此检查。四个读取成本较低，可以区分部署未就绪和问题未被理解。\n\n当前账户无权检查的事实放在 unverified 中，不作为阻断项。即使 unverified 非空，只要结果为 ready，仍可提问。",
 }
 
@@ -39,8 +38,7 @@ SemaNexus 回答有关组织结构化数据的问题。它在已连接数据库�
 其他工具用于在提问前理解词汇、在提问后检查假设。通常可以按以下顺序操作：
 
 1. 使用 `search_terms` 查询业务词语在当前部署中的定义。不同部署的定义可能不同，例如“活跃客户”对应特定 SQL，不能自行猜测。
-2. 不确定问题是否在范围内时，使用 `check_answerable`。它比 `ask_question` 成本低得多，可以检查语义层是否覆盖所涉及的实体。
-3. 使用 `ask_question` 获取答案。
+2. 使用 `ask_question` 获取答案。
 
 `check_readiness` 检查的是实例能否回答任何问题。没有数据库连接的实例仍能正常读取，但所有问题都会失败。首次提问或 `ask_question` 返回空答案时应检查就绪状态；空答案更常见于部署尚未配置，而不是问题被误解。
 
@@ -89,7 +87,6 @@ OUTPUT_LABELS_ZH = {
 # metadata only; field names, constraints, examples, and returned values stay intact.
 OUTPUT_SCHEMA_TITLES_ZH = {
     "Attribute": "属性",
-    "Candidates": "候选项",
     "Certification": "认证状态",
     "Certified": "是否已认证",
     "Color": "颜色",
@@ -100,12 +97,10 @@ OUTPUT_SCHEMA_TITLES_ZH = {
     "ColumnRef": "字段引用",
     "Count": "数量",
     "Containment": "值包含比例",
-    "Coverage": "覆盖率",
     "Created": "创建时间",
     "Created By": "创建人",
     "Data": "数据",
     "Data Backed": "是否有数据支持",
-    "DataResponse[EntityCoverageResult]": "实体覆盖率结果响应",
     "DataResponse[SqlAttribute]": "SQL 属性响应",
     "DataResponse[TableExplorationDetails]": "表探索详情响应",
     "DataResponse[TermDetail]": "术语详情响应",
@@ -116,8 +111,6 @@ OUTPUT_SCHEMA_TITLES_ZH = {
     "Description Certified": "描述是否已认证",
     "Description Suggestion": "建议描述",
     "Enabled": "是否启用",
-    "EntityCoverageCandidate": "实体覆盖候选项",
-    "EntityCoverageResult": "实体覆盖率结果",
     "Expression": "表达式",
     "Id": "ID",
     "Label": "标签",
@@ -180,7 +173,6 @@ OUTPUT_SCHEMA_TITLES_ZH = {
     "Terms Total": "术语总数",
     "TermsPageResponse": "术语分页响应",
     "Total": "总数",
-    "Uncovered Entities": "未覆盖实体",
     "Use In Join Paths": "是否用于关联路径",
     "Vector Distance": "向量距离",
     "ZoneChip": "数据域摘要",
@@ -191,7 +183,6 @@ OUTPUT_SCHEMA_DESCRIPTIONS_ZH = {
     "One semantic FK leaving or reaching a table, and how it was made.\n\nThe edge runs from ``source_column`` to ``target_column``, the column that\nowns the referenced attribute. ``method`` is ``declared`` (a database\nconstraint), ``llm_pick`` (the model's pick among vector-search hits, not\nchecked against values), ``value_confirmed`` (a vector-search hit whose key\nholds the FK's values), ``value_match`` (the model's pick among keys\nfound by values alone), ``meaning_judged`` (the values matched only\nbecause the key holds nearly every value in the FK's range, so the model\njudged names and descriptions alone) or ``extension_key`` (the model\njudged the source table an extension of the target's, and demoted its\nkey to reference it). ``containment`` is the share of the\nFK's compared values found in the key, ``vector_distance`` the chosen\nhit's retriever distance, ``join_verified`` whether joining the two\ncolumns returned a row, and ``rationale`` the model's stated reason. Each\nis ``None`` when it was not measured or the edge predates them.\n``data_backed`` is whether the data backs the edge: false for\n``llm_pick``, ``meaning_judged`` and an edge with no method, even when\n``join_verified`` is true, since one shared value is not a key\nrelationship. The SQL agent is shown join routes over the first two as\nunverified.": "表之间的语义外键及其来源。method 标识数据库约束、模型选择或字段值验证等方式；containment 是值包含比例，vector_distance 是语义距离，join_verified 表示实际关联是否有结果，rationale 是模型判断理由。data_backed 表示是否有充分数据支持；仅有一个重合值不能证明键关系，未验证的模型判断应谨慎使用。历史数据或未测量字段可能为空。",
     "The table-detail modal: its SQL queries, one page of its Terms, and\nthe semantic FKs leaving or reaching it (outgoing first, capped).": "表详情包含 SQL 查询、一页关联术语和与该表有关的语义外键；优先返回该表指向外部的关系，结果有数量上限。",
     "One semantic FK leaving or reaching a table, and how it was made.\n\nThe edge runs from ``source_column`` to ``target_column``, the column that\nowns the referenced attribute. ``method`` is ``declared`` (a database\nconstraint), ``llm_pick`` (the model's pick among vector-search hits, not\nchecked against values), ``value_confirmed`` (a vector-search hit whose key\nholds the FK's values), ``value_match`` (the model's pick among keys\nfound by values alone), ``meaning_judged`` (the values matched only\nbecause the key holds nearly every value in the FK's range, so the model\njudged names and descriptions alone) or ``extension_key`` (the model\njudged the source table an extension of the target's, and demoted its\nkey to reference it). ``containment`` is the share of the\nFK's compared values found in the key, ``vector_distance`` the chosen\nhit's retriever distance, ``join_verified`` whether joining the two\ncolumns returned a row, and ``rationale`` the model's stated reason. Each\nis ``None`` when it was not measured or the edge predates them.": "一条连接源字段和目标属性所属字段的语义外键及其证据。method 表示关系来自数据库约束、模型选择、值匹配确认、仅按值匹配、含义判断或扩展表判断。containment 是源值在目标键中的包含比例，vector_distance 是匹配向量距离，join_verified 表示关联是否返回过数据，rationale 是模型理由；未测量或历史记录的字段可为空。",
-    "A 0–1 coverage grade with the candidates it was graded from.\n\n``uncovered_entities`` is only present when the flow was asked for it.": "0 到 1 的覆盖率及用于评分的候选项。仅当流程请求时才返回 ``uncovered_entities``。",
     "A ColumnAttribute of a Term.\n\n``primary_column`` is the HAS_ATTRIBUTE owner and ``referenced_columns``\nthe SEMANTIC_FK sources; both are absent from the patch response, which\nechoes only the fields it wrote.": "术语的列属性。``primary_column`` 是 HAS_ATTRIBUTE 所属字段，``referenced_columns`` 是 SEMANTIC_FK 的来源字段。PATCH 响应只返回写入的字段，因此不包含这两项。",
     "A SqlAttribute with its owning Term and the SQL text behind it.\n\n``zones`` is resolved only by the single-attribute read; ``sql_id`` and\n``database_name`` only by the create/update writes.": "SQL 属性及其所属术语和 SQL 内容。只有单个属性读取会解析 ``zones``，只有创建或更新操作会解析 ``sql_id`` 和 ``database_name``。",
     "A Term as it appears in the paged ``/terms`` list.\n\n``tags`` travels with the page so a card can show its chips without a\nsecond read. An untagged term is an empty list, not a missing field.": "分页 ``/terms`` 列表中的术语。``tags`` 随页面返回，使卡片无需再次读取即可显示标签。没有标签时该字段是空列表。",
@@ -203,7 +194,6 @@ OUTPUT_SCHEMA_DESCRIPTIONS_ZH = {
     "A zone as rendered next to something else it grants access to.\n\n``enabled`` is false for a zone whose ``Zone`` label was swapped for\n``disableZone``; those are returned to admins only.": "对象旁展示的访问数据域摘要。当数据域的 ``Zone`` 标签被替换为 ``disableZone`` 时，``enabled`` 为 false，此类数据域仅返回给管理员。",
     "One Term with the tables that represent it and its related terms.\n\n``tags`` is resolved here and on the paged list. The list reads them once\nfor the page, which is what its cards draw.": "一个术语及表示它的表、相关术语。``tags`` 在此处和分页列表中解析，列表按页读取一次后用于卡片展示。",
     "One page of the Terms list with its per-term count breakdowns.\n\n``total`` counts every matching term; the count lists cover only the\nterms on this page when a limit was given.": "术语列表的一页及每个术语的数量明细。``total`` 是全部匹配术语数；设置分页限制时，数量明细只覆盖当前页。",
-    "One retrieved semantic candidate, ranked by vector distance.": "按向量距离排序的一条语义候选项。",
     "The table-detail modal: its SQL queries and one page of its Terms.": "表详情中的 SQL 查询及一页关联术语。",
     "The three fields every Term projection carries.": "所有术语投影均包含的三个字段。",
     "``{term_id, count}`` — one per-term breakdown row. Zeroes are omitted.": "``{term_id, count}`` 表示一条术语数量明细，数量为零时省略。",

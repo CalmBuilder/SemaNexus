@@ -27,6 +27,7 @@ _MODULE = "semanexus.semantic.extension_tables"
 def _row(
     name: str,
     *,
+    pk_column: str = "id",
     values: str | None = None,
     attribute_ids: list[str] | None = None,
     protected: bool = False,
@@ -37,15 +38,15 @@ def _row(
         "schema_id": "dw",
         "schema_name": "dw",
         "description": None,
-        "pk_column_id": f"c:{name}.id",
-        "pk_column": "id",
+        "pk_column_id": f"c:{name}.{pk_column}",
+        "pk_column": pk_column,
         "data_type": "text",
         "distinct_values": values,
         "attribute_ids": attribute_ids
         if attribute_ids is not None
-        else [f"a:{name}.id"],
+        else [f"a:{name}.{pk_column}"],
         "protected": protected,
-        "key_attribute_id": f"a:{name}.id",
+        "key_attribute_id": f"a:{name}.{pk_column}",
     }
 
 
@@ -63,6 +64,39 @@ def test_shortlist_matches_names_without_derivation_affixes() -> None:
 def test_shortlist_offers_a_parent_whose_name_the_table_adds_to() -> None:
     table = _row("customer_profile")
     candidates = [table, _row("customers"), _row("profile_customer_history")]
+
+    assert _names(shortlist_parents(table, candidates, {})) == ["customers"]
+
+
+def test_shortlist_refuses_an_added_name_whose_key_names_its_own_entity() -> None:
+    table = _row("driverStandings", pk_column="driverStandingsId", values="[1, 2, 3]")
+    parent = _row("drivers", pk_column="driverId", values="[1, 2, 3, 4]")
+
+    assert shortlist_parents(table, [table, parent], {}) == []
+
+
+def test_shortlist_keeps_an_added_name_whose_key_names_the_parent_entity() -> None:
+    table = _row("customer_profile", pk_column="customer_id")
+    candidates = [table, _row("customers")]
+
+    assert _names(shortlist_parents(table, candidates, {})) == ["customers"]
+
+
+def test_shortlist_value_evidence_overrides_a_key_naming_its_own_entity() -> None:
+    table = _row(
+        "customer_profile", pk_column="profile_id", values='["C-100", "C-200"]'
+    )
+    parent = _row("customers", values='["C-100", "C-200", "C-300"]')
+
+    (picked,) = shortlist_parents(table, [table, parent], {})
+
+    assert picked["table_name"] == "customers"
+    assert picked["values_contained"] is True
+
+
+def test_shortlist_same_entity_names_ignore_key_name_differences() -> None:
+    table = _row("dim_customer", pk_column="profile_id")
+    candidates = [table, _row("customers")]
 
     assert _names(shortlist_parents(table, candidates, {})) == ["customers"]
 
@@ -175,6 +209,26 @@ def test_extension_worker_keeps_compilation_language(
         assert resolve_extension_tables("warehouse") == 1
 
     assert instruction in invoke.call_args.args[1][0].content
+
+
+def test_resolve_never_demotes_a_key_that_names_its_own_entity() -> None:
+    rows = [
+        _row("results", pk_column="resultId", values="[1, 2, 3, 4]", protected=True),
+        _row(
+            "constructorResults",
+            pk_column="constructorResultsId",
+            values="[1, 2, 3]",
+        ),
+    ]
+    selection = ExtensionParentSelection(
+        parent_table_id="t:results", rationale="results of constructors"
+    )
+
+    count, delete, embedder = _resolve(rows, selection)
+
+    assert count == 0
+    delete.assert_not_called()
+    embedder.vdb.delete_by_id.assert_not_called()
 
 
 def test_resolve_skips_an_extension_whose_edge_is_refused() -> None:

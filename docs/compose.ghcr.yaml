@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-# Overlay for docker-compose.yml from v0.3.0. Run with --no-build.
+# Overlay for docker-compose.yml from v0.3.1. Run with --no-build.
 services:
   semanexus:
-    image: ghcr.io/calmbuilder/semanexus-server:0.3.0
+    image: ghcr.io/calmbuilder/semanexus-server:0.3.1
   ingestion-service:
-    image: ghcr.io/calmbuilder/semanexus-server:0.3.0
+    image: ghcr.io/calmbuilder/semanexus-server:0.3.1
   semanexus-migrate:
-    image: ghcr.io/calmbuilder/semanexus-server:0.3.0
+    image: ghcr.io/calmbuilder/semanexus-server:0.3.1
   semanexus-frontend:
-    image: ghcr.io/calmbuilder/semanexus-web:0.3.0
+    image: ghcr.io/calmbuilder/semanexus-web:0.3.1
   frontend-migrate:
-    image: ghcr.io/calmbuilder/semanexus-web:0.3.0
+    image: ghcr.io/calmbuilder/semanexus-web:0.3.1

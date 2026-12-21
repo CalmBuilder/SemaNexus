@@ -125,7 +125,6 @@ curl -s -o /dev/null -w '%{http_code}\n' $SEMANEXUS_API_URL/.well-known/oauth-au
 | 工具 | 用途 |
 | --- | --- |
 | `ask_question` | **主要工具。** 用自然语言提问，取得答案、SemaNexus 执行的 SQL 和结果行 |
-| `check_answerable` | 评估语义层是否覆盖问题；可在 `ask_question` 之前低成本检查 |
 | `check_readiness` | 检查该部署是否具备回答问题的基本条件 |
 | `search_terms` | 搜索业务术语表 |
 | `get_term` | 查看单个术语的描述、同义词和相关术语 |
@@ -136,7 +135,7 @@ curl -s -o /dev/null -w '%{http_code}\n' $SEMANEXUS_API_URL/.well-known/oauth-au
 
 这里刻意不提供浏览数据库、数据模式或原始列的工具：调用方应通过语义层理解数据，目录浏览工具容易让智能体绕过语义层直接推断原始表。需要了解表时，`describe_table` 会返回表所属的术语和引用它的已保存查询。
 
-服务在握手时还会提供工具使用顺序的**说明**，避免模型自行猜测后直接跳到 `ask_question`。一般可先检查就绪状态、搜索术语，再判断问题是否可回答，最后提问。
+服务在握手时还会提供工具使用顺序的**说明**，避免模型自行猜测后直接跳到 `ask_question`。一般可先检查就绪状态、搜索术语，最后提问。
 
 #### `ask_question`
 
@@ -299,7 +298,6 @@ underlying databases.
 | Tool | What it is for |
 | --- | --- |
 | `ask_question` | **The primary tool.** Ask a question in plain language; get the answer, the SQL SemaNexus ran, and the rows. |
-| `check_answerable` | Grade whether the semantic layer covers a question. Cheap pre-flight before `ask_question`. |
 | `check_readiness` | Whether this deployment can answer anything at all. |
 | `search_terms` | Search the business glossary. |
 | `get_term` | One term: description, synonyms, related terms. |
@@ -453,5 +451,3 @@ empty results.
 - **`ask_question`**: end-to-end server-side question answering and SQL
   synthesis.
 - **Semantic compilation**: LLM-assisted ontology generation and enrichment.
-- **`check_answerable` grading**: question entity extraction and coverage
-  grading rely on a reasoning model.

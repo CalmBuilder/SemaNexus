@@ -113,7 +113,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 
 5. 在「问答」中提出问题，例如“各电影类别有多少部电影？”核对系统返回的 SQL、处理步骤和实际结果，再确认答案。
 
-6. 对于数据无法回答的问题，例如示例数据库没有广告支出时询问广告投入回报率，通过 MCP 接入的智能体可以先调用 `check_answerable`，再说明缺少的数据并请求澄清。
+6. 对于数据无法回答的问题，例如示例数据库没有广告支出时询问广告投入回报率，通过 MCP 接入的智能体可以先调用 `search_terms` 核对业务含义，再说明缺少的数据并请求澄清。
 
 如果重启后页面缺少左侧导航，浏览器可能保留了过期会话。请清除 `localhost:3000` 的站点数据并重新登录。其他启动问题可查看[安装技能的故障排查](./skills/semanexus-setup/references/troubleshooting.md)。
 
@@ -130,7 +130,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 | 它从哪里来？ | 血缘 | 术语和属性关联源表、源列，每个回答返回 SQL |
 | 是否可信？ | 认证 | 专家审核名称、说明和属性，并标记已认证内容 |
 
-**生成本体。**接入服务读取表、列、键、视图和查询历史；启用时标注个人信息，并将表和列向量化。随后用 SQL 分析每张表的值，模型提出外键候选、连接表、列说明和术语；跨表合并相关术语、验证推断关系、补充 SQL 属性及列属性说明。结果保存在 Postgres，向量保存在 pgvector，可通过 Ossie YAML 导入或导出。人员可用真实问题或 MCP 的 `check_answerable`、`ask_question` 检验初稿，在界面或 API 中修改并认证；修改会重新向量化并保存。[生成流程图](./docs/architecture.md#generate-an-ontology)区分了模型、SQL 和规则步骤。
+**生成本体。**接入服务读取表、列、键、视图和查询历史；启用时标注个人信息，并将表和列向量化。随后用 SQL 分析每张表的值，模型提出外键候选、连接表、列说明和术语；跨表合并相关术语、验证推断关系、补充 SQL 属性及列属性说明。结果保存在 Postgres，向量保存在 pgvector，可通过 Ossie YAML 导入或导出。人员可用真实问题或 MCP 的 `ask_question` 检验初稿，在界面或 API 中修改并认证；修改会重新向量化并保存。[生成流程图](./docs/architecture.md#generate-an-ontology)区分了模型、SQL 和规则步骤。
 
 **回答问题。**推理模型按需循环调用工具。`retrieve` 按含义和名称检索业务概念、列说明、计算定义及关联路径；`run_sql` 检查表列是否存在且是否已被检索，然后查看数据或测试查询；`submit` 提交最终 SQL 和解释，执行错误会返回模型修正。询问“有哪些表”或“某术语是什么意思”时，系统以 `purpose=information` 检索并直接返回文字，无需 SQL。回答会带上 SQL、执行步骤和图表；界面也可查看结果行并下载 CSV。
 
@@ -165,7 +165,6 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 | --- | --- |
 | 检查能否回答 | `check_readiness` |
 | 查看业务术语 | `search_terms`、`get_term`、`get_term_columns`、`get_term_sql_attributes`、`get_sql_attribute`、`describe_table` |
-| 判断问题是否有覆盖 | `check_answerable` |
 | 提问并获取回答、SQL 和结果行 | `ask_question` |
 
 在项目根目录连接本机服务并启动 MCP。
@@ -399,7 +398,7 @@ and an API key from an OpenAI-compatible model service.
    relying on the answer.
 
 6. For a question the data cannot answer, an agent connected through
-   [MCP](#mcp-server) can check answerability and explain which data is missing.
+   [MCP](#mcp-server) can search the glossary and explain which data is missing.
 
 If the UI loads without its left navigation after a restart, the browser is
 holding a stale session cookie. Clear site data for `localhost:3000` and sign in
@@ -438,9 +437,9 @@ on in **Settings → Management**.
 - **Output:** the ontology in Postgres with embeddings in pgvector, which you
   can import or export as Ossie YAML.
 - **Certify:** test the draft with real questions in Chat, or with
-  `check_answerable` and `ask_question` over MCP. Refine terms, descriptions,
-  and SQL attributes in the UI or through the API, and certify them once
-  they're correct. Edits are re-embedded and persisted.
+  `ask_question` over MCP. Refine terms, descriptions, and SQL attributes in
+  the UI or through the API, and certify them once they're correct. Edits are
+  re-embedded and persisted.
 
 The [Generate tool flow](./docs/architecture.md#generate-an-ontology) shows
 which steps call a model and which are SQL or rules.
@@ -565,7 +564,6 @@ call runs with that user's permissions.
 | ------------- | ------------------------------------------------------------- |
 | Readiness     | `check_readiness`: can this deployment answer anything at all |
 | Terms         | `search_terms`, `get_term`, `get_term_columns`, `get_term_sql_attributes`, `get_sql_attribute`, `describe_table` |
-| Answerability | `check_answerable`: does the ontology cover this question     |
 | Questions     | `ask_question`: the answer, the SQL, and the rows             |
 
 Run the server against your deployment:
