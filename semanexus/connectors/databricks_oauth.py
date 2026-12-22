@@ -9,7 +9,7 @@ Exchange a caller's SSO token for a Databricks OAuth access token.
 
 When SSO is configured, chat queries run as the *end user* rather than under the
 connection's stored personal access token. The SSO JWT itself is not a Databricks
-credential — it was minted for the application's or calling service's OAuth client, so its audience is
+credential — it was minted for the SemaNexus OAuth client, so its audience is
 wrong. Databricks identity federation provides the bridge: the workspace token
 endpoint accepts the external JWT as a ``subject_token`` and returns a short-lived
 Databricks access token carrying the user's own Unity Catalog privileges.

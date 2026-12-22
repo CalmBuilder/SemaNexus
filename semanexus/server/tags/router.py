@@ -21,7 +21,7 @@ from semanexus.dal.session import write_transaction
 from semanexus.ingestion_service.pii import run_pii_withholding
 from semanexus.server.identity import resolve_internal_user
 from semanexus.server.models import TagTargetType
-from semanexus.server.owners import enforce_edit
+from semanexus.server.owners import enforce_edit, require_admin
 from semanexus.server.pagination import LIMIT_QUERY, SKIP_QUERY
 from semanexus.server.responses import (
     IdResponse,
@@ -201,14 +201,14 @@ def create_tag(request: Request, body: TagCreate) -> dict:
     the session, so the header is the one account that can be credited, and a
     body field would let a caller name somebody else.
 
-    ``required=False`` because the identity is audit rather than authorization
-    -- the route's permission gate is the gateway's -- so a direct call on the
-    private network still creates the tag, with no author recorded.
+    Requires the admin role, like the frontend's ``tag: ['manage']`` gate: 401
+    when the request names nobody, 403 for a caller who is not an admin.
     """
+    created_by = require_admin(request)
     try:
         row = dal.create_tag(
             name=_validated_name(body.name),
-            created_by=resolve_internal_user(request, required=False),
+            created_by=created_by,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -236,13 +236,16 @@ def update_tag(request: Request, tag_id: str, body: TagUpdate) -> dict:
     fix a tag that was created shouting.
 
     403 for the system-managed ``PII`` tag, which PII detection finds by name.
+    Also 401 when the request names nobody and 403 for a caller who is not an
+    admin.
     """
+    modified_by = require_admin(request)
     _modifiable_tag(tag_id, "renamed")
     try:
         row = dal.update_tag(
             tag_id=tag_id,
             name=_validated_name(body.name),
-            modified_by=resolve_internal_user(request, required=False),
+            modified_by=modified_by,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -252,7 +255,7 @@ def update_tag(request: Request, tag_id: str, body: TagUpdate) -> dict:
 
 
 @router.delete("/tags/{tag_id}", response_model=IdResponse)
-def delete_tag(tag_id: str) -> dict:
+def delete_tag(request: Request, tag_id: str) -> dict:
     """Delete one tag by id.
 
     404 rather than 204 for an id that is not there: the settings page deletes
@@ -260,8 +263,10 @@ def delete_tag(tag_id: str) -> dict:
     and answering "done" would leave the row on screen with nothing to explain
     it.
 
-    403 for the system-managed ``PII`` tag: no caller may delete it.
+    403 for the system-managed ``PII`` tag: no caller may delete it. Also 401
+    when the request names nobody and 403 for a caller who is not an admin.
     """
+    require_admin(request)
     _modifiable_tag(tag_id, "deleted")
     if not dal.delete_tag(tag_id):
         raise HTTPException(status_code=404, detail=f"Tag {tag_id!r} not found")

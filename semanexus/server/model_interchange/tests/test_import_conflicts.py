@@ -18,6 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from semanexus.dal import model_interchange as dal
 from semanexus.dal.session import StoreConn
+from semanexus.server import owners
 from semanexus.server.model_interchange import service
 from semanexus.server.model_interchange.router import router
 from semanexus.server.model_interchange.schemas import (
@@ -125,10 +126,16 @@ def document(prefix: str = "") -> SemaNexusModelDocument:
     )
 
 
+@pytest.fixture(autouse=True)
+def _admin_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gateway names an admin caller; the replace import needs that role."""
+    monkeypatch.setattr(owners.postgres_dal, "get_user_role", lambda _user_id: "admin")
+
+
 def client() -> TestClient:
     app = FastAPI()
     app.include_router(router, prefix="/api")
-    return TestClient(app)
+    return TestClient(app, headers={"x-semanexus-user-id": "admin-1"})
 
 
 @pytest.mark.parametrize("replace", [True, False])
@@ -551,7 +558,9 @@ def test_import_worker_does_not_block_unrelated_requests() -> None:
     async def exercise() -> None:
         event_loop_thread = threading.get_ident()
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"x-semanexus-user-id": "admin-1"},
         ) as connection:
             request = asyncio.create_task(
                 connection.post("/api/model/import", content="data_layer: {}")

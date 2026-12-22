@@ -100,7 +100,7 @@ flowchart TD
     o1 <--> o3["导入或导出：Ossie YAML"]
   end
   inputs --> ingest --> pertable --> cross --> output
-  output -. "保留修改；下次运行仅编译尚无术语的表" .-> pertable
+  output -. "保留人工修改，重试占位术语并编译新表" .-> pertable
   classDef model fill:#e5eef4,stroke:#225675,color:#111
   classDef det fill:#f2f2f2,stroke:#777,color:#111
   classDef optional stroke-dasharray:5 5
@@ -111,13 +111,14 @@ flowchart TD
 
 蓝色表示调用模型；灰色表示确定性操作（SQL 或规则）；虚线表示默认关闭或可选。
 
-目录摄取由摄取服务在启动时、之后每 24 小时，以及每次新增连接时运行。语义编译默认关闭；管理员在**设置 → 语义编译**中启用后，它会在启动时、之后每 24 小时及按需运行。每次编译只处理尚无术语的表，因此已编辑的术语会保留。
+目录摄取由摄取服务在启动时、之后每 24 小时，以及每次新增连接时运行。语义编译默认关闭；管理员在**设置 → 语义编译**中启用后，它会在启动时、之后每 24 小时及按需运行。每次编译先尝试修复未被人工修改的占位术语，再处理尚无术语的表。设置页会显示仍使用占位内容的术语数量。
 
 ### 输入
 
 | 输入 | 来源 | 必需 |
 | --- | --- | --- |
 | 表、列、视图、主键、已声明的外键 | 各连接 | 是 |
+| 表和列说明 | 首次接入时可读取 PostgreSQL 的 COMMENT ON 注释及 BigQuery 表说明。后续接入保留已有编辑。列类型或可空性变化时，空白列说明仍可从来源补齐。 | 否 |
 | 查询历史 | 由连接器读取，前提是数据库提供该信息（例如 Snowflake 的 `QUERY_HISTORY`） | 否 |
 | 自定义分析（保存的 SQL） | 在界面或 API 中创建，或通过导入获得 | 否 |
 | 既有本体和语义模型 | **设置 → 导入/导出**（Ossie YAML） | 否 |
@@ -170,7 +171,7 @@ flowchart TD
 
 - 本体保存在 Postgres 中，包括术语、列属性、SQL 属性和语义外键；嵌入向量保存在 pgvector 中。
 - 在问答界面用真实问题测试草稿，或通过 MCP 调用 `ask_question`。
-- 在界面或 REST API 中完善术语、描述、SQL 属性和关系。保存时会重新生成相关嵌入向量，后续问题会使用这些修改；下次编译也会保留修改，因为它只编译尚无术语的表。例外是：每次编译都会重新选择各连接使用的语义外键，因此关闭某个选择不会一直保留。
+- 在界面或 REST API 中完善术语、描述、SQL 属性和关系。保存时会重新生成相关嵌入向量，后续问题会使用这些修改；下次编译也会保留修改，因为它优先恢复未人工修改的占位术语，然后编译尚无术语的表。例外是：每次编译都会重新选择各连接使用的语义外键，因此关闭某个选择不会一直保留。
 - 模型无法命名术语时，编译会保存一个占位术语（生成状态为 `fallback`）并记录其名称。此时该表已有术语，之后的编译会跳过它；可手动编辑占位术语，或重置语义层后重新生成。
 - 对名称、描述或属性执行认证，会在界面和搜索结果中标记为已审核；这不会改变智能体的检索方式。
 - 可通过**设置 → 导入/导出**、`POST /api/model/import` 或 `POST /api/model/export`，以 Ossie YAML 格式导入或导出模型定义。
@@ -403,7 +404,7 @@ flowchart TD
     o1 <--> o3["Import or export: Ossie YAML"]
   end
   inputs --> ingest --> pertable --> cross --> output
-  output -. "edits are kept; the next run compiles only tables without a term" .-> pertable
+  output -. "preserve edits, retry eligible placeholders and compile new tables" .-> pertable
   classDef model fill:#e5eef4,stroke:#225675,color:#111
   classDef det fill:#f2f2f2,stroke:#777,color:#111
   classDef optional stroke-dasharray:5 5
@@ -417,14 +418,14 @@ Green: model call. Gray: deterministic (SQL or rules). Dashed: off by default or
 Catalog ingest runs in the ingestion service at startup, every 24 hours, and
 whenever a connection is added. Semantic compilation is off until an admin
 turns it on in **Settings → Semantic Compilation**; then it runs at startup,
-every 24 hours, and on demand. Each compilation processes only tables that don't have a term
-yet, so terms you've edited are kept.
+every 24 hours, and on demand. Each pass retries eligible placeholders before processing tables without terms. It preserves human edits and reports any remaining placeholders in Settings.
 
 ### Inputs
 
 | Input | Source | Required |
 | --- | --- | --- |
 | Tables, columns, views, primary keys, declared foreign keys | Each connection | Yes |
+| Table and column descriptions | The first catalog import reads PostgreSQL comments and BigQuery table descriptions where available. Later imports preserve edits. A type or nullability change can fill a blank column description from the source. | No |
 | Query history | The connector, where the engine exposes it (for example Snowflake's `QUERY_HISTORY`) | No |
 | Custom analyses (saved SQL) | Created in the UI or API, or imported | No |
 | Prior ontologies and semantic models | **Settings → Import / Export** (Ossie YAML) | No |

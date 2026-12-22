@@ -8,9 +8,7 @@
 //
 // SemaNexus is itself the authorization server an MCP client logs in against (see the
 // `mcp` plugin in auth/auth.ts). A client sends the user through SemaNexus's normal
-// login page, receives an access token, and presents it here. So unlike the SSO
-// bearer path — which trusts a token another product's IdP signed — these tokens
-// are ours, and validating one is a lookup in our own database.
+// login page, receives an access token, and presents it here. SemaNexus validates it in its own database.
 //
 // The token carries no permissions of its own: it resolves to the user who
 // approved it, and the request is then authorized against that user's role, the
@@ -19,10 +17,7 @@
 import { auth } from '@/auth/auth';
 import { getPrisma } from '@/lib/prisma';
 
-// A SemaNexus access token is opaque — random characters, no structure. An SSO id
-// token is a JWT: three dot-separated segments. Telling them apart by shape
-// lets each credential go straight to the code that can verify it, instead of
-// failing JWT verification first and logging a misleading reason.
+// SemaNexus issues opaque access tokens. Do not send JWTs to UserInfo.
 const JWT_SHAPE = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 
 /**

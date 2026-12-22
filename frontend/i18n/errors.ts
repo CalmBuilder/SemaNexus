@@ -61,7 +61,7 @@ const messages: Record<string, string> = {
 	'Conversation storage unavailable': '会话存储暂时不可用。',
 	"The semantic layer hasn't been created yet, so I can't answer questions. Enable semantic compilation to build it.":
 		'语义层尚未创建，暂时无法回答问题。请启用语义编译以创建语义层。',
-	'A connection is configured to authenticate as the signed-in user, but the request carried no SSO bearer token.':
+	'A connection is configured to authenticate as the signed-in user, but the request carried no SSO token.':
 		'连接配置为使用当前登录用户的身份认证，但请求未携带 SSO 令牌。',
 	"Provide YAML as a multipart 'file' upload or raw request body":
 		'请上传 YAML 文件或在请求正文中提供 YAML。',

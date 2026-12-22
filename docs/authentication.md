@@ -19,7 +19,8 @@ SemaNexus 使用 [Better Auth](https://github.com/better-auth/better-auth) 认�
 1. 浏览器会话 Cookie。
 2. SemaNexus API 令牌，使用 `x-api-key` 或 `Authorization: Bearer`。
 3. SemaNexus 向 MCP 客户端签发的 OAuth Bearer 令牌。
-4. 由可信调用方转发的单点登录 ID 令牌。
+
+从 v0.3.3 起，企业 SSO 的 ID 令牌不能直接调用 API。自动化脚本请使用 SemaNexus API 令牌，MCP 客户端使用 OAuth 登录。浏览器仍可使用企业单点登录。
 
 ### 单点登录
 
@@ -73,7 +74,8 @@ order:
 1. Browser session cookie
 2. SemaNexus API token (`x-api-key`, or `Authorization: Bearer`)
 3. OAuth bearer issued by SemaNexus to an MCP client
-4. SSO ID token forwarded by a trusted caller
+
+Starting in v0.3.3, an external SSO ID token cannot authenticate API requests. Use a SemaNexus API token for scripts or sign in through OAuth for MCP. Browser SSO remains available.
 
 ## SSO
 

@@ -10,16 +10,10 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Authentication
 
-Browsers normally use a Better Auth session cookie. A trusted service may
-forward the user's SSO ID token as `Authorization: Bearer <jwt>`; the gateway
-verifies its signature, issuer and expiry against the configured provider.
-This path does **not** check the token audience. The token must map to an
-existing user by email or SSO subject; there is no shared service secret.
-
-Credential resolution in `frontend/auth/resolve-user.ts` checks the session
-cookie, an API token, an OAuth bearer, and then an SSO ID token. An invalid or
-revoked API token is not retried as another credential type. MCP authorization
-uses each caller's own identity.
+The gateway checks the browser session, a SemaNexus API token and then a
+SemaNexus OAuth access token. An expired or revoked API token ends the request.
+Use the API token for scripts. Each MCP client signs in with its own user.
+External identity-provider ID tokens are not accepted as API credentials.
 
 ## Models
 

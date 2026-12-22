@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from semanexus.dal.groups import GroupNameTaken, UnknownGroupMembers
+from semanexus.server import owners
 from semanexus.server.users import router as users_router
 from semanexus.server.users.router import (
     GroupCreate,
@@ -54,7 +55,7 @@ def _stored(**overrides: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def admin(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(users_router.postgres_dal, "is_admin", lambda user_id: True)
+    monkeypatch.setattr(owners.postgres_dal, "is_admin", lambda user_id: True)
 
 
 def test_create_without_a_caller_is_refused() -> None:
@@ -67,7 +68,7 @@ def test_create_without_a_caller_is_refused() -> None:
 
 
 def test_a_viewer_cannot_create_a_group(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(users_router.postgres_dal, "is_admin", lambda user_id: False)
+    monkeypatch.setattr(owners.postgres_dal, "is_admin", lambda user_id: False)
     with pytest.raises(HTTPException) as refused:
         create_group(
             _request("user-1"),
@@ -131,7 +132,7 @@ def test_group_reads_without_a_caller_are_refused() -> None:
 
 
 def test_a_viewer_cannot_read_groups(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(users_router.postgres_dal, "is_admin", lambda user_id: False)
+    monkeypatch.setattr(owners.postgres_dal, "is_admin", lambda user_id: False)
 
     with pytest.raises(HTTPException) as list_refused:
         list_groups(_request("viewer-1"))
@@ -237,7 +238,7 @@ def test_replacing_members_is_passed_through(
 
 
 def test_delete_requires_an_admin(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(users_router.postgres_dal, "is_admin", lambda user_id: False)
+    monkeypatch.setattr(owners.postgres_dal, "is_admin", lambda user_id: False)
     with pytest.raises(HTTPException) as refused:
         delete_group(_request("user-1"), "group-1")
     assert refused.value.status_code == 403

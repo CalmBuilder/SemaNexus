@@ -7,14 +7,13 @@ description: >-
   lineage, joins, source columns, or truncation.
 license: Apache-2.0
 metadata:
-  version: "0.2.2"
+  version: "0.2.3"
   author: "zhanglp8181"
   tags:
     - semanexus
     - mcp
     - api
     - agents
-    - aiq
 ---
 
 <!--
@@ -109,8 +108,6 @@ Auth (any of these; resolved in one place):
 - API token: `x-api-key: $SEMANEXUS_API_TOKEN` (`Authorization: Bearer` works for
   `semanexus_…` tokens too). Token acts as its owner.
 - OAuth bearer issued by SemaNexus (MCP sign-in)
-- SSO id token (`Authorization: Bearer <jwt>`), from a trusted SSO client — see
-  [stack.md](references/stack.md)
 
 Shapes: `docs/openapi/semanexus-api.json`. Do not scrape all ~87 operations. A write
 request hands off to `semanexus-management`; this skill does not turn a read-only
@@ -129,23 +126,17 @@ needs `conversation:write`, or it gets 403.
   **`409 Conversation in progress`**.
 - A 404 on a conversation id means it belongs to another user.
 
-Python (from the SemaNexus README; no extra SDK):
+See the [streaming Python example](../../README.md#rest-api). Use your
+deployment's Web origin. Check the HTTP status and read SSE through `[DONE]`.
+Stop on an error event. Report an incomplete answer if the stream ends early
+or lacks a result.
 
-```python
-import os
-import requests
-
-session = requests.Session()
-session.headers["x-api-key"] = os.environ["SEMANEXUS_API_TOKEN"]
-
-terms = session.get("https://ontology.example.com/api/terms").json()
-
-answer = session.post(
-    "https://ontology.example.com/api/chat/completions",
-    json={"question": "How many orders shipped last week?"},
-)
-# response is SSE, not a single JSON object
-```
+For “How many orders shipped last week?”, confirm the shipment date range
+and the definition of a shipped order. In the result, check `answer.sql_code`
+counts each order once even if it shipped in multiple parcels. Compare
+`answer.sql_response_from_db` with `answer.response` before reporting a number.
+If SQL counts parcels or the rows cannot support the claim, withhold the
+count and explain the gap. See [query validation](references/query-validation.md).
 
 Open an API-created thread in the UI at `/chat?focus=<conversation_id>` when
 it belongs to the signed-in user.

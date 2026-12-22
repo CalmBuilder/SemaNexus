@@ -37,7 +37,7 @@ describe('localizeError', () => {
 
 	it('translates fixed errors from the APIs without changing English responses', () => {
 		const sso =
-			'A connection is configured to authenticate as the signed-in user, but the request carried no SSO bearer token.';
+			'A connection is configured to authenticate as the signed-in user, but the request carried no SSO token.';
 		expect(localizeError(sso, 'zh-CN')).toBe(
 			'连接配置为使用当前登录用户的身份认证，但请求未携带 SSO 令牌。',
 		);

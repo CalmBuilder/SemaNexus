@@ -12,7 +12,7 @@
 //   export const POST = withPermission({ acronym: ['create'] })(async (req, { user }) => { ... });
 //
 // `withPermission` resolves the caller via resolveUser() — a Better Auth session
-// cookie (browser) or a verified SSO bearer token (other service callers)
+// cookie, an API token or a SemaNexus OAuth token
 // — checks the permission with userCan(), and injects the resolved `user` into
 // the handler context. Dynamic-route params are preserved, so handlers still
 // receive `{ params, user }`.
