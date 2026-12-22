@@ -6,7 +6,7 @@
 import { UserAvatar } from '@/common/UserAvatar';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/i18n';
-import Image from 'next/image';
+import { TranscriptGuide } from './TranscriptGuide';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { conversationUploadsApi } from '@/api/conversationUploads';
 import { Button } from '@/common/Button';
@@ -299,30 +299,17 @@ export const FileManagementView = () => {
 	} else if (uploads.length === 0) {
 		body = (
 			<div className="mx-auto flex w-full max-w-[900px] flex-1 flex-col gap-5">
-				{/* Same layout and art as the Zones empty state. */}
 				<div
 					role="status"
 					className="flex w-full flex-1 flex-col items-center justify-center gap-4 text-center"
 				>
-					<Image
-						src="/empty-state/files-light.svg"
-						alt=""
-						width={684}
-						height={291}
-						unoptimized
-						className="block h-auto w-full max-w-[684px] dark:hidden"
-					/>
-					<Image
-						src="/empty-state/files-dark.svg"
-						alt=""
-						width={684}
-						height={291}
-						unoptimized
-						className="hidden h-auto w-full max-w-[684px] dark:block"
-					/>
-					<p className="text-sm font-semibold text-body">
+					<span className="rounded-full bg-surface-upload p-4 text-link">
+						<Icon name={IconName.File} className="h-10 w-10" aria-hidden />
+					</span>
+					<h1 className="text-lg font-semibold text-body">
 						{t('No Files Were Uploaded Yet')}
-					</p>
+					</h1>
+					<TranscriptGuide />
 					{uploadButton}
 				</div>
 			</div>

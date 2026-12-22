@@ -3,6 +3,7 @@
 
 'use client';
 
+import { MAX_FILES, TranscriptGuide } from './TranscriptGuide';
 import { useI18n } from '@/i18n';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Button } from '@/common/Button';
@@ -13,7 +14,6 @@ import { Text } from '@/common/Text';
 import { ButtonTheme, Size } from '@/enums/button';
 import { TextVariant } from '@/enums/text';
 
-const MAX_FILES = 10;
 const NOTICE_MS = 4000;
 const DUPLICATE_MESSAGE = 'File already added';
 const failedMessage = (count: number): string =>
@@ -247,7 +247,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 			>
 				{files.length === 0 ? (
 					<div>
-						<div className="flex h-[286px] flex-col items-center justify-center gap-2.5 border border-dashed border-link bg-surface-upload px-3 py-5 text-center transition-colors hover:border-link hover:[&_button]:text-link-hover">
+						<div className="flex min-h-[286px] flex-col items-center justify-center gap-2.5 border border-dashed border-link bg-surface-upload px-3 py-5 text-center transition-colors hover:border-link hover:[&_button]:text-link-hover">
 							<div className="text-sm text-body">
 								<Text
 									as="p"
@@ -265,11 +265,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 								<Icon name={IconName.Upload} className="h-6 w-6" />
 								{t('Upload from your computer')}
 							</Button>
-							<Text
-								as="p"
-								variant={TextVariant.Note}
-								text={t('Only JSON files (up to {count})', { count: MAX_FILES })}
-							/>
+							<TranscriptGuide />
 						</div>
 					</div>
 				) : (

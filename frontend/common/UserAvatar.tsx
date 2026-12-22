@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ReactNode } from 'react';
+'use client';
+
+import { useState, type ReactNode } from 'react';
 
 const SIZE_CLASS = {
 	/** 20px, in table cells. */
@@ -32,10 +34,17 @@ type UserAvatarProps = {
  * their initial on the action colour when they did not.
  */
 export const UserAvatar = ({ children, image, size = 'md', muted = false }: UserAvatarProps) => {
-	return image ? (
+	const [failedImage, setFailedImage] = useState<string | null>(null);
+	return image && image !== failedImage ? (
 		// eslint-disable-next-line @next/next/no-img-element -- a photo served from the account, which next/image cannot optimise
 		<img
+			key={image}
+			ref={(node) => {
+				// A cached error can arrive before React attaches the error handler.
+				if (node?.complete && node.naturalWidth === 0) setFailedImage(image);
+			}}
 			src={image}
+			onError={() => setFailedImage(image)}
 			alt=""
 			aria-hidden="true"
 			className={`${SIZE_CLASS[size]} shrink-0 rounded-full object-cover`}

@@ -11,8 +11,8 @@ import { usePathname } from 'next/navigation';
 import { useI18n } from '@/i18n';
 
 const tabs = [
-	{ href: '/admin/users', label: 'Users' },
-	{ href: '/admin/sso', label: 'Single Sign-On' },
+	{ href: '/settings/users', label: 'Users' },
+	{ href: '/settings/sso', label: 'Single Sign-On' },
 ];
 
 const AdminLayout = ({ children }: { children: React.ReactNode }) => {

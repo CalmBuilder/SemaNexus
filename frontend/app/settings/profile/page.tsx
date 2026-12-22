@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { redirect } from 'next/navigation';
+import { ProfileView } from '@/app/account/profile/ProfileView';
 
-const ProfilePage = () => {
-	redirect('/account/profile');
-};
-
-export default ProfilePage;
+export default function ProfilePage() {
+	return <ProfileView />;
+}

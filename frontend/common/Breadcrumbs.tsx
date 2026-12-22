@@ -25,6 +25,7 @@ export type CrumbIconName =
 	| 'zone'
 	| 'tag'
 	| 'rules'
+	| 'file-management'
 	| 'semantic-input'
 	| 'users'
 	| 'key'
@@ -61,6 +62,7 @@ const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
 	zone: IconName.Zone,
 	tag: IconName.Tag,
 	rules: IconName.Pencil,
+	'file-management': IconName.Upload,
 	'semantic-input': IconName.SemanticFabric,
 	users: IconName.Users,
 	key: IconName.Key,

@@ -3,6 +3,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { AccountBackButton } from '@/common/AccountBackButton';
 import { authClient, useSession } from '@/auth/auth-client';
 import { groupsApi } from '@/api/groups';
 import { Button } from '@/common/Button';
@@ -144,6 +145,7 @@ const ProfileForm = ({
 					<Text as="h1" variant={TextVariant.PageTitle}>
 						{t('My Profile')}
 					</Text>
+					<AccountBackButton />
 				</div>
 
 				<SettingsSection

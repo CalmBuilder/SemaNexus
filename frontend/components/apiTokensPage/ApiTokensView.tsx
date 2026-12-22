@@ -6,6 +6,7 @@
 
 'use client';
 
+import { AccountBackButton } from '@/common/AccountBackButton';
 import { useI18n } from '@/i18n';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -17,10 +18,8 @@ import { EmptyState } from '@/common/EmptyState';
 import { Icon, IconName } from '@/common/icons';
 import { ConfirmModal, Modal } from '@/common/modal';
 import { Table } from '@/common/Table';
-import { Toast } from '@/common/Toast';
 import { ButtonTheme, Size } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
-import { ToastVariant } from '@/enums/toast';
 import type { TableColumn } from '@/types/table';
 
 // `undefined` days = never expires, which is what an unattended script wants.
@@ -72,7 +71,14 @@ export const ApiTokensView = () => {
 		[t],
 	);
 
-	const refresh = useCallback(async () => applyList(await apiTokensApi.list()), [applyList]);
+	const refresh = useCallback(async () => {
+		setLoading(true);
+		try {
+			applyList(await apiTokensApi.list());
+		} finally {
+			setLoading(false);
+		}
+	}, [applyList]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -207,13 +213,15 @@ export const ApiTokensView = () => {
 	];
 
 	return (
-		<main className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[linear-gradient(180deg,rgba(255,255,255,1)_0%,rgba(250,250,250,0.6)_100%)] px-7 py-6 sm:px-10 sm:py-7 dark:bg-[linear-gradient(180deg,rgba(9,9,11,1)_0%,rgba(24,24,27,0.5)_100%)]">
-			<div className="w-full max-w-4xl space-y-5">
-				<div className="flex items-start justify-between gap-4">
-					<div className="min-w-0">
-						<h1 className="text-base font-semibold text-heading dark:text-zinc-100">
-							{t('API Tokens')}
-						</h1>
+		<main className="h-full min-h-0 min-w-0 overflow-y-auto bg-surface-system p-10">
+			<div className="mx-auto w-full max-w-[900px] space-y-5">
+				<div className="flex items-center gap-3">
+					<Icon name={IconName.Key} className="h-6 w-6 shrink-0 text-body" />
+					<h1 className="text-lg font-semibold text-heading">{t('API Tokens')}</h1>
+					<AccountBackButton />
+				</div>
+				<div className="flex flex-wrap items-start justify-between gap-4">
+					<div className="min-w-0 flex-1 basis-64">
 						<p className="mt-1 text-xs text-secondary dark:text-zinc-400">
 							{t(
 								'Call the SemaNexus API from scripts without signing in. A token acts as you — it can do exactly what your account can, and nothing more.',
@@ -260,7 +268,20 @@ export const ApiTokensView = () => {
 					<p className="text-sm text-secondary dark:text-zinc-400">{t('Loading…')}</p>
 				) : null}
 
-				{!loading && tokens.length === 0 ? (
+				{!loading && error !== null ? (
+					<div role="alert" className="flex items-center gap-3 text-sm text-error-text">
+						{error}
+						<Button
+							theme={ButtonTheme.Outline}
+							size={Size.SMALL}
+							onClick={() => void refresh()}
+						>
+							{t('Retry')}
+						</Button>
+					</div>
+				) : null}
+
+				{!loading && error === null && tokens.length === 0 ? (
 					<EmptyState
 						icon={IconName.Key}
 						title={t('No API Tokens Yet')}
@@ -271,7 +292,7 @@ export const ApiTokensView = () => {
 					/>
 				) : null}
 
-				{!loading && tokens.length > 0 ? (
+				{!loading && error === null && tokens.length > 0 ? (
 					<Table columns={columns} rows={tokens} rowKey={(token) => token.id} />
 				) : null}
 			</div>
@@ -352,13 +373,6 @@ export const ApiTokensView = () => {
 				error={revokeError}
 				onConfirm={handleRevoke}
 				onCancel={() => setRevoking(null)}
-			/>
-
-			<Toast
-				open={error !== null}
-				message={error ?? ''}
-				variant={ToastVariant.Error}
-				onClose={() => setError(null)}
 			/>
 		</main>
 	);

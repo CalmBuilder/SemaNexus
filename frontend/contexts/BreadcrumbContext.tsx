@@ -51,6 +51,8 @@ const SETTINGS_SECTION_LABELS: Record<string, string> = {
 	tags: 'Tags',
 	rules: 'Rules',
 	'semantic-input': 'Semantic Input',
+	'file-management': 'File Management',
+	profile: 'My Profile',
 	users: 'Users',
 	groups: 'Groups',
 	sso: 'Single Sign-On',
@@ -66,6 +68,8 @@ const SETTINGS_SECTION_ICONS: Record<string, CrumbIconName> = {
 	tags: 'tag',
 	rules: 'rules',
 	'semantic-input': 'semantic-input',
+	'file-management': 'file-management',
+	profile: 'users',
 	users: 'users',
 	groups: 'users',
 	sso: 'sso',
@@ -102,6 +106,7 @@ const trailKey = (items: BreadcrumbItem[]): string =>
 		.join('\u0001');
 
 type BreadcrumbContextValue = {
+	previousPath: string | null;
 	items: BreadcrumbItem[];
 	setTrail: (items: BreadcrumbItem[]) => void;
 	rightSlot: ReactNode;
@@ -109,6 +114,7 @@ type BreadcrumbContextValue = {
 };
 
 const BreadcrumbContext = createContext<BreadcrumbContextValue>({
+	previousPath: null,
 	items: EMPTY_TRAIL,
 	setTrail: () => {},
 	rightSlot: null,
@@ -118,7 +124,8 @@ const BreadcrumbContext = createContext<BreadcrumbContextValue>({
 export const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
 	const pathname = usePathname();
 	const { t } = useI18n();
-	const [prevPath, setPrevPath] = useState<string | null>(null);
+	const [previousPath, setPreviousPath] = useState<string | null>(null);
+	const [currentPath, setCurrentPath] = useState<string | null>(null);
 	const [routeCrumbs, setRouteCrumbs] = useState<BreadcrumbItem[]>(EMPTY_TRAIL);
 	const [trail, setTrailRaw] = useState<BreadcrumbItem[]>(EMPTY_TRAIL);
 	const [rightSlot, setRightSlotRaw] = useState<ReactNode>(null);
@@ -129,10 +136,11 @@ export const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
 		setTrailRaw((prev) => (trailKey(prev) === trailKey(next) ? prev : next));
 	}, []);
 
-	if (pathname !== prevPath) {
+	if (pathname !== currentPath) {
 		setRouteCrumbs(crumbsForPath(pathname));
 		setTrailRaw(EMPTY_TRAIL);
-		setPrevPath(pathname);
+		setPreviousPath(currentPath);
+		setCurrentPath(pathname);
 	}
 
 	const items = useMemo(
@@ -141,8 +149,8 @@ export const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
 	);
 
 	const value = useMemo(
-		() => ({ items, setTrail, rightSlot, setRightSlot }),
-		[items, setTrail, rightSlot, setRightSlot],
+		() => ({ previousPath, items, setTrail, rightSlot, setRightSlot }),
+		[previousPath, items, setTrail, rightSlot, setRightSlot],
 	);
 
 	return <BreadcrumbContext.Provider value={value}>{children}</BreadcrumbContext.Provider>;

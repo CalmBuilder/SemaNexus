@@ -9,7 +9,11 @@ export default {
 	Uploaded: '已上传',
 	'Upload failed': '上传失败',
 	Replace: '替换',
-	'Only JSON files (up to {count})': '仅支持 JSON 文件（最多 {count} 个）',
+	'Upload a JSON conversation to search its messages later.':
+		'上传 JSON 格式的对话记录，方便日后检索对话内容。',
+	'Each message needs a role and content. Up to {count} files at a time, 10 MiB each.':
+		'每条消息需包含角色（role）和正文（content）。每次最多上传 {count} 个文件，单个不超过 10 MiB。',
+	'Download sample conversation (.json)': '下载对话示例（.json）',
 	'Remove {name}': '移除{name}',
 	'Tagged Date': '添加标签时间',
 	Settings: '设置',

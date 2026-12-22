@@ -7,6 +7,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Role } from '@/enums/auth';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from '@/auth/auth-client';
 import { userCan } from '@/auth/permissions';
@@ -130,7 +131,11 @@ export const UserMenu = ({ version }: { version?: string }) => {
 							className={itemClasses}
 							onClick={() => {
 								close();
-								router.push('/account/profile');
+								router.push(
+									user.role === Role.Admin
+										? '/settings/profile'
+										: '/account/profile',
+								);
 							}}
 						>
 							<MenuIcon name="user" />

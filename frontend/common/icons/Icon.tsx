@@ -225,29 +225,99 @@ export enum IconName {
 	SystemQuery = 'system-query',
 }
 
+const StrokeIcon = (props: SVGProps<SVGSVGElement>) => (
+	<svg
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		strokeWidth={1.5}
+		strokeLinecap="round"
+		strokeLinejoin="round"
+		{...props}
+	/>
+);
+
+const radioIcon = (checked: boolean, disabled: boolean): FC<SVGProps<SVGSVGElement>> =>
+	function RadioIcon(props) {
+		return (
+			<svg viewBox="0 0 24 24" fill="none" {...props}>
+				<g
+					opacity={disabled ? 0.4 : 1}
+					className={checked && !disabled ? 'text-action' : undefined}
+				>
+					<circle cx="12" cy="12" r="6" stroke="currentColor" strokeWidth="1.5" />
+					{checked && <circle cx="12" cy="12" r="3.5" fill="currentColor" />}
+				</g>
+			</svg>
+		);
+	};
+
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
 	[IconName.Undo]: LocalUndoSvg,
 	[IconName.StatusSuccess]: CheckSvg,
-	[IconName.StatusError]: InfoSvg,
+	[IconName.StatusError]: (props) => (
+		<StrokeIcon {...props}>
+			<circle cx="12" cy="12" r="8" />
+			<path d="m9 9 6 6m0-6-6 6" />
+		</StrokeIcon>
+	),
 	[IconName.RelationshipView]: ConnectionSvg,
-	[IconName.Refresh]: InfoSvg,
+	[IconName.Refresh]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4m-2 6a8 8 0 0 0 14 4" />
+		</StrokeIcon>
+	),
 	[IconName.Redo]: LocalRedoSvg,
-	[IconName.RadioUncheckedDisabled]: InfoSvg,
-	[IconName.RadioUnchecked]: InfoSvg,
-	[IconName.RadioCheckedDisabled]: InfoSvg,
-	[IconName.RadioChecked]: InfoSvg,
+	[IconName.RadioUncheckedDisabled]: radioIcon(false, true),
+	[IconName.RadioUnchecked]: radioIcon(false, false),
+	[IconName.RadioCheckedDisabled]: radioIcon(true, true),
+	[IconName.RadioChecked]: radioIcon(true, false),
 	[IconName.MinimizeView]: LocalMinimizeViewSvg,
-	[IconName.MaximizeView]: InfoSvg,
+	[IconName.MaximizeView]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="M5 9V5h4m6 0h4v4m0 6v4h-4M9 19H5v-4M5 5l5 5m4 4 5 5M5 19l5-5m4-4 5-5" />
+		</StrokeIcon>
+	),
 	[IconName.LastUsed]: LocalLastUsedSvg,
-	[IconName.GridDots]: InfoSvg,
-	[IconName.ExpandDiagonal]: InfoSvg,
+	[IconName.GridDots]: (props) => (
+		<StrokeIcon {...props}>
+			<g fill="currentColor" stroke="none">
+				<circle cx="6" cy="6" r="1.25" />
+				<circle cx="6" cy="12" r="1.25" />
+				<circle cx="6" cy="18" r="1.25" />
+				<circle cx="12" cy="6" r="1.25" />
+				<circle cx="12" cy="12" r="1.25" />
+				<circle cx="12" cy="18" r="1.25" />
+				<circle cx="18" cy="6" r="1.25" />
+				<circle cx="18" cy="12" r="1.25" />
+				<circle cx="18" cy="18" r="1.25" />
+			</g>
+		</StrokeIcon>
+	),
+	[IconName.ExpandDiagonal]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="M5 14v5h5m-5 0 14-14m-5 0h5v5" />
+		</StrokeIcon>
+	),
 	[IconName.Expand]: LocalExpandSvg,
-	[IconName.DataObjects]: InfoSvg,
-	[IconName.CollapseDiagonal]: InfoSvg,
-	[IconName.ChevronLeft]: InfoSvg,
-	[IconName.ChevronDoubleLeft]: InfoSvg,
+	[IconName.DataObjects]: DatabaseSvg,
+	[IconName.CollapseDiagonal]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="M5 14h5v5m0-5-5 5M19 10h-5V5m0 5 5-5" />
+		</StrokeIcon>
+	),
+	[IconName.ChevronLeft]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="m15 6-6 6 6 6" />
+		</StrokeIcon>
+	),
+	[IconName.ChevronDoubleLeft]: (props) => (
+		<StrokeIcon {...props}>
+			<path d="m12 6-6 6 6 6m6-12-6 6 6 6" />
+		</StrokeIcon>
+	),
 	[IconName.BiElements]: LocalBiElementsSvg,
-	[IconName.Analyses]: InfoSvg,
+	[IconName.Analyses]: ChartBarSvg,
 	[IconName.Alias]: LinkSvg,
 	[IconName.ClientId]: ClientIdSvg,
 	[IconName.Url]: UrlSvg,
