@@ -7,6 +7,12 @@
 import { LOCALE_COOKIE, resolveLocale, type Locale } from './locale';
 
 const messages: Record<string, string> = {
+	"ODBC connection needs exactly one of 'dsn', 'filedsn' or 'driver'":
+		'请在 DSN、文件 DSN 和驱动程序中选择一种连接方式。',
+	"Set the ODBC password in 'password', not 'attributes'":
+		'请将密码填入密码框，不要写入驱动程序属性。',
+	"Set the ODBC user in 'user', not 'attributes'":
+		'请将用户名填入用户名框，不要写入驱动程序属性。',
 	Unauthorized: '请先登录。',
 	Forbidden: '您没有权限执行此操作。',
 	'Network Error': '网络连接失败，请检查网络或服务状态。',
@@ -156,6 +162,14 @@ const patterns: Array<[RegExp, (...parts: string[]) => string]> = [
 	[
 		/^A connection for database (.+) already exists$/,
 		(database) => `数据库 ${database} 的连接已存在。`,
+	],
+	[
+		/^The connection's (.+) changed, so the stored (.+) is not reused: enter it again$/,
+		() => '服务器设置或用户名已变更，请重新输入连接凭据。',
+	],
+	[
+		/^The ODBC connector needs pyodbc and an ODBC driver manager .+$/,
+		() => '请在后端和接入服务安装 pyodbc、ODBC 驱动管理器及目标数据库驱动。',
 	],
 	[/^No connection found for database (.+)$/, (database) => `未找到数据库 ${database} 的连接。`],
 	[

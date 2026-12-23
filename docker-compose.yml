@@ -44,6 +44,7 @@ services:
       dockerfile: Dockerfile
       args:
         WITH_FABRIC: ${WITH_FABRIC:-false}
+        WITH_ODBC: ${WITH_ODBC:-false}
     image: semanexus/server:latest
     container_name: semanexus
     restart: unless-stopped
@@ -78,6 +79,7 @@ services:
       dockerfile: Dockerfile
       args:
         WITH_FABRIC: ${WITH_FABRIC:-false}
+        WITH_ODBC: ${WITH_ODBC:-false}
     image: semanexus/server:latest
     container_name: semanexus-ingestion-service
     restart: unless-stopped
@@ -121,6 +123,7 @@ services:
       dockerfile: Dockerfile
       args:
         WITH_FABRIC: ${WITH_FABRIC:-false}
+        WITH_ODBC: ${WITH_ODBC:-false}
     image: semanexus/server:latest
     container_name: semanexus-migrate
     env_file:

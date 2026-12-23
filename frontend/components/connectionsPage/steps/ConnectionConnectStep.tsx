@@ -248,7 +248,9 @@ export const ConnectionConnectStep = ({
 							)}
 							{keepsCurrent && (
 								<span className="text-xs text-secondary dark:text-zinc-400">
-									{t('Leave empty to keep the stored value.')}
+									{t(
+										'Leave empty to keep the stored value. Changing the server settings or user means entering it again.',
+									)}
 								</span>
 							)}
 							{field.hint != null && (

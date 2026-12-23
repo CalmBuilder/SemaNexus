@@ -654,3 +654,7 @@ client reaches the ReAct agent through `ask_question`, which calls
 | Environment | `SEMANTIC_LLM_MAX_INFLIGHT`, `PREVENT_SEMANTIC_FK_DB_QUERIES`, `ENABLE_TABLE_SQL_ATTRIBUTES` | Compilation concurrency, whether foreign key inference queries the source, and whether terms get table-derived SQL attributes |
 
 [`.env.example`](../.env.example) documents every environment variable.
+
+## 从列描述提取样例值
+
+启用 `description_sample_values_enabled`（环境变量 `DESCRIPTION_SAMPLE_VALUES_ENABLED`）后，外键分析同时提取列描述中列举的值。跳过敏感列和 JSON 列，不修改已保存的列描述。此开关默认关闭。开启后跳过常规样例、去重和键值探测，数据分析和日期格式识别仍可能读取有限行数。

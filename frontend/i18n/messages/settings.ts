@@ -5,6 +5,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	'Unique name used to identify and route this connection. Any ODBC driver works: tables, columns, keys and the SQL dialect are read from the driver itself.':
+		'连接名称必须唯一。需在后端和接入服务安装 ODBC 驱动管理器、pyodbc 和数据库驱动。',
+	'A User or System DSN configured in the ODBC manager (odbc.ini) on the machine running the backend. Give one of DSN, File DSN or driver.':
+		'选择 DSN、文件 DSN 或驱动程序中的一种。DSN 须在服务所在环境的 odbc.ini 中配置。',
+	'The path of a .dsn file on the machine running the backend. Not every driver manager reads File DSNs.':
+		'填写服务所在机器上的 .dsn 文件路径。部分驱动管理器不支持文件 DSN。',
+	'The installed ODBC driver name, for a DSN-less connection. Pair it with the attributes below.':
+		'使用已安装且允许使用的驱动程序名称，并在下方填写连接属性。',
+	'One KEY=VALUE per line, passed to the driver as written; the keywords differ per driver. Put the password in the field below, not here.':
+		'每行填写一个 键=值，具体参数由驱动程序决定。密码请填写在下方的密码框中。',
+	'A connection covers one catalog, addressed as catalog.schema.table. Engines with several catalogs, such as Virtuoso qualifiers, need one connection each. Schema names repeat across catalogs, so this is what tells them apart.':
+		'每个连接对应一个目录，按目录、模式和表定位数据。多个目录请分别创建连接。',
+	'Ingest only this schema. Leave empty to pick schemas from a list instead.':
+		'仅接入该模式。留空可从列表选择。',
+	'A sqlglot dialect name such as postgres, mysql, tsql or oracle. Override only when the engine reported by the driver is not recognized.':
+		'仅当驱动程序报告的数据库类型无法识别时填写，例如 postgres、mysql、tsql 或 oracle。',
+	Driver: '驱动程序',
+	'Data Source Name (DSN)': '数据源名称（DSN）',
+	'File DSN': '文件 DSN',
+	'Driver Attributes': '驱动程序属性',
+	'Catalog (Qualifier)': '目录（限定符）',
+	'Leave Empty to Use the Driver’s Default': '留空使用驱动程序默认值',
+	'SQL Dialect': 'SQL 方言',
+	'Leave Empty to Detect from the Driver': '留空由驱动程序自动识别',
+	'Leave empty to keep the stored value. Changing the server settings or user means entering it again.':
+		'留空沿用已保存的凭据。更改服务器设置或用户名后需重新输入。',
+	'Sample Values From Descriptions': '从列描述提取样例值',
+	'Extract sample values from column descriptions without rewriting stored descriptions. Skip warehouse sample, distinct and key value probes. Profiling and date detection may still read a bounded sample.':
+		'从列描述中提取样例值，保留已保存的描述。跳过从数据源采样、去重探测和键值探测。数据分析和日期识别仍可能读取少量数据。',
+
 	Upload: '上传',
 	Uploaded: '已上传',
 	'Upload failed': '上传失败',

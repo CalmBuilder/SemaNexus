@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: refs/tags/v0.3.3
+          ref: refs/tags/v0.3.4
           path: release
           persist-credentials: false
       - name: Prepare disposable credentials
@@ -62,8 +62,8 @@ jobs:
           pgadmin:
             enabled: false
           YAML
-          helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.3
-          helm install semanexus ./semanexus-0.3.3.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
+          helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.4
+          helm install semanexus ./semanexus-0.3.4.tgz -n semanexus --create-namespace -f values.yaml --wait --wait-for-jobs --timeout 8m
       - name: Verify Web, bootstrap login and MCP access control
         run: |
           if [[ "${{ matrix.target }}" == helm ]]; then
@@ -78,7 +78,7 @@ jobs:
           printf '{"email":"admin@example.org","password":"%s"}' "$ADMIN" |
             curl -fsS -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data-binary @- http://localhost:3000/api/auth/sign-in/email |
             jq -e '.user.email == "admin@example.org"'
-          docker run -d --name mcp --network host -e SEMANEXUS_API_URL=http://localhost:3000 -e SEMANEXUS_MCP_HOST=127.0.0.1 ghcr.io/calmbuilder/semanexus-mcp:0.3.3
+          docker run -d --name mcp --network host -e SEMANEXUS_API_URL=http://localhost:3000 -e SEMANEXUS_MCP_HOST=127.0.0.1 ghcr.io/calmbuilder/semanexus-mcp:0.3.4
           code=$(curl --retry 15 --retry-connrefused --retry-delay 2 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3003/mcp)
           echo "Unauthenticated MCP status $code"
           test "$code" = 401

@@ -39,6 +39,7 @@ const SCHEMA_SELECTION_TYPES: ReadonlySet<ConnectionType> = new Set([
 	ConnectionType.TRINO,
 	ConnectionType.FABRIC,
 	ConnectionType.ORACLE,
+	ConnectionType.ODBC,
 ]);
 
 type FieldValues = Partial<Record<ConnectionFieldKey, string>>;
@@ -68,8 +69,91 @@ const toFieldValue = (raw: unknown): string => {
 const toBooleanFieldValue = (raw: unknown): string =>
 	raw === true || ['1', 'true', 'yes'].includes(String(raw).trim().toLowerCase()) ? 'true' : '';
 
+/**
+ * Settings an edit can change while a blank credential still means "keep the
+ * stored one": the connection's identity and what it ingests. Any other setting
+ * may change who receives the credential, so the backend refuses a blank one
+ * once it differs (see `_NOT_DESTINATION` in the connections service).
+ */
+const KEEPS_STORED_CREDENTIAL: ReadonlySet<string> = new Set([
+	'database',
+	'schema',
+	'schemas',
+	'datasets',
+	'project',
+	'location',
+	'sso_federation',
+	'table_allow_regex',
+	'table_deny_regex',
+]);
+
+// What the backend compares, so the form asks for the credential exactly when
+// the backend would refuse to reuse the stored one (see `_setting` in the
+// connections service): a missing port or HeavyDB protocol is the connector's
+// default, and a pasted URL is its host for the connectors that take one.
+const DEFAULT_PORTS: Partial<Record<ConnectionType, string>> = {
+	[ConnectionType.POSTGRESQL]: '5432',
+	[ConnectionType.MYSQL]: '3306',
+	[ConnectionType.ORACLE]: '1521',
+	[ConnectionType.HEAVYDB]: '6274',
+	[ConnectionType.KYUUBI]: '10000',
+	[ConnectionType.TRINO]: '8080',
+	[ConnectionType.CLICKHOUSE]: '8123',
+	[ConnectionType.FABRIC]: '1433',
+};
+const SCHEME_STRIPPING_TYPES: ReadonlySet<ConnectionType> = new Set([
+	ConnectionType.DATABRICKS,
+	ConnectionType.KYUUBI,
+	ConnectionType.TRINO,
+	ConnectionType.FABRIC,
+]);
+
+// Connectors whose host can be a pasted endpoint (`host:port`, a URL), which
+// carries its own port, so a blank port is not the connector's default there.
+const ENDPOINT_IN_HOST_TYPES: ReadonlySet<ConnectionType> = new Set([
+	ConnectionType.CLICKHOUSE,
+	ConnectionType.FABRIC,
+]);
+
+const effectiveSetting = (
+	type: ConnectionType,
+	key: string,
+	raw: string | undefined,
+	host: string | undefined,
+): string => {
+	let value = (raw ?? '').trim();
+	if (value === '') {
+		if (key === 'port') {
+			if (
+				ENDPOINT_IN_HOST_TYPES.has(type) &&
+				/[:,/]/.test((host ?? '').trim().replace(/\/+$/, ''))
+			) {
+				return '';
+			}
+			return DEFAULT_PORTS[type] ?? '';
+		}
+		if (key === 'protocol' && type === ConnectionType.HEAVYDB) return 'binary';
+		return '';
+	}
+	if (key === 'host') {
+		value = value.replace(/\/+$/, '');
+		if (SCHEME_STRIPPING_TYPES.has(type)) value = value.replace(/^https?:\/\//, '');
+	}
+	return value;
+};
+
 const toFieldValues = (params: ConnectionParams): FieldValues => {
-	const stored = params as Record<string, unknown>;
+	const stored = { ...params } as Record<string, unknown>;
+	// API-created ODBC connections may store an object instead of KEY=VALUE lines.
+	if (
+		params.type === ConnectionType.ODBC &&
+		params.attributes &&
+		typeof params.attributes === 'object'
+	) {
+		stored.attributes = Object.entries(params.attributes)
+			.map(([key, value]) => `${key}=${value}`)
+			.join('\n');
+	}
 	const normalized =
 		params.type === ConnectionType.BIGQUERY
 			? {
@@ -143,10 +227,31 @@ export const ConnectionModal = ({
 	/**
 	 * Credentials are stripped from everything the API hands back, so an edit
 	 * form cannot show them. Blank therefore means "keep the stored one", which
-	 * is how the backend reads it too.
+	 * is how the backend reads it too, until a server setting or the user
+	 * changes: then the backend refuses a blank credential and it has to be
+	 * entered again.
 	 */
 	const keepCurrentKeys = useMemo<ReadonlySet<ConnectionFieldKey>>(() => {
 		if (connection == null) return new Set();
+		const initial = toFieldValues(connection.connection);
+		const serverSettingsChanged = connectionFieldsFor(connection.connection.type).some(
+			(field) =>
+				field.secret !== true &&
+				!KEEPS_STORED_CREDENTIAL.has(field.key) &&
+				effectiveSetting(
+					connection.connection.type,
+					field.key,
+					values[field.key],
+					values.host,
+				) !==
+					effectiveSetting(
+						connection.connection.type,
+						field.key,
+						initial[field.key],
+						initial.host,
+					),
+		);
+		if (serverSettingsChanged) return new Set();
 		const stored = connection.connection as Record<string, unknown>;
 		const bigQueryUsesAdc =
 			connection.connection.type === ConnectionType.BIGQUERY &&
@@ -161,7 +266,7 @@ export const ConnectionModal = ({
 				)
 				.map((field) => field.key),
 		);
-	}, [connection]);
+	}, [connection, values]);
 
 	const readOnlyKeys = useMemo<ReadonlySet<ConnectionFieldKey>>(
 		() => (editing ? new Set<ConnectionFieldKey>(['database']) : new Set()),
@@ -228,6 +333,12 @@ export const ConnectionModal = ({
 		// Alternative credentials are each optional on their own, so the "every
 		// required field" check above cannot see that one of them is still needed.
 		const alternatives = CONNECTION_EITHER_FIELDS[connectionType];
+		if (connectionType === ConnectionType.ODBC) {
+			return (
+				allRequiredPresent &&
+				alternatives?.filter((key) => values[key]?.trim()).length === 1
+			);
+		}
 		const alternativeSatisfied =
 			alternatives == null ||
 			alternatives.some(

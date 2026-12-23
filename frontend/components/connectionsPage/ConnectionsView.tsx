@@ -6,7 +6,7 @@
 
 'use client';
 
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Placeholders } from '@/assets/images/placeholders';
 import { Button } from '@/common/Button';
@@ -29,6 +29,11 @@ import {
 import type { Connection } from '@/types/connection';
 import { useI18n } from '@/i18n';
 
+// A prefetched list may resolve between server rendering and hydration.
+const subscribe = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
 export type ConnectionsViewProps = {
 	/** Read-only CONNECTION_STRINGS list, shown above the UI-managed connections. */
 	envSection?: ReactNode;
@@ -37,6 +42,7 @@ export type ConnectionsViewProps = {
 export const ConnectionsView = ({ envSection = null }: ConnectionsViewProps) => {
 	const { t } = useI18n();
 	const queryClient = useQueryClient();
+	const hydrated = useSyncExternalStore(subscribe, clientReady, serverReady);
 
 	// Prefetched by the root layout, so the cards are usually drawn on the
 	// first pass instead of after the mount's own read.
@@ -157,7 +163,7 @@ export const ConnectionsView = ({ envSection = null }: ConnectionsViewProps) => 
 
 	// Nothing of the page is shown until the list is known: the title and cards,
 	// or the empty state, would flash and then be swapped out.
-	if (loading) {
+	if (!hydrated || loading) {
 		return (
 			<div className="flex flex-1 items-center justify-center">
 				<ProductSpinner aria-label={t('Loading connections')} />

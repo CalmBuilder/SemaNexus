@@ -25,6 +25,8 @@ ARG UV_VERSION=0.13.7
 ARG BASE_IMG=ubuntu
 ARG BASE_IMG_TAG=22.04
 ARG WITH_FABRIC=false
+# Install pyodbc and unixODBC. Configure drivers separately (docs/connections.md).
+ARG WITH_ODBC=false
 
 ############################
 # Stage 1: builder
@@ -34,6 +36,7 @@ FROM $BASE_IMG:$BASE_IMG_TAG AS builder
 ARG PYTHON_VERSION
 ARG UV_VERSION
 ARG WITH_FABRIC
+ARG WITH_ODBC
 
 # UV_PYTHON overrides .python-version ("3.12", for local development), so the
 # image gets exactly PYTHON_VERSION rather than whatever 3.12.x uv defaults to.
@@ -70,7 +73,8 @@ COPY vendor/ vendor/
 # Resolve and install the dependency closure into /opt/venv.
 RUN --mount=type=cache,target=/root/.cache/uv \
     extras="--extra kumo"; \
-    if [ "$WITH_FABRIC" = "true" ]; then extras="$extras --extra fabric"; fi \
+    if [ "$WITH_FABRIC" = "true" ]; then extras="$extras --extra fabric"; fi; \
+    if [ "$WITH_ODBC" = "true" ]; then extras="$extras --extra odbc"; fi \
  && uv sync --no-dev --no-install-project $extras
 
 ############################
@@ -79,6 +83,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM $BASE_IMG:$BASE_IMG_TAG AS runtime
 
 ARG WITH_FABRIC
+ARG WITH_ODBC
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -94,6 +99,7 @@ RUN apt-get update \
         libpq5 \
         tini \
  && if [ "$WITH_FABRIC" = "true" ]; then apt-get install -y --no-install-recommends libodbc2; fi \
+ && if [ "$WITH_ODBC" = "true" ]; then apt-get install -y --no-install-recommends unixodbc; fi \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 semanexus \
  && useradd  --system --uid 1000 --gid semanexus --home /app --shell /usr/sbin/nologin semanexus

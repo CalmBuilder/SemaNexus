@@ -92,6 +92,8 @@ bundles Mermaid (MIT); its license text ships in the wheel as
 
 The optional `fabric` extra installs `azure-identity` and `pyodbc`; its dependencies `azure-core`, `msal` and `msal-extensions` use the MIT license. The extra is not installed by default.
 
+The optional `odbc` extra installs `pyodbc` (>=5.5.0, MIT-0). Building with `WITH_ODBC=true` also installs the unmodified unixODBC driver manager (libraries under LGPL-2.1). Database drivers are supplied separately.
+
 ### Backend development dependencies (not redistributed)
 
 | Component | Version | License | Project URL |

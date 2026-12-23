@@ -53,6 +53,7 @@ from semanexus.semantic.deterministic import (
     fill_missing_table_description,
     lacks_description,
 )
+from semanexus.semantic.description_values import apply_description_values
 from semanexus.semantic.domain import DomainSummary
 from semanexus.semantic.embed import _MAX_EMBEDDED_JSON_SAMPLE_LEN, SemanticEmbedder
 from semanexus.semantic.fk_suggester import (
@@ -1359,6 +1360,7 @@ def process_table(
     profile_uniqueness: bool = True,
     capture_sample_values: bool = True,
     detect_date_formats: bool = True,
+    sample_values_from_descriptions: bool = False,
     commit_slot: AbstractContextManager[None] | None = None,
 ) -> ProcessTableResult:
     """Build taxonomy nodes for one table: Term and ColumnAttributes.
@@ -1387,6 +1389,15 @@ def process_table(
     :func:`calculate_columns_profiling` for what each controls. The sample is
     skipped when all three are off.
 
+    ``sample_values_from_descriptions`` mirrors the
+    ``description_sample_values_enabled`` flag: no sample or distinct values
+    are queried, and those stored earlier are kept. Instead the FK-detection
+    call names the values each column's description lists, which are stored as
+    its sample values without rewriting the stored description (see
+    :mod:`semanexus.semantic.description_values`). It overrides
+    ``capture_sample_values``, ``probe_distinct_values`` and
+    ``probe_key_values``.
+
     Each defaults to its flag's registry default, so a caller that passes
     nothing does what a deployment that never touched the toggles would do.
     ``pipeline.py`` passes the values it read for the run.
@@ -1396,6 +1407,10 @@ def process_table(
     """
     table_id = table["id"]
     table_name = table["name"]
+    if sample_values_from_descriptions:
+        capture_sample_values = False
+        probe_distinct_values = False
+        probe_key_values = False
 
     # Columns profiling — requires a live connector; skipped only when one is
     # unavailable. The bounded SELECT * ... LIMIT sample runs unless
@@ -1470,12 +1485,35 @@ def process_table(
             database_name,
         )
 
+    # Retain earlier samples when extraction produces no values.
+    values_from_descriptions = (
+        sample_values_from_descriptions and pii_columns is not None
+    )
+
     # --- FK detection (LLM + declared); results not written to the store ---
     declared_fks = ctx.get("fks", [])
     with _step(table_name, "Detecting foreign keys"):
         fk_suggestions = suggest_potential_foreign_keys(
-            table, ctx, columns_profiling_samples
+            table,
+            ctx,
+            columns_profiling_samples,
+            extract_description_values=values_from_descriptions,
         )
+    if values_from_descriptions and fk_suggestions.description_values:
+        try:
+            apply_description_values(
+                table,
+                ctx.get("columns", []),
+                fk_suggestions.description_values,
+                pii_columns or set(),
+            )
+        except Exception:
+            logger.warning(
+                "[%s] storing sample values from descriptions failed — continuing "
+                "without them",
+                table_name,
+                exc_info=True,
+            )
     suggested_fk_names = {s.column_name for s in fk_suggestions.suggestions}
     declared_fk_names = {
         fk["source_column"] for fk in declared_fks if fk.get("source_column")

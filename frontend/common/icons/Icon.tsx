@@ -1,3 +1,4 @@
+import OdbcSvg from './svg/odbc.svg';
 import LocalUndoSvg from './svg/undo.svg';
 import LocalRedoSvg from './svg/redo.svg';
 import LocalMinimizeViewSvg from './svg/minimize-view.svg';
@@ -99,6 +100,7 @@ import SystemAnalysisSvg from './svg/system-analysis.svg';
 import SystemQuerySvg from './svg/system-query.svg';
 
 export enum IconName {
+	Odbc = 'odbc',
 	Undo = 'local-undo',
 	StatusSuccess = 'local-statussuccess',
 	StatusError = 'local-statuserror',
@@ -253,6 +255,7 @@ const radioIcon = (checked: boolean, disabled: boolean): FC<SVGProps<SVGSVGEleme
 	};
 
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
+	[IconName.Odbc]: OdbcSvg,
 	[IconName.Undo]: LocalUndoSvg,
 	[IconName.StatusSuccess]: CheckSvg,
 	[IconName.StatusError]: (props) => (
