@@ -19,6 +19,7 @@ from typing import Any, Sequence
 
 from semanexus.dal.datasources import (
     store_column_sample_values,
+    store_column_sample_values_complete,
 )
 from semanexus.dal.session import write_transaction
 from semanexus.semantic.models import DescriptionValues
@@ -129,9 +130,12 @@ def apply_description_values(
     table_id = table["id"]
     with write_transaction():
         store_column_sample_values(table_id, samples)
+        # Examples in prose cannot certify the complete set of warehouse values.
+        store_column_sample_values_complete(table_id, dict.fromkeys(samples, False))
 
     for name, values in samples.items():
         by_name[name]["sample_values"] = dump_sample_values(values)
+        by_name[name]["sample_values_complete"] = False
     for name, (_, new) in replacements.items():
         by_name[name]["description"] = new
     logger.info(

@@ -445,7 +445,8 @@ every 24 hours, and on demand. Each pass retries eligible placeholders before pr
 
 `semanexus/semantic/visit_enter.py` (`process_table`), three tables at a
 time. All LLM calls in compilation use the `REASONING` model, capped at
-`SEMANTIC_LLM_MAX_INFLIGHT` (6) concurrent requests.
+`SEMANTIC_LLM_MAX_INFLIGHT` (6) concurrent requests, or at `LLM_MAX_INFLIGHT`
+when that is set lower.
 
 | Step | Kind | Default | Controlled by |
 | --- | --- | --- | --- |

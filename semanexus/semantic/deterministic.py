@@ -13,6 +13,7 @@ import logging
 import json
 import re
 import unicodedata
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import copy_context
 from typing import Any
@@ -51,13 +52,15 @@ Rules:
 - Keep each description to a single, factual sentence — no speculation.
 - Never infer currency, units, precision, identifier formats, dates, or business rules \
   unless they are explicitly present in the input. Omit unknown details.
+- Never infer uniqueness from an identifier name or a subset of a composite key.
 - Return exactly one entry per column provided, using the physical column name."""
 
 _DESCRIPTION_SYSTEM_ZH = """\
 为语义层中的每个字段写一句简体中文的业务描述。依据字段名、类型及给出的样例，\
 只说明能确认的含义，保留业务单位、技术缩写以及给出的数据格式。\
 没有明确提供的信息一律省略：不得猜测币种、金额单位、小数位数、编号格式、日期含义或业务规则，\
-也不要编造样例。字段名是 order_amount 时只能说明订单金额，不能推断人民币或元。\
+也不要编造样例。字段名是 order_amount 时只写「该记录的订单金额」，不能推断人民币或元。\
+不要从编号、样例或复合键中的单列推断唯一性。每条描述至少包含三个汉字，用完整短句，不能只给字段译名。\
 每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 
@@ -123,6 +126,16 @@ def _get_column_samples(
     return [str(s) for s in samples]
 
 
+def repetition_note(ratio: float | None) -> str:
+    """Profiles can disprove uniqueness, but a sample cannot prove it."""
+    if ratio is None or ratio >= 1:
+        return ""
+    return localized_prompt(
+        "Values repeat in this column. Do not describe it as unique.",
+        "该列存在重复值，描述中不得称其为唯一编号或唯一标识。",
+    )
+
+
 def _describe_column_batch(
     columns: list[dict[str, Any]],
     columns_profiling_samples: dict[str, dict[str, Any]],
@@ -130,82 +143,160 @@ def _describe_column_batch(
     """Ask the LLM for a business description of a single batch of columns.
 
     Returns a ``{column_name: description}`` map; empty when the call fails.
+    Columns the reply leaves out are asked for once more (see
+    :func:`describe_columns`).
     """
-    lines = []
-    for col in columns:
-        name = col.get("name", "")
-        data_type = col.get("data_type") or "unknown"
-        line = f"  - {name} ({data_type})"
-        if samples := _get_column_samples(col, columns_profiling_samples):
-            line += f" — samples: {', '.join(samples)}"
-        lines.append(line)
 
+    def prompt_for(names: set[str]) -> str:
+        lines = []
+        for col in columns:
+            name = col.get("name", "")
+            if name not in names:
+                continue
+            data_type = col.get("data_type") or "unknown"
+            line = f"  - {name} ({data_type})"
+            if samples := _get_column_samples(col, columns_profiling_samples):
+                line += (
+                    localized_prompt(" — samples: ", " — 样例：")
+                    + f"{', '.join(samples)}"
+                )
+            profile = columns_profiling_samples.get(name) or {}
+            if note := repetition_note(
+                profile.get("distinct_ratio", col.get("distinct_ratio"))
+            ):
+                line += f" — {note}"
+            lines.append(line)
+        return localized_prompt("Columns:\n", "字段：\n") + "\n".join(lines)
+
+    requested = {
+        c["name"]: c.get("data_type") or "unknown" for c in columns if c.get("name")
+    }
     return describe_columns(
         localized_prompt(_DESCRIPTION_SYSTEM, _DESCRIPTION_SYSTEM_ZH),
-        "Columns:\n" + "\n".join(lines),
-        [c.get("name", "") for c in columns if c.get("name")],
+        prompt_for(set(requested)),
+        requested,
+        reask_prompt=prompt_for,
     )
 
 
 def describe_columns(
     system_prompt: str,
     prompt: str,
-    requested_names: list[str],
+    requested_types: dict[str, str],
+    reask_prompt: Callable[[set[str]], str | None] | None = None,
 ) -> dict[str, str]:
-    """Describe the requested columns and retry any missing or invalid fields once."""
-    pending = dict.fromkeys(requested_names)
-    if not pending:
+    """Run one column-description prompt and key its answers by column name.
+
+    Returns a ``{column_name: description}`` map; empty when the call fails.
+
+    A reply can parse and still leave a requested column out, give it an empty
+    description, or name it in a way that matches no requested column. When
+    *reask_prompt* is given and the first call succeeded, those columns are
+    asked for once more with ``reask_prompt(missing_names)``; it may return
+    ``None`` to skip the re-ask (for example, when the job was cancelled).
+    Whatever is still
+    undescribed after that is logged by name.
+    """
+    out = _request_descriptions(system_prompt, prompt, requested_types)
+    if out is None:
         return {}
+    missing = [name for name in requested_types if name not in out]
+    retry_prompt = reask_prompt(set(missing)) if missing and reask_prompt else None
+    if retry_prompt is not None:
+        logger.info(
+            "column descriptions missing for %d of %d columns — asking again: %s",
+            len(missing),
+            len(requested_types),
+            _names_for_log(missing),
+        )
+        # Match against every requested name, not just the missing ones, so
+        # the ambiguity checks still see the real physical columns. Keep only
+        # what was missing; the rest is already settled.
+        retried = _request_descriptions(
+            system_prompt, retry_prompt, requested_types, attempt="re-ask"
+        )
+        out.update({n: retried[n] for n in missing if retried and n in retried})
+        missing = [name for name in requested_types if name not in out]
+    if missing:
+        logger.warning(
+            "no description for %d of %d requested columns: %s",
+            len(missing),
+            len(requested_types),
+            _names_for_log(missing),
+        )
+    return out
+
+
+def _names_for_log(names: list[str], limit: int = 20) -> str:
+    shown = ", ".join(repr(n) for n in names[:limit])
+    return shown + (f" (+{len(names) - limit} more)" if len(names) > limit else "")
+
+
+def _request_descriptions(
+    system_prompt: str,
+    prompt: str,
+    requested_types: dict[str, str],
+    attempt: str = "first call",
+) -> dict[str, str] | None:
+    """One LLM call, matched to requested names; ``None`` when the call fails."""
     try:
         client = get_llm_client(temperature=0.0)
+        result = invoke_with_structured_output(
+            client,
+            [SystemMessage(content=system_prompt), HumanMessage(content=prompt)],
+            ColumnDescriptionResult,
+        )
     except Exception:
         logger.warning(
-            "column description batch errored — proceeding without them",
+            "column description batch errored (%s) — proceeding without them",
+            attempt,
             exc_info=True,
         )
-        return {}
-    out: dict[str, str] = {}
-    for attempt in range(2):
-        if not pending:
-            break
-        request = prompt
-        if attempt:
-            retry = localized_prompt(
-                "Return descriptions only for these physical column names: ",
-                "仅返回以下物理列的描述：",
-            )
-            request = (
-                f"{prompt}\n\n{retry}{json.dumps(list(pending), ensure_ascii=False)}"
-            )
-        try:
-            result = invoke_with_structured_output(
-                client,
-                [SystemMessage(content=system_prompt), HumanMessage(content=request)],
-                ColumnDescriptionResult,
-            )
-        except Exception:
-            logger.warning("Column description request failed", exc_info=True)
-            continue
-        if not result:
-            continue
-        for item in result.descriptions:
-            name = item.column_name
-            description = item.description.strip()
-            if not valid_generated_text(description, description=True):
-                continue
-            if name not in pending:
-                # Some models repeat the prompt's “column_name (TYPE)” annotation.
-                prefixes = [key for key in pending if name.startswith(key + " (")]
-                name = max(prefixes, key=len, default="")
-            if name in pending:
-                out[name] = description
-                del pending[name]
-    if pending:
+        return None
+    if result is None:
         logger.warning(
-            "Descriptions unavailable for %d/%d columns",
-            len(pending),
-            len(requested_names),
+            "column description batch failed (%s) — proceeding without them", attempt
         )
+        return None
+
+    # The prompt annotates each column as "<name> (<dtype>)". When a column name
+    # contains spaces or parentheses, the model sometimes echoes the annotation back as
+    # the column_name (e.g. "Academic Year (TEXT)"). Accept only the physical
+    # name or the complete annotation shown in the prompt. A prefix match can
+    # attach an unrequested column's description to a different physical column.
+    # Match the name exactly even in an annotation; only its type is allowed to
+    # change case. A non-exact spelling of a real physical name is ambiguous.
+    annotated = [
+        (name, f"{name} (", f"{dtype})".casefold())
+        for name, dtype in requested_types.items()
+    ]
+    folded_names = {name.casefold() for name in requested_types}
+    out: dict[str, str] = {}
+    exact: dict[str, str] = {}
+    for d in result.descriptions:
+        raw = d.column_name or ""
+        desc = (d.description or "").strip()
+        if not valid_generated_text(desc, description=True):
+            continue
+        if raw in requested_types:
+            exact.setdefault(raw, desc)
+            continue
+        candidates = (
+            []
+            if raw.casefold() in folded_names
+            else [
+                name
+                for name, prefix, suffix in annotated
+                if raw.startswith(prefix) and raw[len(prefix) :].casefold() == suffix
+            ]
+        )
+        if len(candidates) == 1:
+            out.setdefault(candidates[0], desc)
+        else:
+            logger.debug("column description label %r matches no requested column", raw)
+    # An exact name is stronger evidence than the prompt annotation, even
+    # when the model emits the alias first. Keep the first hit within each rank.
+    out.update(exact)
     return out
 
 
@@ -285,15 +376,18 @@ def fill_missing_column_descriptions(
             for c in undocumented
             if c["name"] in missing
         ]
-        generated.update(
-            describe_columns(
-                localized_prompt(_DESCRIPTION_SYSTEM, _DESCRIPTION_SYSTEM_ZH),
-                json.dumps(
-                    {"table": table_name, "columns": fields}, ensure_ascii=False
-                ),
-                missing,
-            )
+        # Keep all physical names in the match set, including previously
+        # settled names that could look like an annotated missing column.
+        retried = describe_columns(
+            localized_prompt(_DESCRIPTION_SYSTEM, _DESCRIPTION_SYSTEM_ZH),
+            json.dumps({"table": table_name, "columns": fields}, ensure_ascii=False),
+            {
+                c["name"]: c.get("data_type") or "unknown"
+                for c in columns
+                if c.get("name")
+            },
         )
+        generated.update({name: retried[name] for name in missing if name in retried})
         missing = [name for name in missing if name not in generated]
     if missing:
         logger.warning(

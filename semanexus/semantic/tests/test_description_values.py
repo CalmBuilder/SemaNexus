@@ -137,6 +137,7 @@ def test_only_working_descriptions_are_shortened() -> None:
 
     with (
         patch(f"{_MODULE}.write_transaction", MagicMock()),
+        patch(f"{_MODULE}.store_column_sample_values_complete") as mark,
         patch(f"{_MODULE}.store_column_sample_values") as store_samples,
     ):
         apply_description_values(table, columns, entries, {"secret"})
@@ -144,6 +145,8 @@ def test_only_working_descriptions_are_shortened() -> None:
     store_samples.assert_called_once_with(
         "t1", {"assess": ["Minor", "Moderate", "Severe"], "count": [1, 2]}
     )
+    mark.assert_called_once_with("t1", {"assess": False, "count": False})
+    assert columns[0]["sample_values_complete"] is False
     shortened = _DAMAGE.removesuffix(" Possible values: Minor, Moderate, Severe.")
     assess, count, secret, payload = columns
     assert assess["description"] == shortened
@@ -276,6 +279,7 @@ def test_a_recompile_keeps_the_values_an_earlier_compile_took() -> None:
 
     with (
         patch(f"{_MODULE}.write_transaction", MagicMock()),
+        patch(f"{_MODULE}.store_column_sample_values_complete"),
         patch(f"{_MODULE}.store_column_sample_values", side_effect=_store_samples),
     ):
         _compile_with_values_from_descriptions(table, _ctx(), MagicMock(wraps=_model))
@@ -306,6 +310,7 @@ def test_certified_chinese_text_is_retained_even_in_working_copy() -> None:
     )
     with (
         patch(f"{_MODULE}.write_transaction", MagicMock()),
+        patch(f"{_MODULE}.store_column_sample_values_complete"),
         patch(f"{_MODULE}.store_column_sample_values"),
     ):
         apply_description_values({"id": "1", "name": "orders"}, [col], [result], set())

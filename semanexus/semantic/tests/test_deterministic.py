@@ -16,14 +16,38 @@ from unittest.mock import patch
 
 from semanexus.semantic.deterministic import (
     column_attribute_specs,
+    describe_columns,
     fill_missing_column_descriptions,
     fk_source_columns,
     fk_target_table_names,
     lacks_description,
     to_term_name,
 )
+from semanexus.semantic.models import ColumnDescriptionResult
 
 _MODULE = "semanexus.semantic.deterministic"
+
+
+def test_description_binding_accepts_only_exact_names_or_prompt_annotations() -> None:
+    rows = [
+        ("id_other", "not the id"),
+        ("id (derived)", "not the id either"),
+        ("id (integer)", "alias appears before the exact name"),
+        ("id", "the identifier"),
+        ("id", "later exact duplicate"),
+        ("credits (total)", "  "),
+        ("credits (total) (decimal(8,2))", "the credits"),
+    ]
+    reply = ColumnDescriptionResult.model_validate(
+        {"descriptions": [{"column_name": n, "description": d} for n, d in rows]}
+    )
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(f"{_MODULE}.invoke_with_structured_output", return_value=reply),
+    ):
+        assert describe_columns(
+            "system", "input", {"id": "integer", "credits (total)": "decimal(8,2)"}
+        ) == {"id": "the identifier", "credits (total)": "the credits"}
 
 
 def test_excludes_suggested_fk_columns() -> None:
@@ -179,8 +203,133 @@ def test_partial_column_batch_retries_only_missing_metadata(monkeypatch):
             "amount",
             "ref",
         ]
-        assert retry.call_args.args[2] == ["ref"]
+        assert retry.call_args.args[2] == {"amount": "unknown", "ref": "text"}
+        assert "amount" not in retry.call_args.args[1]
         assert (
             "orders" in retry.call_args.args[1]
             and "secret" not in retry.call_args.args[1]
         )
+
+
+def _reply(*rows: tuple[str, str]) -> ColumnDescriptionResult:
+    return ColumnDescriptionResult.model_validate(
+        {"descriptions": [{"column_name": n, "description": d} for n, d in rows]}
+    )
+
+
+_FIVE = {name: "text" for name in "abcde"}
+
+
+def test_missing_columns_are_asked_for_once_more(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    first = _reply(("a", "A"), ("b", " "), ("C", "wrong case"), ('"d"', "quoted"))
+    second = _reply(("b", "B"), ("c", "C"), ("d", "D"))
+    prompts: list[str] = []
+
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(
+            f"{_MODULE}.invoke_with_structured_output", side_effect=[first, second]
+        ) as invoke,
+        caplog.at_level("INFO", logger=_MODULE),
+    ):
+        out = describe_columns(
+            "system",
+            "all",
+            _FIVE,
+            reask_prompt=lambda names: (
+                prompts.append(",".join(sorted(names))) or "again"
+            ),
+        )
+
+    assert out == {"a": "A", "b": "B", "c": "C", "d": "D"}
+    assert invoke.call_count == 2
+    assert prompts == ["b,c,d,e"]
+    warning = next(r for r in caplog.records if r.levelname == "WARNING")
+    assert "1 of 5" in warning.getMessage() and "'e'" in warning.getMessage()
+
+
+def test_a_column_missing_twice_is_reported_by_name(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reply = _reply(("a", "A"))
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(f"{_MODULE}.invoke_with_structured_output", return_value=reply),
+        caplog.at_level("WARNING", logger=_MODULE),
+    ):
+        out = describe_columns("system", "all", _FIVE, reask_prompt=lambda _: "again")
+
+    assert out == {"a": "A"}
+    message = caplog.records[-1].getMessage()
+    assert "4 of 5" in message
+    assert all(f"'{n}'" in message for n in "bcde")
+
+
+def test_complete_reply_is_not_asked_again(caplog: pytest.LogCaptureFixture) -> None:
+    reply = _reply(*((n, n.upper()) for n in "abcde"))
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(f"{_MODULE}.invoke_with_structured_output", return_value=reply) as invoke,
+        caplog.at_level("INFO", logger=_MODULE),
+    ):
+        out = describe_columns("system", "all", _FIVE, reask_prompt=lambda _: "again")
+
+    assert len(out) == 5
+    assert invoke.call_count == 1
+    assert not caplog.records
+
+
+def test_a_failed_call_is_not_asked_again() -> None:
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(f"{_MODULE}.invoke_with_structured_output", return_value=None) as invoke,
+    ):
+        out = describe_columns("system", "all", _FIVE, reask_prompt=lambda _: "again")
+
+    assert out == {}
+    assert invoke.call_count == 1
+
+
+def test_a_re_ask_prompt_of_none_skips_the_second_call() -> None:
+    with (
+        patch(f"{_MODULE}.get_llm_client"),
+        patch(
+            f"{_MODULE}.invoke_with_structured_output",
+            return_value=_reply(("a", "A")),
+        ) as invoke,
+    ):
+        out = describe_columns("system", "all", _FIVE, reask_prompt=lambda _: None)
+
+    assert out == {"a": "A"}
+    assert invoke.call_count == 1
+
+
+def test_partial_batch_table_retry_respects_types_and_existing_results() -> None:
+    columns = [
+        {"id": "c1", "name": "id", "data_type": "integer"},
+        {"id": "c2", "name": "amount", "data_type": "numeric"},
+    ]
+    with (
+        patch(
+            f"{_MODULE}._generate_column_descriptions",
+            return_value={"id": "Order identifier."},
+        ),
+        patch(
+            f"{_MODULE}.describe_columns",
+            return_value={"id": "Wrong.", "amount": "Order amount."},
+        ) as retry,
+        patch(
+            f"{_MODULE}.store_column_descriptions", return_value=["c1", "c2"]
+        ) as store,
+        patch(f"{_MODULE}.refresh_catalog_embeddings"),
+    ):
+        assert fill_missing_column_descriptions("t1", columns, table_name="orders") == [
+            "id",
+            "amount",
+        ]
+    assert retry.call_args.args[2] == {"id": "integer", "amount": "numeric"}
+    store.assert_called_once_with(
+        "t1", {"id": "Order identifier.", "amount": "Order amount."}
+    )

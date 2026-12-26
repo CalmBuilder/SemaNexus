@@ -6,7 +6,7 @@
 
 [project]
 name = "semanexus-server"
-version = "0.3.4"
+version = "0.3.5"
 description = "SemaNexus semantic layer, ingestion service, and query API"
 requires-python = ">=3.12,<3.14"
 dependencies = [

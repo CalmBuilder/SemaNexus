@@ -6,7 +6,7 @@ description: >-
   deployment.
 license: Apache-2.0
 metadata:
-  version: "0.3.4"
+  version: "0.3.5"
   author: "zhanglp8181"
   tags:
     - semanexus

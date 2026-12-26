@@ -5,6 +5,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	'File Type': '文件类型',
+	'File Name': '文件名',
+	'File Size': '文件大小',
+	Ingesting: '正在接入',
+	'Ingest stalled': '接入停滞',
+	'Waiting for graph': '等待构建图谱',
+	'Building graph': '正在构建图谱',
+	'Graph build failed': '图谱构建失败',
+	'Ingest failed': '接入失败',
+	Ready: '已就绪',
+	Deleting: '正在删除',
+	'Delete failed': '删除失败',
+	'The delete stopped with an error. Delete the file again.': '删除失败，请重新删除该文件。',
+	'Available once the current step has finished.': '当前步骤完成后可用。',
+	'Nothing to rebuild: no turns were ingested from this file. Delete it and upload it again.':
+		'没有可供构建的对话，请删除文件后重新上传。',
+	'This ingest has run for over an hour and will not finish. Delete the file and upload it again.':
+		'接入已超过一小时，请删除文件后重新上传。',
+	'The graph could not be rebuilt.': '图谱重建失败。',
+	'The file could not be uploaded.': '文件上传失败。',
+	'The file could not be deleted.': '文件删除失败。',
+	'No file found for “{name}”': '未找到与“{name}”匹配的文件',
+	'Deleted “{name}”': '已删除“{name}”',
+	'Delete "{name}" and its conversation turns and graph? This cannot be undone.':
+		'确认删除“{name}”及相关对话和图谱吗？删除后无法恢复。',
+	'{count} uploaded. The graph is built in the background.':
+		'已上传 {count} 个文件，正在后台构建图谱。',
+
 	'Unique name used to identify and route this connection. Any ODBC driver works: tables, columns, keys and the SQL dialect are read from the driver itself.':
 		'连接名称必须唯一。需在后端和接入服务安装 ODBC 驱动管理器、pyodbc 和数据库驱动。',
 	'A User or System DSN configured in the ODBC manager (odbc.ini) on the machine running the backend. Give one of DSN, File DSN or driver.':

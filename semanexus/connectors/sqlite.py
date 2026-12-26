@@ -329,7 +329,7 @@ class SQLiteDatabase(SQLDatabase):
             fks = self._conn.execute(
                 f'PRAGMA foreign_key_list("{table_name}")'
             ).fetchall()
-            for _id, seq, ref_table, from_col, ref_col, *_rest in fks:
+            for key_id, seq, ref_table, from_col, ref_col, *_rest in fks:
                 parent = declared.get(_fold_identifier(ref_table))
                 if parent is not None:
                     if ref_col is None:
@@ -348,6 +348,9 @@ class SQLiteDatabase(SQLDatabase):
                         "referenced_schema": "main",
                         "referenced_table": parent or ref_table,
                         "referenced_column": ref_col,
+                        # SQLite names no constraint; the pragma numbers them
+                        # per table, and a composite key's rows share the number.
+                        "constraint_name": f"fk_{key_id}",
                     }
                 )
         return pd.DataFrame(rows)

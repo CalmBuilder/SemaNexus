@@ -23,6 +23,8 @@ SemaNexus 从两个位置读取源数据库连接，一是界面中添加的连�
 
 可根据连接器支持情况限制采集范围，包括模式（schema）允许列表、`table_allow_regex` 和 `table_deny_regex`。这些过滤条件在目录抽取时应用，拒绝规则优先；表名不带限定前缀，匹配区分大小写。
 
+连接 PostgreSQL 时，测试成功后点「下一步」，选择需要接入的模式。例如只勾选 `sales`，本次接入就会跳过 `public` 中的表。留空表示接入所有可用的业务模式。系统对象和扩展拥有的对象会被排除。模式选择只限制采集范围，请用数据库权限控制访问。
+
 凭据的保存位置取决于是否配置 Vault。
 
 - **未配置 Vault。**完整连接对象（包括密码）序列化为 JSON，以未加密形式保存在 Postgres 的目录记录中。
@@ -30,7 +32,7 @@ SemaNexus 从两个位置读取源数据库连接，一是界面中添加的连�
 
 ### `CONNECTION_STRINGS`
 
-`CONNECTION_STRINGS` 是部署时提供的连接 URL 列表，用逗号或换行分隔。Docker Compose 使用 `.env`；Helm 可使用 `--set connectionStrings=...`。该变量不携带界面连接对象中的通用模式和表过滤字段；部分连接器支持在 URL 中指定范围，例如 BigQuery 的 `schema` 和 `dataset` 参数。调用 `GET /api/connections/source` 可查看该变量是否已设置。
+`CONNECTION_STRINGS` 是部署时提供的连接 URL 列表，用逗号或换行分隔。Docker Compose 使用 `.env`；Helm 可使用 `--set connectionStrings=...`。该变量不携带界面连接对象中的通用模式和表过滤字段；部分连接器支持在 URL 中指定范围，例如 PostgreSQL 的 `?schemas=sales,finance` 和 BigQuery 的 `schema` 和 `dataset` 参数。调用 `GET /api/connections/source` 可查看该变量是否已设置。
 
 URL 的协议决定使用的连接器。
 
@@ -151,7 +153,9 @@ Where the credentials live depends on whether Vault is configured:
 
 A comma- or newline-separated list of connection URLs supplied at deploy time
 (`.env` for Docker Compose, `--set connectionStrings=...` for Helm). It carries
-no schema or table filters. `GET /api/connections/source` reports whether it is set.
+no table filters. Some connectors honor a schema scope in the URL during
+ingestion: PostgreSQL with `?schemas=schema1,schema2`, and Snowflake, Trino and
+BigQuery with `?schema=...`. `GET /api/connections/source` reports whether it is set.
 
 The URL scheme selects the connector:
 

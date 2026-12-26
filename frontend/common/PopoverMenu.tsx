@@ -27,6 +27,8 @@ export type PopoverMenuItem = {
 	onClick: () => void;
 	danger?: boolean;
 	disabled?: boolean;
+	/** Why a disabled item is disabled, shown as its tooltip. */
+	disabledReason?: string;
 };
 
 type PopoverMenuProps = {
@@ -64,6 +66,7 @@ export const PopoverMenu = ({ items, trigger, header, className = '' }: PopoverM
 						type="button"
 						className={itemClassName(item.danger === true, item.disabled === true)}
 						disabled={item.disabled}
+						title={item.disabled ? item.disabledReason : undefined}
 						key={item.label}
 						onClick={() => {
 							close();

@@ -844,8 +844,9 @@ def test_get_pks_and_fks_shapes(driver: FakeDriver) -> None:
                     "referenced_schema",
                     "referenced_table",
                     "referenced_column",
+                    "constraint_name",
                 ],
-                [("dbo", "lines", "order_id", "dbo", "orders", "id")],
+                [("dbo", "lines", "order_id", "dbo", "orders", "id", "fk_lines")],
             ),
         }
     )
@@ -863,6 +864,7 @@ def test_get_pks_and_fks_shapes(driver: FakeDriver) -> None:
         }
     ]
     assert fks.iloc[0]["referenced_table"] == "orders"
+    assert fks.iloc[0]["constraint_name"] == "fk_lines"
     assert list(fks.columns) == [
         "table_schema",
         "table_name",
@@ -870,6 +872,7 @@ def test_get_pks_and_fks_shapes(driver: FakeDriver) -> None:
         "referenced_schema",
         "referenced_table",
         "referenced_column",
+        "constraint_name",
     ]
 
 
@@ -895,7 +898,7 @@ def test_pks_and_fks_are_empty_frames_where_unsupported(
         "column_name",
         "ordinal_position",
     ]
-    assert fks.empty and len(fks.columns) == 6
+    assert fks.empty and len(fks.columns) == 7
 
 
 @pytest.mark.parametrize(
