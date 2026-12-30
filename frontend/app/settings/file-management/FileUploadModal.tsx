@@ -7,6 +7,7 @@ import { MAX_FILES, TranscriptGuide } from './TranscriptGuide';
 import { useI18n } from '@/i18n';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Button } from '@/common/Button';
+import { InfoHint } from '@/common/InfoHint';
 import { Icon, IconName } from '@/common/icons';
 import { Modal } from '@/common/modal';
 import { Spinner } from '@/common/Spinner';
@@ -16,12 +17,6 @@ import { TextVariant } from '@/enums/text';
 
 const NOTICE_MS = 4000;
 const DUPLICATE_MESSAGE = 'File already added';
-const failedMessage = (count: number): string =>
-	`${count} File upload failed. Make sure file type is in the correct format.`;
-const uploadFailedMessage = (failed: number, total: number): string =>
-	failed < total
-		? `${failed} of ${total} files could not be uploaded due to a problem. Please try again.`
-		: `The ${total === 1 ? 'file' : 'files'} could not be uploaded due to a problem. Please try again.`;
 const SUPPORTED_EXTENSIONS = ['json'];
 const ACCEPT = SUPPORTED_EXTENSIONS.map((extension) => `.${extension}`).join(',');
 
@@ -87,6 +82,23 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 		item.status === 'pending' || (item.status === 'error' && !item.conflict);
 	const hasPending = files.some(isUploadable);
 
+	// Failed files are summarised in the footer; why each failed is in the "i" tooltip.
+	const failedFiles = files.filter((item) => item.status === 'error');
+	const failureDetails = failedFiles.flatMap((item) =>
+		item.message != null
+			? [failedFiles.length > 1 ? `${item.file.name}: ${item.message}` : item.message]
+			: [],
+	);
+	const footerMessage =
+		notice ??
+		(failedFiles.length > 0
+			? t('{failed} of {total} files failed to upload. Please try again.', {
+					failed: failedFiles.length,
+					total: files.length,
+				})
+			: null);
+	const footerDetails = notice == null ? failureDetails : [];
+
 	const reset = () => {
 		setFiles([]);
 		setNotice(null);
@@ -120,9 +132,12 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 		const rejected = incoming.length - supported.length + (fresh.length - accepted.length);
 		const problem =
 			supported.length > fresh.length
-				? DUPLICATE_MESSAGE
+				? t(DUPLICATE_MESSAGE)
 				: rejected > 0
-					? failedMessage(rejected)
+					? t(
+							'{count} files could not be added. Check the file format and upload limit.',
+							{ count: rejected },
+						)
 					: null;
 		setNotice(problem);
 		setFiles((held) => [
@@ -193,7 +208,6 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 		if (failed > 0) {
 			// Keep the popup open so the files that failed can be seen and retried;
 			// the problem is told here only, never repeated as a toast.
-			setNotice(uploadFailedMessage(failed, queue.length));
 			return;
 		}
 		// Everything went through: the files are listed behind, so the popup is
@@ -322,11 +336,6 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 											</Button>
 										</div>
 									</div>
-									{item.status === 'error' && item.message != null && (
-										<p className="pl-7 text-xs text-error-text">
-											{item.message}
-										</p>
-									)}
 								</li>
 							))}
 						</ul>
@@ -343,14 +352,15 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 			</div>
 
 			<div className="flex items-center justify-between gap-4 border-t border-divider px-4 py-3">
-				{notice != null ? (
+				{footerMessage != null ? (
 					<div role="alert" className="flex min-w-0 items-center gap-1">
 						<Icon
 							name={IconName.StatusError}
 							className="h-6 w-6 shrink-0"
 							aria-hidden
 						/>
-						<Text variant={TextVariant.Body} text={notice} />
+						<Text variant={TextVariant.Body} text={footerMessage} />
+						{footerDetails.length > 0 && <InfoHint hint={footerDetails} />}
 					</div>
 				) : (
 					<span />
@@ -369,11 +379,7 @@ export const FileUploadModal = ({ open, onClose, onUpload, onResult }: FileUploa
 							void handleUpload();
 						}}
 					>
-						{uploading ? (
-							<Spinner aria-label={t('Uploading')} />
-						) : (
-							<Icon name={IconName.Upload} className="h-6 w-6" />
-						)}
+						<Icon name={IconName.Upload} className="h-6 w-6" />
 						{t('Upload')}
 					</Button>
 				</div>

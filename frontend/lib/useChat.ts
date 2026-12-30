@@ -107,7 +107,13 @@ export const useChat = () => {
 	const appendAssistantMessage = useCallback(
 		(
 			content: string,
-			extras?: { sql?: string; sqlResponse?: string; thoughts?: string; isError?: boolean },
+			extras?: {
+				sql?: string;
+				sqlResponse?: string;
+				thoughts?: string;
+				isError?: boolean;
+				failed?: boolean;
+			},
 		) => {
 			const assistantMsg: ChatMessage = {
 				id: uid(),
@@ -117,6 +123,7 @@ export const useChat = () => {
 				sql: extras?.sql,
 				sqlResponse: extras?.sqlResponse,
 				thoughts: extras?.thoughts,
+				failed: extras?.failed,
 				timestamp: Date.now(),
 			};
 			setMessages((prev) => [...prev, assistantMsg]);
@@ -331,6 +338,7 @@ export const useChat = () => {
 					appendAssistantMessage(message, {
 						sql: liveSqlRef.current ?? undefined,
 						isError: true,
+						failed: true,
 					});
 					updateLiveSql(null);
 					setSteps((prev) => prev.map((s) => ({ ...s, status: 'completed' as const })));
@@ -501,6 +509,7 @@ export const useChat = () => {
 						appendAssistantMessage(message, {
 							sql: liveSqlRef.current ?? undefined,
 							isError: true,
+							failed: true,
 						});
 						updateLiveSql(null);
 						settle(true);

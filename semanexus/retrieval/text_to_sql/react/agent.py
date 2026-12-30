@@ -20,6 +20,10 @@ from typing import Any, Dict
 from langchain_core.messages import AIMessage
 
 from semanexus.dal.sql_attribute_reviews import incompatible_reviewed_sql
+from semanexus.infra.feature_flags import (
+    SLACK_CONVERSATION_ENABLED_KEY,
+    is_flag_enabled,
+)
 from semanexus.retrieval.text_to_sql.base import BaseAgent, record_thought
 from semanexus.retrieval.text_to_sql.models import (
     SQLGenerationModel,
@@ -127,6 +131,8 @@ class ReactSQLAgent(BaseAgent):
                 "target_db_chosen", bool(path_state.get("target_db"))
             ),
             memory_owner=state.get("memory_owner"),
+            slack_memory=sources["conversation"]
+            and is_flag_enabled(SLACK_CONVERSATION_ENABLED_KEY),
             calculation_answers=sources["calculation"],
             information_answers=sources["information"],
             conversation_answers=sources["conversation"],

@@ -8,7 +8,8 @@
 LLM chart recommendations for SQL results (client renders ResultChart specs)."""
 
 from semanexus.retrieval.text_to_sql.visualization.analyze import (
+    Visualization,
     analyze_and_visualize,
 )
 
-__all__ = ["analyze_and_visualize"]
+__all__ = ["Visualization", "analyze_and_visualize"]

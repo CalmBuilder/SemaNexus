@@ -33,6 +33,7 @@ const applicationStatements = {
 	featureFlag: ['read', 'manage'],
 	modelInterchange: ['export', 'import'],
 	conversationUpload: ['read', 'manage'],
+	slackConnection: ['read', 'manage'],
 	apiToken: ['manage'],
 } as const satisfies Record<string, readonly string[]>;
 

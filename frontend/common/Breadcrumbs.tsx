@@ -47,7 +47,7 @@ type BreadcrumbsProps = {
 	items: BreadcrumbItem[];
 };
 
-const CRUMB_MAX_WIDTH = 'max-w-64';
+const CRUMB_MAX_WIDTH = 'max-w-none';
 
 const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
 	chat: IconName.ChatBubble,

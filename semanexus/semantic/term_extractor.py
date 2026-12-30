@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import unicodedata
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.deterministic import _is_word_char, to_term_name
 from semanexus.semantic.domain import DomainSummary
 from semanexus.semantic.language import (
@@ -24,6 +26,7 @@ from semanexus.semantic.language import (
     localized_prompt,
     valid_generated_text,
 )
+from semanexus.semantic.supplement_notes import notes_block
 from semanexus.utils.llm_invoke import (
     get_llm_client,
     invoke_with_structured_output,
@@ -31,6 +34,7 @@ from semanexus.utils.llm_invoke import (
 from semanexus.semantic.models import (
     ColumnAttributeSpec,
     ColumnDisplayNamesResult,
+    RawColumnAssignments,
     RawTableTermsResult,
     RawTermProposal,
     TableTermsResult,
@@ -44,7 +48,6 @@ logger = logging.getLogger(__name__)
 _INVALID = {"unnamed", "unknown", "none", ""}
 _COLUMN_BATCH_SIZE = 20
 # Reasoning models may use part of this budget before producing structured JSON.
-_STRUCTURED_MAX_TOKENS = 8192
 
 
 def _table_reference(table: dict[str, Any]) -> str:
@@ -52,6 +55,34 @@ def _table_reference(table: dict[str, Any]) -> str:
     schema = table.get("schema_name")
     qualified = f"{schema}.{name}" if schema else name
     return f"{qualified} (id={table['id']})" if table.get("id") else qualified
+
+
+def _env_int(name: str, default: int, *, low: int, high: int) -> int:
+    """Whole-number setting from the environment, *default* when unset or invalid."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("%s=%r is not a whole number; using %d", name, raw, default)
+        return default
+    if not low <= value <= high:
+        logger.warning(
+            "%s=%d is outside %d-%d; using %d", name, value, low, high, default
+        )
+        return default
+    return value
+
+
+# Candidate columns one Term call sees. The first call proposes the Terms from
+# the first batch; each further batch goes to a follow-up call that assigns its
+# columns to those Terms, so wide tables get labels for every column rather
+# than only the first batch.
+TERM_COLUMN_BATCH_SIZE = _env_int("TERM_COLUMN_BATCH_SIZE", 40, low=5, high=200)
+# Output cap for the Term, follow-up and synonym calls. A reasoning model spends
+# part of it thinking, so wide tables can need more than the default.
+TERM_MAX_TOKENS = _env_int("TERM_MAX_TOKENS", 4096, low=1024, high=65536)
 
 
 def _is_display_label(label: str) -> bool:
@@ -116,6 +147,22 @@ _SYSTEM_ZH = """\
 业务定义只陈述输入能支持的内容。术语 description 和 table_description 都要遵守此要求。例如资料只写「每行代表一笔订单」时，术语定义可写「每条记录对应一笔订单」，不要补写发起人、采购、付款或履约过程。"""
 
 
+_CONTINUE_SYSTEM = """\
+The business Terms of a relational table have already been proposed. Assign \
+further candidate columns of the same table to those Terms with user-friendly \
+display labels.
+
+Rules:
+1. Use only the Term names listed, written exactly as listed. If unsure, use the \
+first Term.
+2. Assign EVERY candidate column to exactly one Term. For each assignment return \
+source_column exactly as given and a display_name — a user-friendly ColumnAttribute \
+label with spaces between words (e.g. Order Date, Total Amount).
+3. If the table name contains a word that indicates it is a variant of another table \
+(e.g. ARC, ARCHIVE, HIST, HISTORY, STAGING, DELETED, TEMP), prefix every display_name \
+with a qualifying word derived from that suffix."""
+
+
 def _normalize_label(name: str, *, fallback: str) -> str:
     cleaned = unicodedata.normalize("NFC", name.strip())
     if "-" in cleaned and cleaned.isupper() and cleaned.replace("-", "").isalnum():
@@ -137,6 +184,21 @@ def _generated_label(label: str) -> str:
 def _format_spec_line(spec: ColumnAttributeSpec) -> str:
     desc = f" — {spec.column_description}" if spec.column_description else ""
     return f"  - source_column={spec.source_column} ({spec.datatype}){desc}"
+
+
+# Enough of a later column's description to hint at its entity while keeping
+# the Term call of a 200-column table small.
+_SHORT_DESCRIPTION_CHARS = 60
+
+
+def _short_spec_line(spec: ColumnAttributeSpec) -> str:
+    line = f"  - {spec.source_column} ({spec.datatype})"
+    description = " ".join((spec.column_description or "").split())
+    if not description:
+        return line
+    if len(description) > _SHORT_DESCRIPTION_CHARS:
+        description = description[: _SHORT_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return f"{line} — {description}"
 
 
 def apply_display_names_to_specs(
@@ -336,7 +398,7 @@ def generate_column_display_names(
                 break
             evidence = "\n".join(_format_spec_line(spec) for spec in pending.values())
             result = invoke_with_structured_output(
-                get_llm_client(temperature=0.0, max_tokens=_STRUCTURED_MAX_TOKENS),
+                get_llm_client(temperature=0.0, max_tokens=TERM_MAX_TOKENS),
                 [
                     SystemMessage(content=system),
                     HumanMessage(
@@ -362,6 +424,7 @@ def _complete_assignments(
     specs: list[ColumnAttributeSpec],
     *,
     wide: bool,
+    retry_missing: bool = False,
 ) -> list[str]:
     """Complete labels in bounded batches after the table-level Term decision."""
     by_column = {spec.source_column: spec for spec in specs}
@@ -391,7 +454,7 @@ def _complete_assignments(
             if not _generated_label(value)
         ]
         generated = generate_column_display_names(
-            table_name, term.name, pending, attempts=2 if wide else 1
+            table_name, term.name, pending, attempts=2 if wide or retry_missing else 1
         )
         missing.extend(
             spec.source_column
@@ -415,7 +478,11 @@ def _complete_assignments(
 
 
 def _proposal_errors(
-    result: RawTableTermsResult, specs: list[ColumnAttributeSpec], *, wide: bool
+    result: RawTableTermsResult,
+    specs: list[ColumnAttributeSpec],
+    *,
+    wide: bool,
+    pending: bool = False,
 ) -> list[str]:
     """Reject ambiguous groups instead of silently moving columns to another Term."""
     allowed = {spec.source_column for spec in specs}
@@ -443,7 +510,7 @@ def _proposal_errors(
         columns = (
             term.group_columns if wide else [a.source_column for a in term.attributes]
         )
-        if index and not columns:
+        if index and not columns and not pending:
             errors.append(f"secondary term {term.name!r} has no source columns")
         for column in columns:
             if column not in allowed:
@@ -460,7 +527,7 @@ def _proposal_errors(
         for column in other_columns:
             if column not in allowed:
                 errors.append(f"unknown source column {column!r} in term {term.name!r}")
-    if not wide and len(result.terms) > 1:
+    if not wide and not pending and len(result.terms) > 1:
         unassigned = sorted(allowed - owners.keys())
         if unassigned:
             errors.append(
@@ -544,6 +611,127 @@ def _complete_descriptions(
     return failures
 
 
+def _label_remaining_columns(
+    table_result: TableTermsResult,
+    *,
+    table: dict[str, Any],
+    description: str,
+    specs: list[ColumnAttributeSpec],
+    domain_block: str,
+    notes: str = "",
+) -> int:
+    """Label the columns past the first batch with follow-up calls.
+
+    ``_sanitize_result`` has already put every such column on the first Term
+    under its column name. Each follow-up call sees one batch and the proposed
+    Terms; a column it labels moves to the Term it names (the first Term when
+    the name matches none) with the label it gives. Columns are matched by name,
+    so their order does not matter. A column keeps its column name when its
+    batch's call fails, when the call leaves it out or gives it no usable label,
+    or when the pass is cancelled before its batch; it is listed in
+    ``unlabelled_columns`` and the other assignments stand. Returns how many
+    columns were labelled.
+    """
+    terms_by_name = {term.name: term for term in table_result.terms}
+    owner = {
+        attr.source_column: term
+        for term in table_result.terms
+        for attr in term.attributes
+    }
+    term_lines = "\n".join(
+        f"  - {term.name}" + (f" — {term.description}" if term.description else "")
+        for term in table_result.terms
+    )
+    labelled = 0
+    failed_batches = 0
+    cancelled = False
+    for start in range(0, len(specs), TERM_COLUMN_BATCH_SIZE):
+        batch = specs[start : start + TERM_COLUMN_BATCH_SIZE]
+        # A stop request ends the follow-ups here rather than after the last
+        # one, so a wide table holds a reset no longer than the first call did.
+        if cancelled or is_cancelled():
+            cancelled = True
+            table_result.unlabelled_columns.extend(s.source_column for s in batch)
+            continue
+        done: set[str] = set()
+        pending = batch
+        # The call itself already retries on errors; a reply that parses but
+        # skips columns or labels them "unknown" is asked once more for those.
+        for attempt in range(2):
+            prompt = (
+                f"Table: {table['name']}\n"
+                f"Description: {description}\n"
+                f"Terms:\n{term_lines}\n"
+                f"Candidate columns (assign each to exactly one Term above with a "
+                f"display_name):\n"
+                + "\n".join(_format_spec_line(spec) for spec in pending)
+                + f"\n{domain_block}{notes}"
+            )
+            result = invoke_with_structured_output(
+                get_llm_client(temperature=0.0, max_tokens=TERM_MAX_TOKENS),
+                [
+                    SystemMessage(
+                        content=localized_prompt(
+                            _CONTINUE_SYSTEM,
+                            "为本批每个候选列指定一个已有术语和简体中文业务显示名。term 和 source_column 逐字返回，归属不明时采用首个术语。变体表名中的历史、归档等限定词应在显示名中体现。保留已有单位，不猜测业务含义。",
+                        )
+                    ),
+                    HumanMessage(content=prompt),
+                ],
+                RawColumnAssignments,
+            )
+            if result is None:
+                failed_batches += attempt == 0
+                break
+            by_column = {spec.source_column: spec for spec in pending}
+            for raw in result.assignments:
+                column = _column_reference(raw.source_column.strip(), set(by_column))
+                current = owner.get(column)
+                if column not in by_column or column in done or current is None:
+                    continue
+                # A label the model left unusable ("unknown", empty) is no label:
+                # the column keeps its name and Term and is reported as unlabelled.
+                label = _generated_label(raw.display_name)
+                if not label:
+                    continue
+                done.add(column)
+                target = terms_by_name.get(
+                    _normalize_label(raw.term, fallback=""), table_result.terms[0]
+                )
+                attr = next(a for a in current.attributes if a.source_column == column)
+                attr.display_name = label
+                if target is not current:
+                    current.attributes.remove(attr)
+                    target.attributes.append(attr)
+                    owner[column] = target
+                labelled += 1
+            pending = [s for s in pending if s.source_column not in done]
+            if not pending or is_cancelled():
+                break
+        table_result.unlabelled_columns.extend(
+            s.source_column for s in batch if s.source_column not in done
+        )
+    if table_result.unlabelled_columns:
+        logger.warning(
+            "Term extraction for table %s: %d column(s) past the first %d keep "
+            "their column names (%d of %d follow-up call(s) failed%s)",
+            table["name"],
+            len(table_result.unlabelled_columns),
+            TERM_COLUMN_BATCH_SIZE,
+            failed_batches,
+            -(-len(specs) // TERM_COLUMN_BATCH_SIZE),
+            ", the rest stopped by cancellation" if cancelled else "",
+        )
+    logger.info(
+        "Term extraction for table %s: labelled %d of %d column(s) past the first %d",
+        table["name"],
+        labelled,
+        len(specs),
+        TERM_COLUMN_BATCH_SIZE,
+    )
+    return labelled
+
+
 def extract_term(
     table: dict[str, Any],
     ctx: dict[str, Any],
@@ -558,47 +746,59 @@ def extract_term(
 
     description = table.get("description") or ""
 
-    wide = len(specs) > _COLUMN_BATCH_SIZE
-    spec_lines = "\n".join(_format_spec_line(spec)[:320] for spec in specs)
+    spec_lines = "\n".join(
+        _format_spec_line(spec) for spec in specs[:TERM_COLUMN_BATCH_SIZE]
+    )
     domain_block = ""
     if domain_summary:
         domain_block = (
             f"\nDomains: {', '.join(domain_summary.domains[:8])}\n"
             f"Core entities: {', '.join(domain_summary.core_entities[:12])}\n"
         )
+    remaining = specs[TERM_COLUMN_BATCH_SIZE:]
+    # Terms are chosen once, here, so this call must see what the later
+    # columns are even though only the first batch is labelled in it.
+    later_block = ""
+    if remaining:
+        later_block = (
+            "\nFurther columns of this table, labelled in a later step. Consider "
+            "them when choosing the Terms; you need not assign them here:\n"
+            + "\n".join(_short_spec_line(s) for s in remaining)
+            + "\n"
+        )
+    notes = notes_block(ctx.get("notes", []))
     prompt = (
         f"Table: {table['name']}\n"
         f"Description: {description}\n"
         f"Candidate columns:\n"
         f"{spec_lines}\n"
+        f"{later_block}"
         f"{domain_block}"
         + localized_prompt(
             "\nUse the table and column evidence above for every claim in both descriptions.",
             "\n术语描述和表描述的每项业务事实，都应能在上面的表说明或字段中找到依据。",
         )
+        + notes
     )
     system = localized_prompt(_SYSTEM, _SYSTEM_ZH)
-    if wide:
-        system += localized_prompt(
-            "\nFor this wide table do the table-level task only. Return no attributes. "
-            "Put exact column names for secondary Terms in group_columns. The first Term owns every other column.",
-            "\n宽表只做表级判断，attributes 留空。只有第二个术语时，在 group_columns 写该术语的物理列名，"
-            "其他列全部归首个术语。字段显示名会在后续按批生成。",
-        )
-    else:
-        system += localized_prompt(
-            "\nThis table is not wide. Set group_columns to [] for every Term and "
-            "assign physical columns only in attributes.",
-            "\n本表是普通表。每个术语的 group_columns 必须是空数组 []。"
-            "只在 attributes 中填写输入给出的物理列名。",
-        )
+    system += localized_prompt(
+        "\nSet group_columns to []. Label only the candidate columns in attributes. Consider the later columns when deciding which terms are needed.",
+        "\ngroup_columns 返回空数组。结合所有字段确定术语，只为本批候选列填写 attributes，后续列将另行分配。",
+    )
     messages = [SystemMessage(content=system), HumanMessage(content=prompt)]
-    client = get_llm_client(temperature=0.0, max_tokens=_STRUCTURED_MAX_TOKENS)
+    client = get_llm_client(temperature=0.0, max_tokens=TERM_MAX_TOKENS)
     result = invoke_with_structured_output(client, messages, RawTableTermsResult)
     if result:
         _normalize_term_column_references(result, specs)
     errors = (
-        _proposal_errors(result, specs, wide=wide) if result and result.terms else []
+        _proposal_errors(
+            result,
+            specs,
+            wide=any(term.group_columns for term in result.terms),
+            pending=bool(remaining),
+        )
+        if result and result.terms
+        else []
     )
     if not result or not result.terms or errors:
         if errors:
@@ -627,7 +827,12 @@ def extract_term(
         return _fallback_result(table, specs, "the model returned no structured result")
     if not result.terms:
         return _fallback_result(table, specs, "no proposed Term survived validation")
-    errors = _proposal_errors(result, specs, wide=wide)
+    errors = _proposal_errors(
+        result,
+        specs,
+        wide=any(term.group_columns for term in result.terms),
+        pending=bool(remaining),
+    )
     if errors:
         raise ValueError(
             f"Term grouping for table {_table_reference(table)!r} remains invalid: {'; '.join(errors)}"
@@ -639,10 +844,40 @@ def extract_term(
         prompt=prompt,
         generate_table_description=generate_table_description,
     )
-    missing_columns = _complete_assignments(table["name"], result, specs, wide=wide)
+    # Repair the first batch without taking ownership of later columns.
+    labelled = {
+        attr.source_column
+        for term in result.terms
+        for attr in term.attributes
+        if _generated_label(attr.display_name)
+    }
+    first = specs[:TERM_COLUMN_BATCH_SIZE]
+    later = [spec for spec in remaining if spec.source_column in labelled]
+    missing_columns = _complete_assignments(
+        table["name"], result, first + later, wide=False, retry_missing=bool(remaining)
+    )
     failures.extend(f"column[{name}].display_name" for name in missing_columns)
-    sanitized = _sanitize_result(result, table=table, specs=specs)
+    table_result = _sanitize_result(result, table=table, specs=specs)
+    remaining = [spec for spec in remaining if spec.source_column not in labelled]
+    if remaining and not table_result.fallback_reason:
+        _label_remaining_columns(
+            table_result,
+            table=table,
+            description=description,
+            specs=remaining,
+            domain_block=domain_block,
+            notes=notes,
+        )
+        # A Term proposed for later columns whose follow-up then failed holds
+        # nothing; those columns are still on the first Term.
+        table_result.terms = [
+            term
+            for i, term in enumerate(table_result.terms)
+            if i == 0 or term.attributes
+        ]
+        apply_display_names_to_specs(table_result, specs)
+
     if failures:
-        sanitized.fallback_reason = f"Table {_table_reference(table)}: incomplete generated fields: {', '.join(failures)}"
-        logger.warning("%s", sanitized.fallback_reason)
-    return sanitized
+        table_result.fallback_reason = f"Table {_table_reference(table)}: incomplete generated fields: {', '.join(failures)}"
+        logger.warning("%s", table_result.fallback_reason)
+    return table_result

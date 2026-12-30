@@ -63,6 +63,15 @@ jobs:
           bash -n app.sh
           ./app.sh --help
           cp .env.example .env
+          if docker compose -f docker-compose.yml config --quiet 2>/dev/null; then
+            echo "Compose accepted empty credentials"
+            exit 1
+          fi
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export PGADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export SEMANEXUS_ADMIN_EMAIL=admin@example.org
+          export SEMANEXUS_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export AUTH_SECRET="$(openssl rand -hex 32)"
           docker compose -f docker-compose.yml -f docker-compose.app.yml config --quiet
 
   build_image:

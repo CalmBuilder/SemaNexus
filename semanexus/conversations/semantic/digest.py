@@ -37,6 +37,7 @@ from sqlalchemy import and_, delete, insert, select
 from semanexus.conversations.embedding_rows import parse_anchor
 from semanexus.conversations.store import (
     EVERYONE,
+    Memory,
     Owner,
     fetch_turns,
     in_memory,
@@ -529,7 +530,7 @@ def _store(
     return True
 
 
-def fetch_digests(database_name: str | None, *, owner: Owner) -> list[Digest]:
+def fetch_digests(database_name: Memory, *, owner: Owner) -> list[Digest]:
     """*owner*'s notes in *database_name*, level by level, each in transcript order.
 
     A note is written from one transcript, so it is that transcript's owner's.
@@ -719,7 +720,7 @@ def _out_of_range(digests: Sequence[Digest], start: str, end: str) -> str:
 
 
 def digest_listing(
-    database_name: str | None,
+    database_name: Memory,
     limit: int,
     *,
     owner: Owner,

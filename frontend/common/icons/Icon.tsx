@@ -1,3 +1,9 @@
+import HistorySvg from './svg/history.svg';
+import CheckCircleSvg from './svg/check-circle.svg';
+import PdfSvg from './svg/pdf.svg';
+import ArrowRightFullSvg from './svg/arrow-right-full.svg';
+import SidePanelSvg from './svg/side-panel.svg';
+import SidePanelOffSvg from './svg/side-panel-off.svg';
 import OdbcSvg from './svg/odbc.svg';
 import LocalUndoSvg from './svg/undo.svg';
 import LocalRedoSvg from './svg/redo.svg';
@@ -100,6 +106,12 @@ import SystemAnalysisSvg from './svg/system-analysis.svg';
 import SystemQuerySvg from './svg/system-query.svg';
 
 export enum IconName {
+	SidePanelOff = 'side-panel-off',
+	SidePanel = 'side-panel',
+	ArrowRightFull = 'arrow-right-full',
+	Pdf = 'pdf',
+	CheckCircle = 'check-circle',
+	History = 'history',
 	Odbc = 'odbc',
 	Undo = 'local-undo',
 	StatusSuccess = 'local-statussuccess',
@@ -255,6 +267,12 @@ const radioIcon = (checked: boolean, disabled: boolean): FC<SVGProps<SVGSVGEleme
 	};
 
 const icons: Record<IconName, FC<SVGProps<SVGSVGElement>>> = {
+	[IconName.SidePanelOff]: SidePanelOffSvg,
+	[IconName.SidePanel]: SidePanelSvg,
+	[IconName.ArrowRightFull]: ArrowRightFullSvg,
+	[IconName.Pdf]: PdfSvg,
+	[IconName.CheckCircle]: CheckCircleSvg,
+	[IconName.History]: HistorySvg,
 	[IconName.Odbc]: OdbcSvg,
 	[IconName.Undo]: LocalUndoSvg,
 	[IconName.StatusSuccess]: CheckSvg,

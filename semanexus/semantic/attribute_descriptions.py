@@ -34,6 +34,7 @@ from semanexus.semantic.cancellation import is_cancelled
 from semanexus.semantic.date_format import is_date_type
 from semanexus.semantic.deterministic import describe_columns, repetition_note
 from semanexus.semantic.language import localized_prompt
+from semanexus.semantic.value_notes import EVIDENCE_RULES, prompt_note
 from semanexus.utils.sample_values import (
     parse_sample_values,
     stringify_sample_values,
@@ -49,14 +50,15 @@ _MAX_FINITE_VALUES = 25
 _MAX_SAMPLE_CHARS = _MAX_SAMPLES * _MAX_SAMPLE_LEN
 _MAX_REFERRERS = 5
 
-_SYSTEM = """\
+_SYSTEM = (
+    """\
 You are writing the business glossary of a semantic layer. For every column \
 you are given, write ONE sentence of at most 30 words saying what the \
 attribute means in business terms.
 
 Use all the evidence given: the Term and table the attribute belongs to, the \
-column's own description, its data type, sample values and value format, \
-the columns it references or that reference it, and the table family.
+column's own description, its data type, sample values, value format and \
+notes, the columns it references or that reference it, and the table family.
 
 Rules:
 - Write a new sentence; never copy the column, table or Term description.
@@ -67,7 +69,11 @@ placed the order"), not as a table and column name.
 business event that happened that day. An amount does not imply a currency,
 a default unit or any financial reporting purpose.
 - Never infer uniqueness from an identifier name or a subset of a composite key.
+"""
+    + EVIDENCE_RULES
+    + """
 - Return exactly one entry per column, using the physical column name."""
+)
 
 _SYSTEM_ZH = """\
 为业务词汇表里的每个列属性写一句简体中文描述。结合术语、所属表、物理列描述、\
@@ -77,7 +83,7 @@ _SYSTEM_ZH = """\
 「订单日期」若未说明事件，只写「该笔订单记录的日期」，不推测客户提交或创建时间。\
 分类编码只说明它记录的类别，不推断分类业务或用途。\
 不要从编号、样例或复合键中的单列推断唯一性。每条描述至少包含三个汉字，用完整短句，不能只给字段译名。\
-每列恰好返回一条，结构化输出中的物理列名原样返回。"""
+如有引用，说明被引用对象在本行所起的作用。样例中的代码对应和疑似缺失标记只作线索，不能据此断定完整映射或缺失含义。每列恰好返回一条，结构化输出中的物理列名原样返回。"""
 
 
 def describe_column_attributes(database_name: str) -> int:
@@ -262,6 +268,8 @@ def _column_line(
             facts.append(f"samples: {', '.join(samples)}")
     if row.get("format"):
         facts.append(f"format: {row['format']}")
+    if row.get("value_notes"):
+        facts.append(f"notes: {prompt_note(row['value_notes'])}")
     if references:
         facts.append(f"references: {', '.join(sorted(references))}")
     if referrers:

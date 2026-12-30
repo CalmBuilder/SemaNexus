@@ -14,17 +14,26 @@
 
 'use client';
 
-import { type FC, type MouseEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react';
-import { useI18n } from '@/i18n';
-import { CHART_WIDTH, chartHeight, plotBox } from './geometry';
+import {
+	type FC,
+	type MouseEvent,
+	type ReactNode,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
+import { CHART_WIDTH, PAD, PAD_B_HORIZONTAL, chartHeight, plotBox } from './geometry';
 import { seriesColor } from './palette';
 import { toNumber } from './parse';
 import { computeDomain, formatValue } from './scale';
 import { RENDERERS, type Mark } from './renderers';
-import { ChartToolbar } from './ChartToolbar';
+import { formatCategories } from './renderers/axis';
+import { ChartToolbar, CsvButton, PdfButton } from './ChartToolbar';
 import { ChartDataTable } from './ChartDataTable';
 import { KpiTiles } from './ChartKpi';
-import type { Truncation } from './normalize';
+import { useI18n } from '@/i18n';
 import type { ChartSpec, ChartType } from './types';
 
 /**
@@ -54,39 +63,87 @@ interface Tooltip {
 	y: number;
 }
 
-export const ResultChart: FC<{ spec: ChartSpec; truncation?: Truncation | null }> = ({
-	spec,
-	truncation = null,
-}) => {
+export const ResultChart: FC<{ spec: ChartSpec }> = ({ spec }) => {
 	const { t } = useI18n();
-	const chartLabel = t('{type}: {title}', {
-		type: t(CHART_TYPE_LABEL[spec.type]),
-		title: spec.title,
-	});
+	// The drawing is as wide as its card, so it fills the widget without magnifying text or bars.
+	const wrapRef = useRef<HTMLDivElement>(null);
+	const [width, setWidth] = useState(CHART_WIDTH);
+	useEffect(() => {
+		const el = wrapRef.current;
+		if (!el) return;
+		// The card's content box (its padding and border excluded) is what the drawing fills.
+		const measure = () => {
+			const style = getComputedStyle(el);
+			const inner =
+				el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+			if (inner >= 280) setWidth(Math.round(inner));
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+
 	const layout = useMemo(() => {
 		const fmt = spec.y?.format ?? 'number';
 		const colors = spec.series.map((s, i) => seriesColor(s.color, i));
 		const values = spec.series.flatMap((s) =>
 			spec.data.map((row) => toNumber(row[s.key])).filter((v): v is number => v != null),
 		);
-		const { min, max } = computeDomain(values, fmt === 'percent');
+		const { min, max } = computeDomain(
+			values,
+			fmt === 'percent',
+			spec.type === 'line' || spec.type === 'area',
+		);
 		const height = chartHeight(spec);
 		const horizontal = spec.type === 'hbar' || spec.type === 'delta';
+		const rawCategories = spec.data.map((row) => String(row[spec.x.key] ?? ''));
 
-		let box = plotBox(height);
+		let box = plotBox(height, PAD.l, PAD.r, PAD.b, width);
+		if (spec.type === 'bar') {
+			// Category names are drawn slanted (-50 degrees) and cut to 16 characters, or 10
+			// when there are more than 6 bars; dates are never cut. Leave the room they hang
+			// down into, so they don't run over the "Show Data" link below the chart.
+			const limit = spec.data.length <= 6 ? 16 : 10;
+			const longest = Math.max(
+				0,
+				...formatCategories(rawCategories, true).map((cat, i) =>
+					cat === rawCategories[i] ? Math.min(limit, cat.length) : cat.length,
+				),
+			);
+			box = plotBox(
+				height,
+				PAD.l,
+				PAD.r,
+				Math.max(PAD.b, Math.round(28 + longest * 4.9)),
+				width,
+			);
+		}
 		if (horizontal) {
 			const firstValues = spec.data
 				.map((row) => toNumber(row[spec.series[0].key]))
 				.filter((v): v is number => v != null);
 			const labelChars = Math.max(0, ...firstValues.map((v) => formatValue(v, fmt).length));
-			box = plotBox(height, 132, Math.min(96, Math.max(40, labelChars * 7 + 16)));
+			// Category names are cut to 22 characters in the middle: leave room for the longest.
+			const longestCat = Math.min(
+				22,
+				Math.max(0, ...formatCategories(rawCategories).map((cat) => cat.length)),
+			);
+			box = plotBox(
+				height,
+				Math.max(132, Math.round(longestCat * 7 + 20)),
+				Math.min(96, Math.max(40, labelChars * 7 + 16)),
+				PAD_B_HORIZONTAL,
+				width,
+			);
 		}
 
 		const marks = RENDERERS[spec.type]({ spec, box, min, max, colors, fmt });
 		return { colors, height, marks };
-	}, [spec]);
+	}, [spec, width]);
 
-	const wrapRef = useRef<HTMLDivElement>(null);
+	// The series under the pointer (a legend entry or a point on its line): the rest fade back.
+	const [activeSeries, setActiveSeries] = useState<number | null>(null);
 	const [tooltip, setTooltip] = useState<Tooltip | null>(null);
 	const [dataOpen, setDataOpen] = useState(false);
 	const dataId = useId();
@@ -100,37 +157,40 @@ export const ResultChart: FC<{ spec: ChartSpec; truncation?: Truncation | null }
 		onMouseLeave: () => setTooltip(null),
 	});
 
+	const actions = (
+		<div className="flex shrink-0 items-center gap-2" data-chart-screen-only>
+			<PdfButton spec={spec} getFigure={() => wrapRef.current} />
+			<CsvButton spec={spec} />
+		</div>
+	);
+
+	const showYLabel =
+		Boolean(spec.y?.label) &&
+		(spec.type === 'bar' || spec.type === 'line' || spec.type === 'area');
 	const showLegend = spec.series.length > 1 && spec.type !== 'delta';
 
 	return (
-		<figure ref={wrapRef} className="result-chart" aria-label={chartLabel}>
-			<ChartToolbar
-				spec={spec}
-				dataOpen={dataOpen}
-				dataId={dataId}
-				onToggleData={() => setDataOpen((open) => !open)}
-			/>
-			{spec.kpis && <KpiTiles kpis={spec.kpis} />}
+		<figure
+			ref={wrapRef}
+			className="result-chart"
+			aria-label={`${t(CHART_TYPE_LABEL[spec.type])}: ${spec.title}`}
+		>
 			<figcaption className="result-chart-head">
-				<span className="result-chart-title">{spec.title}</span>
-				{spec.subtitle && <span className="result-chart-sub">{spec.subtitle}</span>}
-			</figcaption>
-			{showLegend && (
-				<div className="result-chart-legend">
-					{spec.series.map((series, i) => (
-						<span key={i}>
-							<i style={{ background: layout.colors[i] }} />
-							{series.label ?? series.key}
-						</span>
-					))}
+				<div className="result-chart-heading">
+					<span className="result-chart-title">{spec.title}</span>
+					{spec.subtitle && <span className="result-chart-sub">{spec.subtitle}</span>}
 				</div>
-			)}
+				{showYLabel && <span className="result-chart-yunit">({spec.y?.label})</span>}
+				{actions}
+			</figcaption>
+			{spec.kpis && <KpiTiles kpis={spec.kpis} />}
 			<svg
-				viewBox={`0 0 ${CHART_WIDTH} ${layout.height}`}
+				viewBox={`0 0 ${width} ${layout.height}`}
 				preserveAspectRatio="xMidYMid meet"
 				role="img"
-				aria-label={chartLabel}
-				className="result-chart-svg"
+				aria-label={`${t(CHART_TYPE_LABEL[spec.type])}: ${spec.title}`}
+				data-multi={spec.series.length > 2 ? '' : undefined}
+				className="result-chart-svg block w-full max-w-none"
 			>
 				<defs>
 					{layout.marks.map((mark, i) =>
@@ -143,22 +203,38 @@ export const ResultChart: FC<{ spec: ChartSpec; truncation?: Truncation | null }
 								x2="0"
 								y2="1"
 							>
-								<stop offset="0%" stopColor={mark.color} stopOpacity={0.28} />
+								<stop offset="0%" stopColor={mark.color} stopOpacity={0.6} />
 								<stop offset="100%" stopColor={mark.color} stopOpacity={0} />
 							</linearGradient>
 						) : null,
 					)}
 				</defs>
-				{layout.marks.map((mark, i) => renderMark(mark, i, tipHandlers, gradPrefix))}
+				{layout.marks.map((mark, i) =>
+					renderMark(mark, i, tipHandlers, gradPrefix, activeSeries, setActiveSeries),
+				)}
 			</svg>
-			{truncation && (
-				<p className="result-chart-note">
-					{t('Showing top {shown} of {total}', {
-						shown: truncation.shown,
-						total: truncation.total,
-					})}
-				</p>
+			{showLegend && (
+				<div className="result-chart-legend">
+					{spec.series.map((series, i) => (
+						<span
+							key={i}
+							onMouseEnter={() => setActiveSeries(i)}
+							onMouseLeave={() => setActiveSeries(null)}
+							className={`transition-opacity ${
+								activeSeries !== null && activeSeries !== i ? 'opacity-30' : ''
+							}`}
+						>
+							<i style={{ background: layout.colors[i] }} />
+							{series.label ?? series.key}
+						</span>
+					))}
+				</div>
 			)}
+			<ChartToolbar
+				dataOpen={dataOpen}
+				dataId={dataId}
+				onToggleData={() => setDataOpen((open) => !open)}
+			/>
 			{dataOpen && <ChartDataTable spec={spec} id={dataId} />}
 			{tooltip && (
 				<div
@@ -185,7 +261,20 @@ function renderMark(
 		onMouseLeave: () => void;
 	},
 	gradPrefix: string,
+	activeSeries: number | null,
+	setActiveSeries: (series: number | null) => void,
 ): ReactNode {
+	const faded =
+		activeSeries !== null &&
+		'series' in mark &&
+		mark.series !== undefined &&
+		mark.series !== activeSeries
+			? ' opacity-30'
+			: '';
+	const focus = (series?: number) => ({
+		onMouseEnter: () => setActiveSeries(series ?? null),
+		onMouseLeave: () => setActiveSeries(null),
+	});
 	switch (mark.kind) {
 		case 'gridline':
 			return (
@@ -206,9 +295,9 @@ function renderMark(
 					y={mark.y}
 					width={mark.width}
 					height={mark.height}
-					rx={2}
+					rx={0}
 					fill={mark.color}
-					className="result-chart-bar"
+					className={`result-chart-bar transition-opacity${faded}`}
 					{...tipHandlers(mark.tip)}
 				>
 					<title>{mark.tip}</title>
@@ -220,7 +309,7 @@ function renderMark(
 					key={key}
 					d={mark.d}
 					fill={`url(#${gradPrefix}-area-${key})`}
-					className="result-chart-area"
+					className={`result-chart-area transition-opacity${faded}`}
 				/>
 			) : (
 				<path
@@ -231,7 +320,7 @@ function renderMark(
 					strokeWidth={2}
 					strokeLinejoin="round"
 					strokeLinecap="round"
-					className="result-chart-line"
+					className={`result-chart-line transition-opacity${faded}`}
 				/>
 			);
 		case 'dot':
@@ -244,6 +333,7 @@ function renderMark(
 					fill={mark.color}
 					className="result-chart-dot"
 					{...tipHandlers(mark.tip)}
+					{...focus(mark.series)}
 				>
 					<title>{mark.tip}</title>
 				</circle>
@@ -255,6 +345,9 @@ function renderMark(
 					x={mark.x}
 					y={mark.y}
 					textAnchor={mark.anchor}
+					transform={
+						mark.rotate ? `rotate(${mark.rotate} ${mark.x} ${mark.y})` : undefined
+					}
 					className={TEXT_CLASS[mark.variant]}
 				>
 					{mark.text}

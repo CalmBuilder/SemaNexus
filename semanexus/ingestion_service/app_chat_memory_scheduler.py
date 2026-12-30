@@ -46,7 +46,7 @@ from semanexus.dal import conversation_uploads as uploads_dal
 from semanexus.dal.schema import ConversationOrigin, ConversationUploadStatus
 from semanexus.infra.feature_flags import (
     APP_CONVERSATION_ENABLED_KEY,
-    is_flag_enabled,
+    is_memory_source_enabled,
 )
 from semanexus.ingestion_service.scheduler import IntervalScheduler
 from semanexus.server.conversation_uploads import service as uploads_service
@@ -237,7 +237,9 @@ class AppChatMemoryScheduler(IntervalScheduler):
         self._on_remembered = on_remembered
 
     async def _run_once(self) -> None:
-        enabled = await asyncio.to_thread(is_flag_enabled, APP_CONVERSATION_ENABLED_KEY)
+        enabled = await asyncio.to_thread(
+            is_memory_source_enabled, APP_CONVERSATION_ENABLED_KEY
+        )
         result = await asyncio.to_thread(sync_app_chat_memory, remember=enabled)
         if result.remembered and self._on_remembered is not None:
             self._on_remembered()

@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
 	globalSearchCountsFromResponse,
@@ -25,6 +25,9 @@ import {
 	totalGlobalSearchCount,
 } from '@/common/GlobalSearchTabs';
 import { Modal } from '@/common/modal';
+import { RecentSearches } from '@/common/RecentSearches';
+import { queueDiscoverySearch } from '@/lib/queuedDiscoverySearch';
+import { addRecentSearch, useRecentSearches } from '@/lib/recentSearches';
 import { InputsSearch } from '@/common/InputsSearch';
 import {
 	GLOBAL_SEARCH_ALL_TAB,
@@ -35,7 +38,7 @@ import { EmptyStateVariant } from '@/enums/emptyState';
 import { TextMatchOption } from '@/enums/search';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useI18n } from '@/i18n';
-import type { GlobalSearchItem, GlobalSearchRequest } from '@/types/search';
+import type { GlobalSearchItem, GlobalSearchRequest, RecentSearch } from '@/types/search';
 
 // Widened past names on both counts, and not yet a choice on screen: the panel
 // offers no toggles, so these are what every search here runs with — and what
@@ -100,10 +103,14 @@ const GlobalSearchLimitBanner = () => {
 };
 
 type GlobalSearchBodyProps = {
+	afterBanner: boolean;
 	showSkeleton: boolean;
 	items: GlobalSearchItem[];
 	query: string;
 	showEmpty: boolean;
+	showPlaceholder: boolean;
+	recentSearches: readonly RecentSearch[];
+	onSelectRecent: (search: RecentSearch) => void;
 	error: string | null;
 	onRetry: () => void;
 	onNavigate: () => void;
@@ -114,14 +121,21 @@ const GlobalSearchBody = ({
 	items,
 	query,
 	showEmpty,
+	showPlaceholder,
+	recentSearches,
+	onSelectRecent,
 	error,
 	onRetry,
 	onNavigate,
+	afterBanner,
 }: GlobalSearchBodyProps) => {
 	const { t } = useI18n();
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto" aria-busy={showSkeleton}>
-			{showSkeleton ? <GlobalSearchResultsSkeleton /> : null}
+		<div
+			className={`min-h-0 flex-1 overflow-y-auto ${afterBanner ? '[&>ul]:pt-3' : ''}`}
+			aria-busy={showSkeleton}
+		>
+			{showSkeleton ? <GlobalSearchResultsSkeleton className="p-5 pt-0" /> : null}
 			{items.length > 0 ? (
 				<GlobalSearchResults
 					items={items}
@@ -131,7 +145,24 @@ const GlobalSearchBody = ({
 					// the row is here.
 					descriptionSearched={DEFAULT_SEARCH_FILTERS.description}
 					onNavigate={onNavigate}
+					className="p-5 pt-0"
 				/>
+			) : null}
+			{showPlaceholder && recentSearches.length > 0 ? (
+				// Nothing typed yet, but there is history: the design's recent searches in place of the illustration.
+				<RecentSearches searches={recentSearches} onSelect={onSelectRecent} />
+			) : null}
+			{showPlaceholder && recentSearches.length === 0 ? (
+				// Nothing typed yet: the SemaNexus "Global Search" empty state, vertically centred.
+				<div className="flex h-full items-center justify-center py-[100px]">
+					<EmptyState
+						variant={EmptyStateVariant.Borderless}
+						illustration={<Placeholders.NoResults />}
+						title={t(
+							'Search data objects, semantic objects, tags, your items, # and more...',
+						)}
+					/>
+				</div>
 			) : null}
 			{error !== null ? (
 				<EmptyState
@@ -171,6 +202,7 @@ export type GlobalSearchModalProps = {
 export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => {
 	const router = useRouter();
 	const { t } = useI18n();
+	const recentSearches = useRecentSearches();
 	const [query, setQuery] = useState('');
 	const [selectedTab, setSelectedTab] = useState(GLOBAL_SEARCH_ALL_TAB);
 	const [items, setItems] = useState<GlobalSearchItem[]>([]);
@@ -251,6 +283,30 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
 	const handleQueryChange = (value: string) => {
 		setQuery(value);
 		setSelectedTab(GLOBAL_SEARCH_ALL_TAB);
+	};
+
+	// A recent search fills the field; the dialog then searches it as it would anything typed.
+	// One that ran with filters goes to Discovery, which is where they can be applied; the dialog
+	// has none, and would run it unfiltered.
+	const handleRecentSelect = (search: RecentSearch) => {
+		if (search.filters === null) {
+			handleQueryChange(search.term);
+			return;
+		}
+		const url = queueDiscoverySearch(search);
+		handleClose();
+		router.push(url);
+	};
+
+	// Enter commits to the term as typed, ahead of the pause that would search it.
+	const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+		if (event.key === 'Enter') addRecentSearch({ term: query, filters: null, summary: null });
+	};
+
+	// Opening a result is the clearest sign the search was worth keeping, so it moves to the top.
+	const handleResultNavigate = () => {
+		addRecentSearch({ term: trimmedQuery, filters: null, summary: null });
+		handleClose();
 	};
 
 	const handleClose = () => {
@@ -334,6 +390,7 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
 						onChange={handleQueryChange}
 						placeholder={t('Search…')}
 						aria-label={t('Search SemaNexus')}
+						onKeyDown={handleSearchKeyDown}
 						autoFocus
 						className="w-full"
 					/>
@@ -352,10 +409,14 @@ export const GlobalSearchModal = ({ open, onClose }: GlobalSearchModalProps) => 
 					showSkeleton={showResultSkeleton}
 					items={visibleItems}
 					query={trimmedQuery}
-					showEmpty={showEmpty || showPlaceholder}
+					showEmpty={showEmpty}
+					showPlaceholder={showPlaceholder}
+					recentSearches={recentSearches}
+					onSelectRecent={handleRecentSelect}
 					error={visibleError}
 					onRetry={handleRetry}
-					onNavigate={handleClose}
+					onNavigate={handleResultNavigate}
+					afterBanner={showLimitBanner}
 				/>
 			</div>
 			{/* Outside the scrolling list rather than the last row of it: this is

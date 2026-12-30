@@ -20,6 +20,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from semanexus.connectors.base import SQLDatabase
+from semanexus.conversations.store import SLACK_MEMORY
 from semanexus.retrieval.conversation.cutoff import RecordedCutoff
 from semanexus.retrieval.evidence import Citations, Reference
 
@@ -244,12 +245,17 @@ class ToolContext:
     ``memory_owner`` is the user the episode answers for. Conversation memory
     is read from their transcripts alone, and an episode answering for no one
     reads none.
+
+    ``slack_memory`` is whether learning from Slack is on, so the Slack memory
+    is read beside the chosen database. Its transcripts are still only the
+    ones ``memory_owner`` may read: of the channels they are a member of.
     """
 
     connectors: list[SQLDatabase]
     database_name: str | None = None
     database_chosen: bool = True
     memory_owner: str | None = None
+    slack_memory: bool = False
     calculation_answers: bool = True
     information_answers: bool = False
     information_retrieved: bool = False
@@ -326,14 +332,22 @@ class ToolContext:
     note_within_cutoff: bool = False
 
     @property
-    def memory_scope(self) -> str | None:
+    def memory_scope(self) -> str | tuple[str, ...] | None:
         """The memory conversation tools read: the chosen database, else every one.
 
         A chosen database that came out empty reads no memory, not all of it.
+        With ``slack_memory`` the Slack memory is read beside the chosen
+        database, or alone beside an empty one.
         """
         if not self.database_chosen:
             return None
-        return self.database_name or ""
+        if not self.slack_memory:
+            return self.database_name or ""
+        if not self.database_name:
+            return (SLACK_MEMORY,)
+        if self.database_name == SLACK_MEMORY:
+            return SLACK_MEMORY
+        return (self.database_name, SLACK_MEMORY)
 
     def show_table(self, schema: str | None, name: str | None) -> None:
         if name:

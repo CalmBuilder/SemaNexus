@@ -17,7 +17,12 @@ import { getTableType } from '@/components/dataPage/get-table-type';
 import { Text } from '@/common/Text';
 
 const treeRowClassName =
-	'flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-heading hover:bg-zinc-100/90 dark:hover:bg-zinc-800/70';
+	'flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm text-heading hover:bg-action-light-hover';
+
+// The design system's menu item: 32px, square, with the label and its icons
+// turning the action green on hover, for a tree that sits inside a dropdown.
+const menuRowClassName =
+	'group flex min-h-8 cursor-pointer select-none items-center gap-1 pr-2 text-sm leading-5 text-body hover:bg-action-light-hover hover:text-action-text';
 
 export type DataTreeSelectProps = {
 	menu?: boolean;
@@ -93,6 +98,7 @@ export const DataTreeSelect = ({
 	singleSelect = false,
 	selectionName,
 	framed = true,
+	menu = false,
 }: DataTreeSelectProps) => {
 	const { t } = useI18n();
 	const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
@@ -337,7 +343,19 @@ export const DataTreeSelect = ({
 		onSelectionChange: () => void;
 		onToggle: () => void | Promise<void>;
 	}) => (
-		<div key={id} className={treeRowClassName} style={{ paddingLeft: 8 + depth * 14 }}>
+		<div
+			key={id}
+			className={menu ? menuRowClassName : treeRowClassName}
+			onClick={
+				menu
+					? (event) => {
+							if (!(event.target as Element).closest('button,input'))
+								onSelectionChange();
+						}
+					: undefined
+			}
+			style={{ paddingLeft: (menu ? 12 : 8) + depth * 14 }}
+		>
 			<button
 				type="button"
 				onClick={() => {

@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Tooltip } from '@/common/Tooltip';
 import { featureFlagsApi, semanticContentLanguageApi } from '@/api/settings';
@@ -16,22 +16,26 @@ import type { SemanticContentLanguage } from '@/types/semanticContentLanguage';
 import { useI18n } from '@/i18n';
 import { SemanticCompilationPanel } from './SemanticCompilationPanel';
 import { SemanticLocalizationPanel } from './SemanticLocalizationPanel';
+import { SlackPanel } from './SlackPanel';
 import { SqlQueryTimeoutCard } from './SqlQueryTimeoutCard';
 
 const PAGE_HINT =
 	"Turn features on or off for the whole instance. A change is saved immediately and overrides the deployment's environment and defaults.";
 
 const SEMANTIC_COMPILATION_KEY = 'semantic_compilation_enabled' satisfies FeatureFlagKey;
+const SLACK_KEY = 'slack_conversation_enabled' satisfies FeatureFlagKey;
+const CONVERSATION_KEY = 'conversation_enabled' satisfies FeatureFlagKey;
 
-// Shown in the Agent section with the SQL timeout instead of their registry group.
-const AGENT_FLAGS: FeatureFlagKey[] = [
-	'visualization_enabled',
-	'kumo_prediction_enabled',
-	'conversation_verify_enabled',
-	'conversation_enabled',
+// Do nothing while Conversation Memory is off: the backend skips them too.
+const NEEDS_CONVERSATION: FeatureFlagKey[] = [
 	'app_conversation_enabled',
+	SLACK_KEY,
 	'conversation_briefing_enabled',
 ];
+const NEEDS_CONVERSATION_NOTE = 'Turn on Conversation Memory to use this.';
+
+// Shown in the Agent section with the SQL timeout instead of their registry group.
+const AGENT_FLAGS: FeatureFlagKey[] = ['visualization_enabled', 'kumo_prediction_enabled'];
 
 // Groups in the order their first flag appears in the registry. Semantic
 // Compilation and the agent flags are left out: they get their own sections.
@@ -140,21 +144,25 @@ export const ManagementForm = ({
 
 	const renderFlagCard = (key: FeatureFlagKey) => {
 		const { name, description } = FEATURE_FLAG_DETAILS[key];
+		const blocked = NEEDS_CONVERSATION.includes(key) && !flags[CONVERSATION_KEY];
 		return (
 			<div
 				key={key}
-				className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-700"
+				className={`flex items-center justify-between rounded-lg border border-divider bg-surface-default px-4 py-3 ${blocked ? 'opacity-60' : ''}`}
 			>
 				<div className="flex flex-col pr-4">
-					<span className="text-sm font-medium text-heading dark:text-zinc-100">
-						{t(name)}
-					</span>
+					<span className="text-sm font-semibold text-heading">{t(name)}</span>
 					<span className="text-xs text-secondary">{t(description)}</span>
+					{blocked ? (
+						<span className="text-xs text-secondary italic">
+							{t(NEEDS_CONVERSATION_NOTE)}
+						</span>
+					) : null}
 				</div>
 				<Toggle
 					checked={flags[key]}
 					aria-label={t(name)}
-					disabled={saving.has(key)}
+					disabled={blocked || saving.has(key)}
 					onChange={() => handleToggle(key)}
 				/>
 			</div>
@@ -166,7 +174,18 @@ export const ManagementForm = ({
 			<h2 className="mb-2 text-base font-semibold text-heading dark:text-zinc-100">
 				{t(group.name)}
 			</h2>
-			<div className="flex flex-col gap-3">{group.keys.map(renderFlagCard)}</div>
+			<div className="flex flex-col gap-3">
+				{group.keys.map((key) =>
+					key === SLACK_KEY ? (
+						<Fragment key={key}>
+							{renderFlagCard(key)}
+							<SlackPanel paused={!(flags[SLACK_KEY] && flags[CONVERSATION_KEY])} />
+						</Fragment>
+					) : (
+						renderFlagCard(key)
+					),
+				)}
+			</div>
 		</section>
 	);
 

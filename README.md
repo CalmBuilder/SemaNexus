@@ -51,7 +51,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 ./app.sh start docker     # 构建并运行应用容器
 ```
 
-首次使用时需要 Docker Compose、Python 3 和已填写的 `.env`；源码方式还需要 Node.js、pnpm、uv、Linux `ss`（iproute2）及支持 pidfd 的 Linux 和 Python。若没有 `.env`，执行 `./app.sh init` 创建模板，编辑数据库密码、管理员账号、`AUTH_SECRET`、`APP_URL` 和模型配置后再启动。已有 `.env` 不会被覆盖。源码依赖缺失时，启动会自动安装；也可提前执行 `./app.sh setup source`。Docker 镜像可通过 `./app.sh setup docker` 提前构建。
+首次使用时需要 Docker Compose、Python 3 和已填写的 `.env`；源码方式还需要 Node.js、pnpm、uv、Linux `ss`（iproute2）及支持 pidfd 的 Linux 和 Python。若没有 `.env`，执行 `./app.sh init` 创建模板，编辑数据库和 pgAdmin 密码、管理员邮箱和密码、`AUTH_SECRET`、`APP_URL` 和模型配置后再启动。已有 `.env` 不会被覆盖。源码依赖缺失时，启动会自动安装；也可提前执行 `./app.sh setup source`。Docker 镜像可通过 `./app.sh setup docker` 提前构建。
 
 常用管理命令：
 
@@ -96,7 +96,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
    PGADMIN_PASSWORD=<a new password>
    ```
 
-   Compose 会把网页（3000）、后端（3001）、数据接入服务（3002）、pgAdmin（5050）和 Postgres 暴露到宿主机。请在可信机器上运行，并在启动前更换默认密码。`.env.example` 也为各模型角色分别设置了密钥。请将每个 `your-api-key-here` 换成自己的密钥，或删除相应行以回退到 `DEFAULT_MODELS_API_KEY`。
+   启动前请填写上述凭据。Compose 仅向外提供网页（3000），后端、接入服务、pgAdmin 和 PostgreSQL 的宿主机端口仅绑定到 `127.0.0.1`。`.env.example` 也为各模型角色分别设置了密钥。请将每个 `your-api-key-here` 换成自己的密钥，或删除相应行以回退到 `DEFAULT_MODELS_API_KEY`。
 
 2. 启动 Postgres 并加载项目内的示例数据库。初始化脚本使用 `.env` 中的数据库连接配置，在宿主机连接 Postgres；已有样例表时会跳过导入。
 
@@ -368,9 +368,9 @@ and an API key from an OpenAI-compatible model service.
    PGADMIN_PASSWORD=<a new password>
    ```
 
-   Compose publishes every service on the host: the web app (3000), backend
-   (3001), ingestion service (3002), pgAdmin (5050), and Postgres. Run it on a
-   trusted machine, and replace each default password before you start it.
+   Set the credentials above before starting Compose. Only the web app (3000)
+   listens on all interfaces. The backend, ingestion service, pgAdmin and
+   PostgreSQL bind their published ports to `127.0.0.1`.
    `.env.example` also sets an API key per model role: replace each
    `your-api-key-here` with your key, or delete those lines so they fall
    back to `DEFAULT_MODELS_API_KEY`.

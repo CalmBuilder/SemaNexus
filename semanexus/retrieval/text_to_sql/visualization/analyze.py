@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
@@ -36,6 +37,28 @@ from semanexus.retrieval.text_to_sql.visualization.prompts import (
 from semanexus.utils.llm_invoke import safe_invoke_with_structured_output
 
 logger = logging.getLogger(__name__)
+
+_MAX_TABLE_TITLE_CHARS = 80
+
+
+@dataclass(frozen=True)
+class Visualization:
+    """How an SQL result is shown: chart specs, or a table with an optional title."""
+
+    charts: list[dict[str, Any]] | None = None
+    table_title: str | None = None
+
+
+def _clean_table_title(raw: str | None) -> str | None:
+    """Collapse whitespace, drop quotes and a trailing period, and cap the length."""
+    if not raw:
+        return None
+    title = " ".join(raw.split()).strip("\"'`*# ").rstrip(".")
+    if not title:
+        return None
+    if len(title) > _MAX_TABLE_TITLE_CHARS:
+        title = title[: _MAX_TABLE_TITLE_CHARS - 1].rstrip() + "…"
+    return title
 
 
 _EXPLICIT_CHARTS: tuple[tuple[ChartType, re.Pattern[str], str, str], ...] = (
@@ -112,28 +135,38 @@ def analyze_and_visualize(
     sql: str,
     sql_response_from_db: Any,
     locale: str | None = None,
-) -> list[dict[str, Any]] | None:
+) -> Visualization:
     """Recommend charts for an SQL result and return ResultChart JSON specs.
 
-    Returns ``None`` when visualization should be skipped (empty data, the
-    complete result is more appropriate, LLM failure, etc.). Never raises.
+    ``charts`` is ``None`` when visualization should be skipped (empty data, the
+    complete result is more appropriate, LLM failure, etc.). When the model
+    chooses the table, the same call names it in ``table_title``, so a table
+    answer costs no extra model call. Never raises.
     """
     try:
         df = parse_sql_response_to_dataframe(sql_response_from_db)
         if df is None or df.empty:
             logger.info("analyze_and_visualize: no tabular data — skip")
-            return None
+            return Visualization()
 
         if requested := _explicit_chart(df, question, sql, locale):
-            return generate_chart_specs(df, [requested], locale) or None
+            return Visualization(
+                charts=generate_chart_specs(df, [requested], locale) or None
+            )
         if llm is None:
-            return None
+            return Visualization()
 
         # Decide before building a chart: a detail/listing question often has a
         # numeric column, but charting that one measure would silently discard
         # the other fields the user asked to see.
         decision_messages = [
-            SystemMessage(content="You are a data visualization expert."),
+            SystemMessage(
+                content="You are a data visualization expert."
+                + {
+                    "zh-CN": " Write table titles in Simplified Chinese.",
+                    "en": " Write table titles in English.",
+                }.get(locale, "")
+            ),
             HumanMessage(
                 content=VISUALIZATION_DECISION_PROMPT.format(
                     sql=sql,
@@ -148,10 +181,10 @@ def analyze_and_visualize(
         )
         if decision is None:
             logger.info("analyze_and_visualize: render decision failed — skip")
-            return None
+            return Visualization()
         if decision.render_as != "chart":
             logger.info("analyze_and_visualize: complete result table is preferable")
-            return None
+            return Visualization(table_title=_clean_table_title(decision.table_title))
 
         language_instruction = {
             "zh-CN": " Write the chart title in Simplified Chinese, preserving data values and column identifiers exactly.",
@@ -175,7 +208,7 @@ def analyze_and_visualize(
         )
         if recommendation is None or not recommendation.plots:
             logger.info("analyze_and_visualize: no plot recommendations — skip")
-            return None
+            return Visualization()
 
         # The prompt already tells the model to use "kpi" for a single-row
         # result, but it doesn't always comply — so the exact same one-row
@@ -189,9 +222,9 @@ def analyze_and_visualize(
         specs = generate_chart_specs(df, recommendation.plots, locale)
         if not specs:
             logger.info("analyze_and_visualize: no valid chart specs built — skip")
-            return None
+            return Visualization()
         # One primary chart only (avoid bar+line duplicates for the same data).
-        return specs[:1]
+        return Visualization(charts=specs[:1])
     except Exception as exc:  # noqa: BLE001 — soft-fail the whole viz step
         logger.error("analyze_and_visualize failed: %s", exc)
-        return None
+        return Visualization()

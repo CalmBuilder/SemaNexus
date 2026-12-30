@@ -314,6 +314,7 @@ _OP_SYMBOL: dict[type, str] = {
     exp.LTE: "<=",
     exp.NEQ: "!=",
 }
+_REVERSED_OP = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
 
 
 def _unwrap_column(node: exp.Expression) -> exp.Column | None:
@@ -479,6 +480,7 @@ def _extract_join_pairs(
             return
         if (lt, l_col) > (rt, r_col):
             lt, l_col, rt, r_col = rt, r_col, lt, l_col
+            op = _REVERSED_OP.get(op, op)
         key = (lt, l_col, rt, r_col)
         if key not in seen:
             seen.add(key)

@@ -15,12 +15,14 @@ from semanexus.conversations.sources.base import ConversationSource
 from semanexus.conversations.sources.chat import ChatSource
 from semanexus.conversations.sources.registry import SOURCE_REGISTRY, create_source
 from semanexus.conversations.sources.slack import SlackSource
+from semanexus.conversations.sources.slack_api import SlackApiSource
 
 __all__ = [
     "SOURCE_REGISTRY",
     "AppChatSource",
     "ChatSource",
     "ConversationSource",
+    "SlackApiSource",
     "SlackSource",
     "create_source",
 ]

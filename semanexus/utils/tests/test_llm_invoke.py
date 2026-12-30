@@ -494,3 +494,143 @@ def test_missing_reasoning_client_keeps_the_original_failure(monkeypatch: Any) -
     monkeypatch.setattr(llm_invoke, "get_llm_client", unavailable)
 
     assert llm_invoke.invoke_with_structured_output(primary, [], _Schema) is None
+
+
+class _GuidedAnswer(llm_invoke.StrictLLMOutputModel):
+    name: str
+
+
+def _test_client(
+    monkeypatch: pytest.MonkeyPatch, responses: list[Any]
+) -> tuple[MagicMock, list[Any]]:
+    monkeypatch.setattr(llm_invoke.time, "sleep", lambda _: None)
+    client = MagicMock(model_name="test-model")
+    client.with_structured_output.return_value = client
+    client.invoke.side_effect = responses
+    return client, client.invoke.call_args_list
+
+
+def test_other_clients_keep_with_structured_output() -> None:
+    llm = MagicMock()
+    llm.model_name = "openai/gpt-5"
+    llm.with_structured_output.return_value.invoke.return_value = _GuidedAnswer(
+        name="x"
+    )
+
+    result = llm_invoke.safe_invoke_with_structured_output(
+        llm, [HumanMessage(content="q")], _GuidedAnswer
+    )
+
+    assert result == _GuidedAnswer(name="x")
+    llm.with_structured_output.assert_called_once()
+    assert not llm.bind.called
+
+
+def test_bad_gateway_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A proxy answers 502 while a self-hosted model reloads; the call must retry."""
+    client, payloads = _test_client(
+        monkeypatch, [Exception("[502] Bad Gateway"), _GuidedAnswer(name="x")]
+    )
+
+    result = llm_invoke.safe_invoke_with_structured_output(
+        client, [HumanMessage(content="q")], _GuidedAnswer
+    )
+
+    assert result == _GuidedAnswer(name="x")
+    assert len(payloads) == 2
+
+
+def test_a_client_error_mentioning_502_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the status in brackets counts, not a number in the message."""
+    client, payloads = _test_client(
+        monkeypatch,
+        [
+            Exception("[400] Bad Request: max_tokens 1502 is too large"),
+            _GuidedAnswer(name="x"),
+        ],
+    )
+
+    with pytest.raises(Exception, match="400"):
+        llm_invoke.safe_invoke_with_structured_output(
+            client, [HumanMessage(content="q")], _GuidedAnswer
+        )
+    assert len(payloads) == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "[504] Gateway Timeout",
+        "<html><h1>504 Gateway Time-out</h1></html>",
+    ],
+)
+def test_gateway_timeout_is_retried(
+    monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    """A 504 from a proxy is transient, with or without the SDK's status prefix."""
+    client, payloads = _test_client(
+        monkeypatch, [Exception(message), _GuidedAnswer(name="x")]
+    )
+
+    result = llm_invoke.safe_invoke_with_structured_output(
+        client, [HumanMessage(content="q")], _GuidedAnswer
+    )
+
+    assert result == _GuidedAnswer(name="x")
+    assert len(payloads) == 2
+
+
+def test_invoke_with_retry_retries_a_gateway_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chat goes through ``invoke_with_retry``, which shares the same check."""
+    client, payloads = _test_client(
+        monkeypatch, [Exception("[504] Gateway Timeout"), HumanMessage(content="hello")]
+    )
+
+    result = llm_invoke.invoke_with_retry(client, [HumanMessage(content="q")])
+
+    assert result.content == "hello"
+    assert len(payloads) == 2
+
+
+def test_a_client_error_mentioning_504_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, payloads = _test_client(
+        monkeypatch,
+        [
+            Exception("[400] Bad Request: max_tokens 1504 is too large"),
+            _GuidedAnswer(name="x"),
+        ],
+    )
+
+    with pytest.raises(Exception, match="400"):
+        llm_invoke.safe_invoke_with_structured_output(
+            client, [HumanMessage(content="q")], _GuidedAnswer
+        )
+    assert len(payloads) == 1
+
+
+@pytest.mark.parametrize(
+    ("message", "attempts"),
+    [("[504] Gateway Timeout", 3), ("[400] Bad Request", 1)],
+)
+def test_failure_log_reports_the_attempts_made(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    message: str,
+    attempts: int,
+) -> None:
+    client, payloads = _test_client(monkeypatch, [Exception(message)] * 3)
+
+    result = llm_invoke.invoke_with_structured_output(
+        client, [HumanMessage(content="q")], _GuidedAnswer
+    )
+
+    assert result is None
+    assert len(payloads) == attempts
+    assert f"on attempt {attempts}/3" in caplog.text
+    assert "after 3 attempts" not in caplog.text

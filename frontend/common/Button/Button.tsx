@@ -23,7 +23,9 @@ const RED =
 	'border border-error bg-transparent text-error hover:bg-error hover:text-on-action disabled:border-[var(--color-menu-divider)] disabled:bg-transparent disabled:text-disabled disabled:hover:bg-transparent disabled:hover:text-disabled';
 /** "White + Outline": a neutral bordered button. */
 const WHITE_OUTLINE =
-	'border border-[var(--color-menu-divider)] bg-surface-default text-body hover:bg-action-light-hover hover:text-action-dark-hover disabled:border-transparent disabled:bg-[var(--color-menu-header)] disabled:text-disabled disabled:hover:bg-[var(--color-menu-header)] disabled:hover:text-disabled';
+	'border border-[var(--color-menu-divider)] bg-surface-default text-body hover:border-[var(--color-menu-divider)] hover:bg-action-light-hover hover:text-action-dark-hover disabled:border-transparent disabled:bg-[var(--color-menu-header)] disabled:text-disabled disabled:hover:bg-[var(--color-menu-header)] disabled:hover:text-disabled';
+/** "White + Outline" with no fill. */
+const WHITE_OUTLINE_CLEAR = WHITE_OUTLINE.replace('bg-surface-default', 'bg-transparent');
 /** "Hyperlink + Outline": a neutral border with link-coloured text, lighter on hover. */
 const HYPERLINK_OUTLINE =
 	'border border-[var(--color-menu-divider)] bg-surface-default text-link hover:text-link-hover disabled:text-link/40 disabled:hover:text-link/40';
@@ -34,6 +36,7 @@ const CLEAR =
 const themeClasses: Record<ButtonTheme, string> = {
 	[ButtonTheme.Primary]: GREEN,
 	[ButtonTheme.Secondary]: WHITE_OUTLINE,
+	[ButtonTheme.SecondaryClear]: WHITE_OUTLINE_CLEAR,
 	[ButtonTheme.Outline]: GREEN_OUTLINE,
 	[ButtonTheme.Danger]: RED,
 	[ButtonTheme.DangerOutline]: RED,
@@ -44,7 +47,7 @@ const themeClasses: Record<ButtonTheme, string> = {
 	[ButtonTheme.IconNeutral]:
 		'border border-transparent bg-transparent text-secondary hover:bg-zinc-100 hover:text-body dark:hover:bg-zinc-700 disabled:text-disabled disabled:hover:bg-transparent',
 	[ButtonTheme.IconDanger]:
-		'border border-transparent bg-transparent text-secondary hover:text-error disabled:text-disabled disabled:hover:bg-transparent',
+		'border border-transparent bg-transparent text-secondary hover:bg-error/10 hover:text-error disabled:text-disabled disabled:hover:bg-transparent',
 	[ButtonTheme.Soft]: GREEN_OUTLINE,
 	[ButtonTheme.HyperlinkOutline]: HYPERLINK_OUTLINE,
 };

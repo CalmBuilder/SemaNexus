@@ -10,10 +10,10 @@ services:
     container_name: postgres
     restart: unless-stopped
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       POSTGRES_DB: ${POSTGRES_DATABASE}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -28,10 +28,10 @@ services:
     container_name: pgadmin
     restart: unless-stopped
     ports:
-      - "5050:80"
+      - "127.0.0.1:5050:80"
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?set it in .env}
       PGADMIN_CONFIG_SERVER_MODE: "True"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
@@ -49,10 +49,11 @@ services:
     container_name: semanexus
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     env_file:
       - ${APP_ENV_FILE:-.env}
     environment:
+      AUTH_SECRET: ${AUTH_SECRET:?set it in .env}
       POSTGRES_HOST: postgres
       # In-network port; POSTGRES_PORT in .env is the host-side mapping.
       POSTGRES_PORT: "5432"
@@ -85,7 +86,7 @@ services:
     restart: unless-stopped
     command: ["ingestion_service"]
     ports:
-      - "3002:3002"
+      - "127.0.0.1:3002:3002"
     # The image healthcheck targets the backend (:3001/api/health/live); the
     # ingestion service serves its own on :3002. Liveness, not /health — that
     # one probes Postgres, and a container healthcheck gated on a dependency
@@ -103,6 +104,7 @@ services:
     env_file:
       - ${APP_ENV_FILE:-.env}
     environment:
+      AUTH_SECRET: ${AUTH_SECRET:?set it in .env}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
     depends_on:
@@ -176,6 +178,9 @@ services:
     env_file:
       - ${APP_ENV_FILE:-.env}
     environment:
+      AUTH_SECRET: ${AUTH_SECRET:?set it in .env}
+      SEMANEXUS_ADMIN_EMAIL: ${SEMANEXUS_ADMIN_EMAIL:?set it in .env}
+      SEMANEXUS_ADMIN_PASSWORD: ${SEMANEXUS_ADMIN_PASSWORD:?set it in .env}
       PYTHON_API_URL: ${PYTHON_API_URL:-http://semanexus:3001}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"

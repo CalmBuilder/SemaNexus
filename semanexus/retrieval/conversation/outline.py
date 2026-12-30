@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from sqlalchemy import any_, literal, not_, select
 
 from semanexus.conversations.store import (
+    Memory,
     Owner,
     in_memory,
     owned_by,
@@ -56,7 +57,7 @@ class OutlineEntry:
 
 
 def conversation_outline(
-    database_name: str | None, *, owner: Owner
+    database_name: Memory, *, owner: Owner
 ) -> tuple[OutlineEntry, ...]:
     """Every statement *owner*'s transcripts in *database_name* hold, in order.
 
@@ -201,6 +202,6 @@ def _session_heading(entry: OutlineEntry, several: bool) -> str:
     return heading + ":"
 
 
-def outline_listing(database_name: str | None, limit: int, *, owner: Owner) -> str:
+def outline_listing(database_name: Memory, limit: int, *, owner: Owner) -> str:
     """:func:`conversation_outline` as one tool observation."""
     return format_outline(conversation_outline(database_name, owner=owner), limit)

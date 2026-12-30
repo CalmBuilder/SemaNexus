@@ -10,14 +10,13 @@ import { Checkbox } from '@/common/Checkbox';
 import { Icon, IconName } from '@/common/icons';
 import { TextInput } from '@/common/Input/TextInput';
 import { InputsSearch } from '@/common/InputsSearch';
-import { MenuAllRow } from '@/common/MenuAllRow';
 import { Popover } from '@/common/Popover';
 import { Radio } from '@/common/Radio';
 import { ButtonTheme, SelectButtonTheme, Size } from '@/enums/button';
 import { PopoverAlign } from '@/enums/popover';
 import { Translated, useI18n } from '@/i18n';
 import type { CountFilter, CountFilterOp } from '@/types/search';
-import { FilterMenuHeader } from './FilterMenuHeader';
+import { FilterMenuHeader } from '@/common/FilterMenuHeader';
 
 /** What the closed select field says about a list selection. */
 export const selectionSummary = (
@@ -84,6 +83,8 @@ type MultiSelectFilterProps = {
 	 * this name on the selected tint, then each option with a check at its end.
 	 */
 	allLabel?: string;
+	/** False where "nothing ticked" cannot be filtered on: the header then offers Select All only, never Deselect All. */
+	canDeselectAll?: boolean;
 };
 
 /**
@@ -105,8 +106,9 @@ export const MultiSelectFilter = ({
 	emptyText,
 	label,
 	searchPlaceholder,
-	panelClassName = 'w-[220px] py-1.5',
+	panelClassName = 'w-[220px] overflow-hidden pb-1.5',
 	allLabel,
+	canDeselectAll = true,
 }: MultiSelectFilterProps) => {
 	const { t } = useI18n();
 	const [search, setSearch] = useState('');
@@ -152,15 +154,16 @@ export const MultiSelectFilter = ({
 		>
 			{() => (
 				<div className="flex flex-col">
-					{/* The status-style menu opens on its search, then the "All …" row; the
-					    checkbox menu opens on "Filter By" and its bulk link, then the search. */}
-					{allLabel === undefined && (
-						<FilterMenuHeader
-							allSelected={selected === null}
-							onBulk={() => onChange(selected === null ? [] : null)}
-							disabled={!ready}
-						/>
-					)}
+					{/* "Filter By" and its bulk link lead every menu, in place of an "All …" row. */}
+					<FilterMenuHeader
+						allSelected={selected === null}
+						onBulk={
+							selected === null && !canDeselectAll
+								? undefined
+								: () => onChange(selected === null ? [] : null)
+						}
+						disabled={!ready}
+					/>
 					{searchPlaceholder !== undefined && (
 						<InputsSearch
 							borderless
@@ -171,14 +174,12 @@ export const MultiSelectFilter = ({
 							className="mb-1.5 w-full"
 						/>
 					)}
-					{allLabel !== undefined && (
-						<MenuAllRow
-							label={t(allLabel)}
-							active={selected === null}
-							onClick={() => onChange(null)}
-						/>
-					)}
-					<div className="max-h-56 overflow-y-auto [scrollbar-gutter:stable]">
+					{/* With no search row between, the header's hairline would sit right on the first row. */}
+					<div
+						className={`max-h-56 overflow-y-auto [scrollbar-gutter:stable] ${
+							searchPlaceholder === undefined ? 'pt-1.5' : ''
+						}`}
+					>
 						{ready &&
 							matches.map((option) =>
 								allLabel !== undefined ? (
@@ -189,7 +190,7 @@ export const MultiSelectFilter = ({
 										aria-checked={effective.includes(option.value)}
 										onClick={() => toggle(option.value)}
 										// "Menu Items": the row, then a check at its far end.
-										className="flex w-full cursor-pointer items-center justify-between gap-1 py-1 pr-2 pl-3 text-left text-sm leading-5 whitespace-nowrap text-body transition-colors hover:bg-action-light-hover hover:text-action-text"
+										className="flex w-full cursor-pointer items-center justify-between gap-1 min-h-8 py-1 pr-2 pl-3 text-left text-sm leading-5 whitespace-nowrap text-body transition-colors hover:bg-action-light-hover hover:text-action-text"
 									>
 										{option.content ?? (
 											<span className="truncate">{option.label}</span>
@@ -204,8 +205,8 @@ export const MultiSelectFilter = ({
 								) : (
 									<label
 										key={option.value}
-										// The menu item with a checkbox: 24px checkbox, then the label.
-										className="group flex w-full cursor-pointer items-center gap-1 py-1 pr-2 pl-3 text-sm leading-5 text-body hover:bg-action-light-hover hover:text-action-text"
+										// The menu item with a checkbox: 24px SemaNexus checkbox, then the label.
+										className="group flex w-full cursor-pointer items-center gap-1 min-h-8 py-1 pr-2 pl-3 text-sm leading-5 text-body hover:bg-action-light-hover hover:text-action-text"
 									>
 										<Checkbox
 											checked={effective.includes(option.value)}
@@ -348,8 +349,13 @@ const CountMenu = ({
 		close();
 	};
 
-	const radio = (option: CountFilterOp | null, text: string) => (
-		<label className="flex w-full cursor-pointer items-center gap-1 py-1 pl-3 text-sm leading-5 text-body">
+	// The "All" row leads the menu on the grey header fill, like the "Filter By" row of the checkbox menus.
+	const radio = (option: CountFilterOp | null, text: string, header = false) => (
+		<label
+			className={`flex w-full cursor-pointer items-center gap-1 pl-3 text-sm leading-5 text-body ${
+				header ? 'border-b border-(--color-menu-divider) bg-surface-header py-2.5' : 'py-1'
+			}`}
+		>
 			<Radio
 				name="count-op"
 				checked={op === option}
@@ -367,11 +373,12 @@ const CountMenu = ({
 
 	return (
 		<div className="flex flex-col">
-			{radio(null, 'All')}
-			{divider}
-			{COUNT_OPTIONS.map((option) => (
-				<div key={option.op}>{radio(option.op, option.label)}</div>
-			))}
+			{radio(null, 'All', true)}
+			<div className="flex flex-col pt-1.5">
+				{COUNT_OPTIONS.map((option) => (
+					<div key={option.op}>{radio(option.op, option.label)}</div>
+				))}
+			</div>
 			{divider}
 			<p className="py-1.5 pl-4 text-sm leading-5 text-secondary">{t('Enter Values')}</p>
 			<div className="flex items-center gap-2 px-4 pb-1.5">
@@ -434,7 +441,7 @@ export const CountFilterField = ({
 	<Popover
 		className="w-full"
 		align={PopoverAlign.Right}
-		panelClassName="w-[280px] py-1.5"
+		panelClassName="w-[280px] overflow-hidden pb-1.5"
 		trigger={({ open, toggle }) => (
 			<SelectField summary={countSummary(value)} open={open} onClick={toggle} label={label} />
 		)}

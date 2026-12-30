@@ -66,7 +66,7 @@ uv run --no-sync pytest semanexus dev_tools -q
 
 ### 手动本地开发
 
-首次配置时，在项目根目录复制 `.env.example` 并按需填写凭据，然后安装前端和 Python 依赖。
+首次配置时，在项目根目录复制 `.env.example` 并填写 `POSTGRES_PASSWORD`、`PGADMIN_PASSWORD`、`AUTH_SECRET`、`SEMANEXUS_ADMIN_EMAIL` 和 `SEMANEXUS_ADMIN_PASSWORD`，然后安装前端和 Python 依赖。
 
 ```bash
 cp .env.example .env
@@ -129,7 +129,7 @@ The **frontend** (`frontend/`) and the **Python API** (`semanexus/`) must both b
 ### One-time setup
 
 ```bash
-cp .env.example .env   # then edit credentials as needed
+cp .env.example .env   # then set POSTGRES_PASSWORD, PGADMIN_PASSWORD, AUTH_SECRET, SEMANEXUS_ADMIN_EMAIL and SEMANEXUS_ADMIN_PASSWORD
 cd frontend && pnpm install
 uv sync                # from the repo root
 ```

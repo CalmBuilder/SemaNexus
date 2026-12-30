@@ -54,6 +54,7 @@ build artifact — see `pyproject.toml`, `frontend/package.json`, and the
 | PyYAML | >=6.0.3 | MIT | https://github.com/yaml/pyyaml |
 | regex | >=2026.7.19 | Apache-2.0 AND CNRI-Python | https://github.com/mrabarnett/mrab-regex |
 | Requests | >=2.34.2 | Apache-2.0 | https://github.com/psf/requests |
+| slack-sdk | >=3.53.0 | MIT | https://github.com/slackapi/python-slack-sdk |
 | snowflake-connector-python | >=4.7.2 | Apache-2.0 | https://github.com/snowflakedb/snowflake-connector-python |
 | SQLAlchemy | >=2.0.52 | MIT | https://github.com/sqlalchemy/sqlalchemy |
 | SQLGlot (`sqlglot[c]`) | >=30.17.0 | MIT | https://github.com/tobymao/sqlglot |

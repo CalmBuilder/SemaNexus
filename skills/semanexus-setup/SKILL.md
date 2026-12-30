@@ -6,7 +6,7 @@ description: >-
   deployment.
 license: Apache-2.0
 metadata:
-  version: "0.3.5"
+  version: "0.3.6"
   author: "zhanglp8181"
   tags:
     - semanexus
@@ -107,7 +107,9 @@ This skill does not prescribe an external GitOps deployment.
 
 For running the whole stack on one machine. In the repository root, the user
 copies `.env.example` to `.env` and fills in `AUTH_SECRET`, `APP_URL`,
-`SEMANEXUS_ADMIN_EMAIL`, and `SEMANEXUS_ADMIN_PASSWORD` (all required).
+`POSTGRES_PASSWORD`, `PGADMIN_PASSWORD`, `SEMANEXUS_ADMIN_EMAIL`, and
+`SEMANEXUS_ADMIN_PASSWORD` (all required). Only the web UI listens on all
+interfaces by default. Compose binds the other published ports to `127.0.0.1`.
 Then:
 
 ```bash

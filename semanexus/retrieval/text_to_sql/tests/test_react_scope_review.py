@@ -550,3 +550,72 @@ def test_retry_after_null_merges_equal_scalar_queries_only() -> None:
         scope_review.distinct_retry_sql(parse_one("SELECT a,b FROM t"), "postgres")
         is None
     )
+
+
+@mark.parametrize("comparison", ["<> 'refunded'", "NOT IN ('refunded')", "= 'paid'"])
+def test_scope_plan_rechecks_unseen_translated_filters_without_disclosing_samples(
+    monkeypatch: MonkeyPatch, comparison: str
+) -> None:
+    ctx = ToolContext(
+        connectors=[],
+        interactive_clarification=True,
+        question="How many paid orders?",
+        seen_tables={
+            "1": {
+                "database_name": "test",
+                "schema_name": "shop",
+                "name": "orders",
+                "columns": [
+                    {
+                        "name": "state",
+                        "data_type": "text",
+                        "sample_values_complete": True,
+                        "sample_values": ["已支付", "已退款"],
+                    }
+                ],
+            }
+        },
+    )
+    calls = []
+
+    def plan(_llm, messages, _schema, *, attempts):
+        payload = json.loads(messages[1].content)
+        calls.append(payload.get("verified_filter_values"))
+        assert "已退款" not in str(payload)
+        return scope_review.MeasurePlan(
+            measures=[
+                scope_review.MeasureQuery(
+                    label="Orders",
+                    sql=f"SELECT COUNT(*) FROM shop.orders AS o WHERE o.state {comparison}",
+                ),
+                scope_review.MeasureQuery(
+                    label="Paid",
+                    sql="SELECT COUNT(*) FROM shop.orders WHERE state='已支付'",
+                ),
+            ]
+        )
+
+    monkeypatch.setattr(scope_review, "_reviewer", object)
+    monkeypatch.setattr(scope_review, "safe_invoke_with_structured_output", plan)
+    result = scope_review.review_counting_scope(
+        ctx,
+        parse_one("SELECT COUNT(*) FROM shop.orders WHERE state='已支付'"),
+        "test",
+        "postgres",
+    )
+    assert calls == [{"shop.orders.state": ["已支付"]}]
+    assert result and result.sql is None and "SELECT DISTINCT" in result.feedback
+    assert result.labels == ("Orders", "Paid")
+
+
+def test_scope_value_check_skips_derived_columns_and_ambiguous_sources() -> None:
+    catalog = {"a.orders": {}, "b.orders": {}}
+    domains = {("a.orders", "state"): {"已支付"}}
+    for sql in [
+        "SELECT COUNT(*) FROM orders WHERE state='paid'",
+        "SELECT COUNT(*) FROM a.orders WHERE lower(state)='paid'",
+        "SELECT COUNT(*) FROM (SELECT state FROM a.orders) s WHERE s.state='paid'",
+        "SELECT COUNT(*) FROM a.orders WHERE state='已支付'",
+    ]:
+        _, unknown = scope_review._category_values(parse_one(sql), domains, catalog)
+        assert not unknown

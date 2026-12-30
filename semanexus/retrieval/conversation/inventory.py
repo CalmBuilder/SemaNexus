@@ -31,7 +31,7 @@ import logging
 
 from sqlalchemy import any_, literal, select
 
-from semanexus.conversations.store import Owner, in_memory, owned_by
+from semanexus.conversations.store import Memory, Owner, in_memory, owned_by
 from semanexus.dal import schema as s
 from semanexus.dal.session import store
 
@@ -40,9 +40,7 @@ logger = logging.getLogger(__name__)
 __all__ = ["conversation_inventory", "inventory_listing"]
 
 
-def conversation_inventory(
-    database_name: str | None, *, owner: Owner
-) -> tuple[str, ...]:
+def conversation_inventory(database_name: Memory, *, owner: Owner) -> tuple[str, ...]:
     """The subjects *owner*'s transcripts in *database_name* hold, alphabetically.
 
     *database_name* of ``None`` lists every memory's. Empty when the database has no conversation graph, which is the common
@@ -72,7 +70,7 @@ def conversation_inventory(
     return tuple(str(row["name"]) for row in rows)
 
 
-def inventory_listing(database_name: str | None, limit: int, *, owner: Owner) -> str:
+def inventory_listing(database_name: Memory, limit: int, *, owner: Owner) -> str:
     """:func:`conversation_inventory` as one tool observation of at most *limit*.
 
     An observation rather than a section of the system prompt, which is where
