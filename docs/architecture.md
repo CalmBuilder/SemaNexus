@@ -118,7 +118,7 @@ flowchart TD
 | 输入 | 来源 | 必需 |
 | --- | --- | --- |
 | 表、列、视图、主键、已声明的外键 | 各连接 | 是 |
-| 表和列说明 | 首次接入时可读取 PostgreSQL 的 COMMENT ON 注释及 BigQuery 表说明。后续接入保留已有编辑。列类型或可空性变化时，空白列说明仍可从来源补齐。 | 否 |
+| 表和列说明 | 根据连接器和读取权限，首次接入可采集 PostgreSQL、DuckDB、MySQL、Snowflake、ClickHouse 的注释及 BigQuery 表说明。后续接入保留已有编辑。列类型或可空性变化时，空白列说明仍可从来源补齐。 | 否 |
 | 查询历史 | 由连接器读取，前提是数据库提供该信息（例如 Snowflake 的 `QUERY_HISTORY`） | 否 |
 | 自定义分析（保存的 SQL） | 在界面或 API 中创建，或通过导入获得 | 否 |
 | 既有本体和语义模型 | **设置 → 导入/导出**（Ossie YAML） | 否 |
@@ -143,10 +143,12 @@ flowchart TD
 | 最多采样 1,000 行；样本值至少 95% 不同时将列标记为唯一（`distinct_ratio`）；保留疑似键列中排序最靠前的一部分不同值 | SQL | 开启 | 需要可用的实时连接 |
 | 读取低基数列的不同值 | SQL | 开启 | **设置 → 语义编译 → 不同值扫描** |
 | 标记全空列：对样本中全为空的候选列分批计数；只有整张表确认无值时才记录空列表，问数时可看到该事实 | SQL | 开启 | 受不同值扫描和列样本值设置控制；未确认时不标为空 |
+| 根据采样值记录代码与名称的对应关系、疑似缺值标记和列名明确标注的单位。生成描述和问数时可参考这些线索 | 规则（`semantic/value_notes.py`） | 开启 | 采集列样本时计算，无需额外查询 |
+| 从列说明提取示例值，保留原文。示例不视为完整取值集合 | LLM，与候选外键一起提取 | 关闭 | `DESCRIPTION_SAMPLE_VALUES_ENABLED`，开启时跳过仓库样例、不同值和键值探测 |
 | 根据样本推断日期格式 | 规则（`semantic/date_format.py`） | 开启 | — |
 | 查找候选外键，标记关联表 | LLM，与已声明的键合并（`semantic/fk_suggester.py`） | 开启 | — |
 | 生成列描述 | LLM（`semantic/deterministic.py`） | 开启 | — |
-| 为术语命名，并生成描述、同义词和显示名称 | LLM（`semantic/term_extractor.py`） | 开启 | — |
+| 先参考全表信息生成术语、描述和同义词，再分批为字段命名。遗漏项补问一次，仍无可用名称时保留列名并记录日志 | LLM（`semantic/term_extractor.py`） | 开启 | `TERM_COLUMN_BATCH_SIZE` 默认 40，`TERM_MAX_TOKENS` 默认 4096 |
 | 生成术语的嵌入向量 | `EMBED`（`semantic/embed.py`） | 开启 | — |
 | 根据各术语的列提出派生指标 SQL 属性 | LLM + 规则（`semantic/sql_attribute_extractor.py`） | 关闭 | `ENABLE_TABLE_SQL_ATTRIBUTES` |
 
@@ -157,12 +159,13 @@ flowchart TD
 | 步骤 | 类型 | 默认状态 | 代码 |
 | --- | --- | --- | --- |
 | 将同一模式的多份表副本按名称前缀（`OLD_ROOMS`、`NEW_ROOMS`）分入术语族，使后续阶段能区分这些副本 | 规则（另用 `EMBED` 为变更的属性重建索引） | 开启 | `semantic/term_families.py`（`resolve_term_families`） |
-| 将每个外键列关联到所引用的术语属性：优先使用已声明的键；否则通过嵌入向量搜索和 LLM 选择，并比较两列的不同值验证，再检查其值包含当前列值的候选键。只有连接两列能返回数据时才保存推断出的关联（必要时将两边转为文本重试）；不会指向另一术语族中的表副本 | `EMBED` + LLM + SQL | 开启（`PREVENT_SEMANTIC_FK_DB_QUERIES` 可关闭值比较和连接检查） | `semantic/semantic_fk.py`（`resolve_semantic_fks`） |
+| 优先使用已声明的键。样本只用于推荐候选。验证推断关联时，须找到匹配行，并确认目标键经相同转换后非空值不重复。验证超时的列留待后续编译重试 | `EMBED` + LLM + SQL | 默认开启关联验证，可用 `SEMANTIC_FK_VALIDATION_ENABLED` 控制 | `semantic/semantic_fk.py`（`resolve_semantic_fks`） |
 | 在每组备选关联中选择一个默认连接 | LLM，失败时使用确定性回退 | 开启 | `select_semantic_fk_join_defaults` |
 | 将未找到关联的外键列挂接到该表的术语，或挂接到为关联表新建的术语 | LLM + `EMBED` | 开启 | `semantic/unmatched_fks.py`（`attach_unmatched_fk_columns`） |
 | 从查询历史中为每个术语最多提取 10 个表达式并建议 SQL 属性。使用频率排序尚未启用，因此取的是最先找到的 10 个，而不是使用最多的 10 个 | 解析（规则）+ LLM | 开启 | `semantic/sql_attribute_suggester.py` |
 | 为桥接表生成 SQL 属性，由重排模型选择各属性所属的术语 | LLM + `RERANK` | 开启 | `semantic/bridge_tables.py` |
 | 依据术语、列、样本、格式、两端外键及术语族，用一句话描述每个列属性 | LLM | 开启 | `semantic/attribute_descriptions.py`（`describe_column_attributes`） |
+| 从补充资料提取表和列的注释及 SQL 属性。注释与原描述分开保存。每次编译开始时清理已删除资料的注释和 SQL 属性，以及已编辑资料的旧注释 | `EMBED` + LLM | 默认关闭提取，`SUPPLEMENT_DIGEST_ENABLED` 不影响清理 | `semantic/supplements.py` |
 | 对目录和本体重新应用标签规则 | 规则 | 存在规则时开启 | `ingestion_service/semantic_scheduler.py` |
 
 `RERANK` 仅用于桥接表步骤，回答问题时不会调用。
@@ -425,7 +428,7 @@ every 24 hours, and on demand. Each pass retries eligible placeholders before pr
 | Input | Source | Required |
 | --- | --- | --- |
 | Tables, columns, views, primary keys, declared foreign keys | Each connection | Yes |
-| Table and column descriptions | The first catalog import reads PostgreSQL comments and BigQuery table descriptions where available. Later imports preserve edits. A type or nullability change can fill a blank column description from the source. | No |
+| Table and column descriptions | The first catalog import reads comments from PostgreSQL, DuckDB, MySQL, Snowflake and ClickHouse, and table descriptions from BigQuery, where available. Later imports preserve edits. A type or nullability change can fill a blank column description from the source. | No |
 | Query history | The connector, where the engine exposes it (for example Snowflake's `QUERY_HISTORY`) | No |
 | Custom analyses (saved SQL) | Created in the UI or API, or imported | No |
 | Prior ontologies and semantic models | **Settings → Import / Export** (Ossie YAML) | No |
@@ -453,7 +456,8 @@ when that is set lower.
 | Sample up to 1,000 rows; mark a column unique when at least 95% of its sampled values are distinct (`distinct_ratio`); keep the lowest distinct values of suspected key columns | SQL | On | Needs a live connection. The sample runs when any of `data_profiling_enabled` (uniqueness and `distinct_ratio`), `columns_sample_values_enabled` (sample values) or `date_time_format_detection_enabled` is on; each saves only its own part |
 | Distinct values of low-cardinality columns | SQL | On | `distinct_value_probing_enabled` flag (**Settings → Management**); also needs `columns_sample_values_enabled` |
 | Find columns that hold no value: a column that is NULL in every sampled row is counted over the whole table, one `COUNT` statement per 500 columns. A column with no value is stored with an empty `sample_values` list, and text-to-SQL says so when it shows the column | SQL | On | Same flags as the distinct values step: `distinct_value_probing_enabled` and `columns_sample_values_enabled` |
-| Take sample values from column descriptions instead (`Possible values: …`, `Example: …`): the foreign key detection call below names the values and the passages listing them; the values are stored as `sample_values` and the passages removed from the description. No sample, distinct or key values are queried or stored; earlier ones are kept, since a recompile no longer sees removed values | LLM, in the foreign key detection call (`semantic/description_values.py`) | Off | `description_sample_values_enabled` flag (env `DESCRIPTION_SAMPLE_VALUES_ENABLED`); overrides `columns_sample_values_enabled`, `distinct_value_probing_enabled` and the key-value probes of `semantic_fk_validation_enabled` |
+| Record code mappings and possible missing-value markers from sample rows, and units explicitly indicated by column names. Descriptions and SQL generation use this evidence | Rules (`semantic/value_notes.py`) | On | Runs when column samples are collected, without additional queries |
+| Extract example values from column descriptions. Keep the original descriptions and treat these examples as incomplete | LLM, in the foreign key detection call (`semantic/description_values.py`) | Off | `description_sample_values_enabled` flag (env `DESCRIPTION_SAMPLE_VALUES_ENABLED`); overrides `columns_sample_values_enabled`, `distinct_value_probing_enabled` and the key-value probes of `semantic_fk_validation_enabled` |
 | Infer date formats from samples | Rules (`semantic/date_format.py`) | On | `date_time_format_detection_enabled` flag |
 | Find foreign key candidates; mark junction tables | LLM, merged with declared keys (`semantic/fk_suggester.py`) | On; a table is marked as a junction only when the `junction_tables_enabled` flag is on (on by default; env `JUNCTION_TABLES_ENABLED`) | — |
 | Write column descriptions | LLM (`semantic/deterministic.py`) | When the `description_generation_enabled` flag is on (on by default; env `DESCRIPTION_GENERATION_ENABLED`). Also gates the descriptions written for unmatched foreign key columns | — |

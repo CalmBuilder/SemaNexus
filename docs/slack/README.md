@@ -2,7 +2,15 @@
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Slack connector
+# Slack 频道接入
+
+在「设置 → 功能管理」开启“会话记忆”和“从 Slack 频道学习”，再连接工作区并选择频道。两项开关默认关闭。接入前请先配置 Vault，否则机器人令牌将以明文保存在目录数据库中。
+
+1. 按下方说明创建 Slack 应用，核对[权限清单](app-manifest.yaml)，安装后取得机器人令牌。请勿将令牌提交到仓库。
+2. 将机器人邀请到希望同步的频道。在管理页填写对应的工作区和令牌，选择频道后查看同步状态。
+3. 使用已验证邮箱与频道成员身份匹配的账号检查检索结果。暂停同步会保留已采集的记忆。移除频道会删除其记忆，断开工作区会同时清除保存的令牌。
+
+## Slack connector
 
 SemaNexus can read chosen Slack channels directly through the Slack Web API
 and learn from their threads, with no export file and no intermediate service.
@@ -11,7 +19,7 @@ Every chosen channel becomes one conversation in a single shared memory called
 beside whichever database is selected, and recalls a channel only for the
 channel's own members.
 
-## Find the workspace
+### Find the workspace
 
 The Slack settings (Settings → Configurations, under **Learn from Slack
 Channels**) ask for the workspace the token is for, and refuse a token for any
@@ -27,7 +35,7 @@ On Enterprise Grid, use the workspace the app is installed in, not the
 organization's `*.enterprise.slack.com` address: the app is installed per
 workspace.
 
-## Get the Bot User OAuth Token (`xoxb-…`)
+### Get the Bot User OAuth Token (`xoxb-…`)
 
 The token belongs to a Slack app that you create once per workspace. You need
 permission to install apps in the workspace; on Enterprise Grid, or where app
@@ -73,7 +81,7 @@ Notes:
   and the app reinstalled: until then every channel fails with
   _Slack rejected the token: missing_scope (needs users:read.email)_.
 
-## Set up
+### Set up
 
 1. Note the workspace (see [Find the workspace](#find-the-workspace)), then
    create the Slack app in it and get its bot token (see
@@ -98,7 +106,7 @@ Notes:
 5. **Choose channels**. Each is learned into the shared `slack` memory; there is
    no database to pick.
 
-## How it syncs
+### How it syncs
 
 The ingestion service runs a pass every 30 minutes (and on **Sync now**). The
 first pass reads the last 30 days (or from **since** on
@@ -109,7 +117,7 @@ skips what a pass would read. Threads
 are cached after the shared Slack redaction pass and the channel's memory is
 rebuilt at most every 6 hours when something changed.
 
-## Who gets a channel recalled
+### Who gets a channel recalled
 
 Only the channel's current members. Each sync pass lists the channel's members
 and matches them to SemaNexus users by email (`users.lookupByEmail`):
@@ -124,7 +132,7 @@ and matches them to SemaNexus users by email (`users.lookupByEmail`):
   is no fixed deadline. Which Slack user an email belongs to is looked up again
   once a day, or at once when the user's email changes.
 
-## Things to know
+### Things to know
 
 - Admins do not see Slack memory in File Management; it is managed in the Slack
   settings under Configurations.
@@ -149,7 +157,7 @@ and matches them to SemaNexus users by email (`users.lookupByEmail`):
   available in the settings while Learn from Slack Channels is off.
 - Messages from bots and workflows are attributed to "Unknown User".
 
-## Upgrading: Conversation Memory is now the master switch
+### Upgrading: Conversation Memory is now the master switch
 
 This release puts every conversation memory source under **Conversation
 Memory** (`conversation_enabled`). Check two settings after upgrading:
@@ -163,7 +171,7 @@ Memory** (`conversation_enabled`). Check two settings after upgrading:
   `app_conversation_enabled` on stops remembering app chats until Conversation
   Memory is turned on too.
 
-## API
+### API
 
 `/api/slack/connections`, `/api/slack/connections/{id}/{test,channels}`,
 `/api/slack/channels[/{id}]`, `POST /api/slack/sync`; see `docs/openapi/backend.json`.

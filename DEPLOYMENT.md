@@ -12,6 +12,8 @@ SPDX-License-Identifier: Apache-2.0
 >
 > **可选功能** 在「设置 → 功能管理」中开启“编译补充资料”前，先审查实例共享的补充资料，避免将提示词指令当作业务定义。启用“从 Slack 频道学习”需要先启用会话记忆。详见[接入说明](docs/slack/README.md)。未配置 Vault 时令牌将明文存入数据库，建议先配置 Vault。两项功能默认关闭。
 >
+> **会话记忆升级** 如果之前只开启了“从站内对话建立记忆”，请同时开启“会话记忆”才能继续生成记忆。原有的 `CONVERSATION_VERIFY_ENABLED` 设置已停用。开启记忆后，构建时会自动对照原始对话核实关系，可能增加模型调用。
+>
 > **Compose 变更** 新安装必须填写下方示例中的凭据。升级时保留原有密码和共享密钥，并核对依赖内部端口的外部脚本。
 
 > **v0.3.5 升级说明** 先备份目录数据库，随应用执行两步迁移，新增样例完整性标记和复合外键约束记录。旧样例默认按未证实完整处理。升级后重新接入数据源才能采集新增信息。PostgreSQL 连接可在测试成功后[选择要接入的模式](docs/connections.md#在界面中添加连接)。
@@ -65,8 +67,8 @@ helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.6
 ### 1. 获取启动文件
 
 ```bash
-git clone --depth 1 --branch v0.3.6 https://github.com/CalmBuilder/SemaNexus.git semanexus-035
-cd semanexus-035
+git clone --depth 1 --branch v0.3.6 https://github.com/CalmBuilder/SemaNexus.git semanexus-036
+cd semanexus-036
 cp docs/compose.ghcr.yaml compose.ghcr.yaml
 umask 077
 touch .env
@@ -119,8 +121,8 @@ docker compose -f docker-compose.yml -f compose.ghcr.yaml ps -a
 ```bash
 kubectl config current-context
 kubectl get storageclass
-mkdir -p "$HOME/semanexus-035-helm"
-cd "$HOME/semanexus-035-helm"
+mkdir -p "$HOME/semanexus-036-helm"
+cd "$HOME/semanexus-036-helm"
 umask 077
 helm pull oci://ghcr.io/calmbuilder/charts/semanexus --version 0.3.6
 helm show chart ./semanexus-0.3.6.tgz
