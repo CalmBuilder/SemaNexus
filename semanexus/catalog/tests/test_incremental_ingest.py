@@ -328,3 +328,101 @@ def test_case_distinct_schemas_survive_reingestion(source_db: str) -> None:
     assert after["sales"] == both["sales"]
     assert "upper_orders" not in catalog.tables(source_db)
     assert "lower_orders" in catalog.tables(source_db)
+
+
+def _comment_matches(database: str) -> dict[tuple[str, str], bool]:
+    from sqlalchemy import select
+
+    from semanexus.catalog.store.schemas import _catalog_join
+    from semanexus.dal import schema as s
+    from semanexus.dal.attributes import _matches_source_comment
+    from semanexus.dal.session import store
+
+    rows = store().query_read(
+        select(
+            s.catalog_schema.c.name.label("schema"),
+            s.catalog_column.c.name,
+            _matches_source_comment().label("matches"),
+        )
+        .select_from(_catalog_join())
+        .where(
+            s.catalog_database.c.name == database, s.catalog_table.c.name == "customer"
+        )
+    )
+    return {(r["schema"], r["name"]): r["matches"] for r in rows}
+
+
+def test_source_comments_follow_physical_columns_without_overwriting(
+    source_db: str,
+) -> None:
+    from semanexus.dal.session import store
+
+    _mutate(
+        source_db,
+        "COMMENT ON COLUMN shop.customer.name IS '姓名。'",
+        "COMMENT ON COLUMN shop.customer.email IS 'Email address.'",
+        "CREATE SCHEMA archive",
+        "CREATE TABLE archive.customer (name text)",
+        "COMMENT ON COLUMN archive.customer.name IS E'姓名。\\n仅供存档。'",
+    )
+    _ingest(source_db)
+    expected = {
+        ("shop", "name"): True,
+        ("shop", "email"): True,
+        ("shop", "customer_id"): False,
+        ("archive", "name"): True,
+    }
+    assert _comment_matches(source_db) == expected
+    _mutate(
+        source_db,
+        "COMMENT ON COLUMN shop.customer.name IS '姓名。 '",
+        "COMMENT ON COLUMN shop.customer.email IS NULL",
+        "ALTER TABLE archive.customer ALTER COLUMN name TYPE varchar(50)",
+    )
+    _ingest(source_db)
+    expected.update({("shop", "name"): False, ("shop", "email"): False})
+    assert _comment_matches(source_db) == expected
+    assert (
+        catalog.column_property(source_db, "customer", "email", "description")
+        == "Email address."
+    )
+    store().query_write(
+        """UPDATE catalog_column c SET description='Edited', description_certified=true
+           FROM catalog_table t JOIN catalog_schema s ON t.schema_id=s.id
+           JOIN catalog_database d ON s.database_id=d.id
+           WHERE c.table_id=t.id AND s.name='archive' AND d.name=:db AND c.name='name'""",
+        {"db": source_db},
+    )
+    _ingest(source_db)
+    assert not any(_comment_matches(source_db).values())
+    _mutate(source_db, "COMMENT ON COLUMN shop.customer.email IS 'Email address.'")
+    _ingest(source_db)
+    assert _comment_matches(source_db)["shop", "email"]
+    _ingest(source_db, deny=".*")
+    assert not any(_comment_matches(source_db).values())
+
+
+def test_source_comment_refresh_is_atomic_and_rejects_duplicate_keys(
+    source_db: str,
+) -> None:
+    import pandas as pd
+    from semanexus.catalog.store.schemas import sync_column_comments
+    from semanexus.dal.session import write_transaction
+
+    _mutate(source_db, "COMMENT ON COLUMN shop.customer.name IS 'Full name.'")
+    _ingest(source_db)
+    row = dict(
+        table_schema="shop",
+        table_name="customer",
+        column_name="name",
+        description="Full name.",
+    )
+    duplicate = pd.DataFrame([row, row])
+    with pytest.raises(RuntimeError, match="abort"):
+        with write_transaction():
+            sync_column_comments(source_db, duplicate)
+            assert not any(_comment_matches(source_db).values())
+            raise RuntimeError("abort")
+    assert _comment_matches(source_db)["shop", "name"]
+    sync_column_comments(source_db, duplicate)
+    assert not any(_comment_matches(source_db).values())

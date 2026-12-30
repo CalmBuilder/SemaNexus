@@ -130,6 +130,7 @@ export const SinglePageView = ({
 					errorBanner: props.header.errorBanner,
 				}}
 				sections={props.sections}
+				beforeSections={props.beforeSections}
 				rightPanel={props?.rightPanel}
 				leftPanel={props?.leftPanel}
 				entityUpdatingProperties={props?.entityUpdatingProperties}

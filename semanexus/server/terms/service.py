@@ -111,6 +111,7 @@ def update_column_attribute(
     sample_values: list[str] | None = None,
     certified: bool | None = None,
     modified_by: str | None = None,
+    adopt_draft: str | None = None,
     touch: bool = False,
 ) -> dict[str, Any] | None:
     """Update ColumnAttribute metadata and refresh related VDB rows.
@@ -142,6 +143,13 @@ def update_column_attribute(
                 raise ValueError(error)
 
     with write_transaction():
+        if adopt_draft is not None:
+            draft = attributes_dal.current_description_draft(
+                attr_id, term_id, lock=True
+            )
+            if not draft or draft["revision"] != adopt_draft:
+                raise ValueError("Draft or source changed. Refresh and review again.")
+            description = draft["description"]
         row = attributes_dal.update_column_attribute(
             attr_id,
             term_id,

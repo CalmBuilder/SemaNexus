@@ -44,6 +44,7 @@ class TermUpdate(BaseModel):
 
 
 class ColumnAttributeUpdate(BaseModel):
+    adopt_draft: str | None = Field(default=None, min_length=1)
     name: str | None = Field(default=None, min_length=1)
     description: str | None = None
     sample_values: list[str] | None = None
@@ -208,9 +209,14 @@ def update_column_attribute(
         )
 
     try:
+        if "adopt_draft" in patch and (len(patch) != 1 or not patch["adopt_draft"]):
+            raise HTTPException(
+                status_code=422, detail="Adopt a draft separately from other edits"
+            )
         row = term_service.update_column_attribute(
             term_id,
             attr_id,
+            adopt_draft=patch.get("adopt_draft"),
             name=name if isinstance(name, str) else None,
             description=patch.get("description"),
             sample_values=patch.get("sample_values"),

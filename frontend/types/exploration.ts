@@ -302,6 +302,8 @@ export type ColumnAttributeExplorationDetails = {
 		id: string;
 		name: string | null;
 		description: string | null;
+		description_certified?: boolean | null;
+		draft?: { revision: string; description: string } | null;
 		data_type: string | null;
 		table_id: string | null;
 		table_name: string | null;

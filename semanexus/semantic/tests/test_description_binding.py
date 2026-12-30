@@ -88,7 +88,8 @@ def test_generated_descriptions_bind_both_writers(
         catalog_writes.update(descriptions)
         return [f"column-{ids[name]}" for name in descriptions]
 
-    def attr_store(descriptions: dict[str, str]) -> int:
+    def attr_store(descriptions: dict[str, str], *, contexts: dict[str, bytes]) -> int:
+        assert contexts.keys() == descriptions.keys()
         attribute_writes.update(descriptions)
         return len(descriptions)
 
@@ -109,6 +110,7 @@ def test_generated_descriptions_bind_both_writers(
     semantic = [
         {
             "attribute_id": f"attribute-{ids[name]}",
+            "draft_context": name.encode(),
             "column_id": f"column-{ids[name]}",
             "column_name": name,
             "table_id": "billing-table",

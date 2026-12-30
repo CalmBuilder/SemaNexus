@@ -19,11 +19,13 @@ from dataclasses import asdict, dataclass
 import itertools
 import logging
 import math
+import uuid
 from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
     FromClause,
+    Select,
     and_,
     any_,
     bindparam,
@@ -232,6 +234,9 @@ def update_column_attribute(
     )
     if not updated:
         return None
+    if touch:
+        draft = s.column_attribute_draft
+        store().query_write(draft.delete().where(draft.c.attribute_id == attr_id))
 
     # An attribute reaches at most one column, but order the pick anyway so
     # repeated calls agree with each other.
@@ -696,7 +701,7 @@ def fetch_value_key_candidates(database_name: str) -> list[dict[str, Any]]:
     return [dict(row) for row in store().query_read(statement)]
 
 
-def _compile_may_delete(attribute: Any) -> Any:
+def _untouched_semantic_attribute(attribute: Any) -> Any:
     """A semantic attribute nobody certified or edited."""
     return and_(
         attribute.c.source == SEMANTIC_SOURCE,
@@ -723,7 +728,7 @@ def fetch_extension_candidates(database_name: str) -> list[dict[str, Any]]:
     ``data_type`` and ``distinct_values``.
     """
     attribute = s.column_attribute
-    deletable = _compile_may_delete(attribute)
+    deletable = _untouched_semantic_attribute(attribute)
     declared_fk = (
         select(literal(1))
         .where(s.column__foreign_key.c.source_column_id == s.catalog_column.c.id)
@@ -816,7 +821,7 @@ def delete_column_attributes(column_id: str, attribute_ids: list[str]) -> list[s
         )
         .where(
             s.column__has_attribute.c.column_id == column_id,
-            ~_compile_may_delete(owned),
+            ~_untouched_semantic_attribute(owned),
         )
         .exists()
     )
@@ -824,7 +829,7 @@ def delete_column_attributes(column_id: str, attribute_ids: list[str]) -> list[s
         delete(attribute)
         .where(
             attribute.c.id.in_(list(attribute_ids)),
-            _compile_may_delete(attribute),
+            _untouched_semantic_attribute(attribute),
             ~protected,
         )
         .returning(attribute.c.id)
@@ -859,19 +864,75 @@ def demote_extension_key(
     return deleted
 
 
-def fetch_attributes_to_describe(database_name: str) -> list[dict[str, Any]]:
-    """Every semantic ColumnAttribute of *database_name* with no description yet.
+def _source_comment_digest():
+    comments = s.catalog_column_comment
+    return (
+        select(comments.c.digest)
+        .where(comments.c.column_id == s.catalog_column.c.id)
+        .correlate(s.catalog_column)
+        .scalar_subquery()
+    )
 
-    One row per attribute, joined to its owning column, table and Term, with
-    everything a description is written from: ``attribute_id``,
-    ``attribute_name``, ``term_name``, ``term_description``, ``table_id``,
-    ``table_name``, ``table_description``, ``column_id``, ``column_name``,
-    ``column_description``, ``data_type``, ``sample_values``,
-    ``sample_values_complete``, ``distinct_ratio``, ``format``, ``value_notes`` and
-    ``family_prefix``.
-    """
-    blank = func.trim(func.coalesce(s.column_attribute.c.description, "")) == ""
-    statement = (
+
+def _matches_source_comment() -> ColumnElement[bool]:
+    """Exact equality only, never permission to overwrite or certify."""
+    return func.coalesce(
+        _source_comment_digest()
+        == func.sha256(func.convert_to(s.catalog_column.c.description, "UTF8")),
+        False,
+    )
+
+
+def _eligible_description() -> ColumnElement[bool]:
+    attr = s.column_attribute
+    return and_(
+        _untouched_semantic_attribute(attr),
+        attr.c.imported_id.is_(None),
+        func.trim(func.coalesce(attr.c.description, "")) == "",
+    )
+
+
+def _description_context() -> ColumnElement[bytes]:
+    """Bind a draft to the exact source and definition shown to the reviewer."""
+    parts = [
+        s.column_attribute.c.id,
+        s.column_attribute.c.name,
+        s.term.c.id,
+        s.term.c.name,
+        s.term.c.description,
+        s.catalog_database.c.id,
+        s.catalog_database.c.name,
+        s.catalog_schema.c.id,
+        s.catalog_schema.c.name,
+        s.catalog_table.c.id,
+        s.catalog_table.c.name,
+        s.catalog_table.c.description,
+        s.catalog_column.c.id,
+        s.catalog_column.c.name,
+        s.catalog_column.c.data_type,
+        s.catalog_column.c.description,
+        s.catalog_column.c.description_certified,
+        _source_comment_digest(),
+    ]
+    return func.sha256(
+        func.convert_to(func.json_build_array(*parts).cast(s.Text), "UTF8")
+    )
+
+
+def _single_owner() -> ColumnElement[bool]:
+    other = s.column__has_attribute.alias("other_owner")
+    return (
+        ~select(other.c.column_id)
+        .where(
+            other.c.attribute_id == s.column_attribute.c.id,
+            other.c.column_id != s.catalog_column.c.id,
+        )
+        .exists()
+    )
+
+
+def _description_rows() -> Select:
+    return (
         select(
             s.column_attribute.c.id.label("attribute_id"),
             s.column_attribute.c.name.label("attribute_name"),
@@ -883,6 +944,14 @@ def fetch_attributes_to_describe(database_name: str) -> list[dict[str, Any]]:
             s.catalog_column.c.id.label("column_id"),
             s.catalog_column.c.name.label("column_name"),
             s.catalog_column.c.description.label("column_description"),
+            _matches_source_comment().label("matches_source_comment"),
+            _source_comment_digest().is_not(None).label("has_source_comment"),
+            _description_context().label("draft_context"),
+            select(s.column_attribute_draft.c.attribute_id)
+            .where(s.column_attribute_draft.c.attribute_id == s.column_attribute.c.id)
+            .correlate(s.column_attribute)
+            .exists()
+            .label("has_draft"),
             s.catalog_column.c.data_type,
             s.catalog_column.c.sample_values,
             s.catalog_column.c.sample_values_complete,
@@ -914,14 +983,84 @@ def fetch_attributes_to_describe(database_name: str) -> list[dict[str, Any]]:
             )
             .join(s.term, s.term.c.id == s.column_attribute__term.c.term_id)
         )
+        .where(_eligible_description())
+    )
+
+
+def fetch_attributes_to_describe(database_name: str) -> list[dict[str, Any]]:
+    """Blank, untouched semantic attributes with one owner and no current draft.
+
+    One row per attribute, joined to its owning column, table and Term, with
+    everything a description is written from: ``attribute_id``,
+    ``attribute_name``, ``term_name``, ``term_description``, ``table_id``,
+    ``table_name``, ``table_description``, ``column_id``, ``column_name``,
+    ``column_description``, ``matches_source_comment``, ``data_type``, ``sample_values``,
+    ``sample_values_complete``, ``distinct_ratio``, ``format``, ``value_notes`` and
+    ``family_prefix``.
+    """
+    draft = s.column_attribute_draft
+    # A change can trigger a new review, but missing source evidence cannot
+    # turn a previously pending rewrite into an ordinary automatic fill.
+    pending = (
+        select(draft.c.attribute_id)
+        .where(
+            draft.c.attribute_id == s.column_attribute.c.id,
+            or_(
+                draft.c.context == _description_context(),
+                ~_matches_source_comment(),
+            ),
+        )
+        .correlate_except(draft)
+        .exists()
+    )
+    statement = (
+        _description_rows()
         .where(
             s.catalog_database.c.name == database_name,
-            s.column_attribute.c.source == SEMANTIC_SOURCE,
-            blank,
+            _single_owner(),
+            ~pending,
         )
         .order_by(s.catalog_table.c.name, s.catalog_column.c.ordinal_position)
     )
     return [dict(row) for row in store().query_read(statement)]
+
+
+def current_description_draft(
+    attr_id: str, term_id: str, *, lock: bool = False
+) -> dict[str, Any] | None:
+    draft = s.column_attribute_draft
+    stmt = (
+        _description_rows()
+        .join(draft, draft.c.attribute_id == s.column_attribute.c.id)
+        .join(
+            s.catalog_column_comment,
+            s.catalog_column_comment.c.column_id == s.catalog_column.c.id,
+        )
+        .with_only_columns(
+            s.catalog_column.c.id.label("column_id"),
+            draft.c.revision,
+            draft.c.description.label("proposed"),
+        )
+        .where(
+            s.column_attribute.c.id == attr_id,
+            s.term.c.id == term_id,
+            _single_owner(),
+            s.catalog_column_comment.c.digest
+            == func.sha256(func.convert_to(s.catalog_column.c.description, "UTF8")),
+            draft.c.context == _description_context(),
+        )
+    )
+    if lock:
+        stmt = stmt.with_for_update()
+    rows = store().query_read(stmt)
+    if not rows:
+        return None
+    row = rows[0]
+    return {
+        "column_id": row["column_id"],
+        "revision": row["revision"],
+        "description": row["proposed"],
+    }
 
 
 def fetch_semantic_fk_ends(database_name: str) -> list[dict[str, Any]]:
@@ -973,21 +1112,74 @@ def fetch_semantic_fk_ends(database_name: str) -> list[dict[str, Any]]:
     return [dict(row) for row in store().query_read(statement)]
 
 
-def store_attribute_descriptions(descriptions: dict[str, str]) -> int:
-    """Write descriptions onto attributes that still have none.
+def store_attribute_descriptions(
+    descriptions: dict[str, str], *, contexts: dict[str, bytes] | None = None
+) -> int:
+    """Recheck each model input before writing a draft or an active definition.
 
-    Keyed by attribute id. An attribute described in the meantime — by a person
-    editing it while a compile runs — keeps its description. Returns the number
-    of attributes written.
+    The compile passes the observed context for every output. Legacy callers
+    without a snapshot can only fill a blank without source evidence or a draft.
+    Return the number activated, excluding unconfirmed proposals.
     """
     if not descriptions:
         return 0
+    draft = s.column_attribute_draft
+    ready: dict[str, str] = {}
+    proposals = []
+    with write_transaction():
+        rows = store().query_read(
+            _description_rows()
+            .where(s.column_attribute.c.id.in_(list(descriptions)), _single_owner())
+            .order_by(s.column_attribute.c.id)
+            .with_for_update()
+        )
+        for row in rows:
+            aid = row["attribute_id"]
+            context = row["draft_context"]
+            if contexts is not None and contexts.get(aid) != context:
+                continue
+            text = descriptions[aid]
+            if row["has_source_comment"]:
+                if contexts is None or not row["matches_source_comment"]:
+                    continue
+                if row["has_draft"] or text != row["column_description"]:
+                    proposals.append(
+                        dict(
+                            attribute_id=aid,
+                            context=context,
+                            description=text,
+                            revision=str(uuid.uuid4()),
+                        )
+                    )
+                    continue
+            if not row["has_draft"]:
+                ready[aid] = text
+
+        if proposals:
+            stmt = insert(draft).values(proposals)
+            store().query_write(
+                stmt.on_conflict_do_update(
+                    index_elements=[draft.c.attribute_id],
+                    set_={
+                        key: stmt.excluded[key]
+                        for key in ("context", "description", "revision")
+                    },
+                    where=draft.c.context != stmt.excluded.context,
+                )
+            )
+        return _fill_descriptions(ready) if ready else 0
+
+
+def _fill_descriptions(descriptions: dict[str, str]) -> int:
     attribute = s.column_attribute
     rows = store().query_write(
         update(attribute)
         .where(
             attribute.c.id.in_(list(descriptions)),
-            func.trim(func.coalesce(attribute.c.description, "")) == "",
+            _eligible_description(),
+            ~select(s.column_attribute_draft.c.attribute_id)
+            .where(s.column_attribute_draft.c.attribute_id == attribute.c.id)
+            .exists(),
         )
         .values(
             description=case(

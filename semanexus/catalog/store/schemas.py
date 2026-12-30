@@ -16,6 +16,7 @@ error; it is the diff silently doing nothing.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from threading import Lock
 
@@ -43,7 +44,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from semanexus.catalog.constants import Labels, TableTypes
 from semanexus.catalog.model.node import CatalogNode
 from semanexus.catalog.model.schema import Schema
-from semanexus.catalog.normalize import normalize_columns, normalize_tables
+from semanexus.catalog.normalize import chunks, normalize_columns, normalize_tables
 from semanexus.catalog.store.registry import entity_spec
 from semanexus.catalog.store.rows import upsert_row
 from semanexus.dal import schema as s
@@ -734,3 +735,74 @@ def _column_ids_by_name(database_name: str) -> dict[tuple[str, str, str], str]:
     return {
         (r["schema_name"], r["table_name"], r["column_name"]): r["id"] for r in rows
     }
+
+
+def sync_column_comments(database_name: str, columns: pd.DataFrame | None) -> None:
+    """Record unambiguous source fingerprints without touching curated text.
+
+    Resolve physical names against the stored ids, not the temporary ids
+    of the extracted frame. A repeated key, even with identical text, is
+    ambiguous. Retire stale fingerprints in the same transaction.
+    """
+    digests = {}
+    if columns is not None and not columns.empty:
+        keys = ["table_schema", "table_name", "column_name"]
+        unique = columns.loc[
+            ~columns.duplicated(keys, keep=False), [*keys, "description"]
+        ]
+        for schema, table, column, text in unique.itertuples(index=False, name=None):
+            if isinstance(text, str) and text.strip():
+                digests[schema, table, column] = hashlib.sha256(
+                    text.encode("utf-8")
+                ).digest()
+    comments = s.catalog_column_comment
+    with write_transaction():
+        store().query_read(
+            select(s.catalog_database.c.id)
+            .where(s.catalog_database.c.name == database_name)
+            .with_for_update()
+        )
+        if not digests:
+            # Avoid loading the entire catalog for sources without comments.
+            ids = (
+                select(s.catalog_column.c.id)
+                .select_from(_catalog_join())
+                .where(s.catalog_database.c.name == database_name)
+            )
+            store().query_write(delete(comments).where(comments.c.column_id.in_(ids)))
+            return
+        rows = store().query_read(
+            select(
+                s.catalog_schema.c.name.label("schema_name"),
+                s.catalog_table.c.name.label("table_name"),
+                s.catalog_column.c.name.label("column_name"),
+                s.catalog_column.c.id,
+                comments.c.digest,
+            )
+            .select_from(
+                _catalog_join().outerjoin(
+                    comments, comments.c.column_id == s.catalog_column.c.id
+                )
+            )
+            .where(s.catalog_database.c.name == database_name)
+        )
+        retired, changed = [], []
+        for row in rows:
+            key = (row["schema_name"], row["table_name"], row["column_name"])
+            digest = digests.get(key)
+            if digest == row["digest"]:
+                continue
+            if digest is None:
+                retired.append(row["id"])
+            else:
+                changed.append({"column_id": row["id"], "digest": digest})
+        for batch in chunks(retired, 1000):
+            store().query_write(delete(comments).where(comments.c.column_id.in_(batch)))
+        for batch in chunks(changed, 1000):
+            stmt = insert(comments).values(batch)
+            store().query_write(
+                stmt.on_conflict_do_update(
+                    index_elements=[comments.c.column_id],
+                    set_={"digest": stmt.excluded.digest},
+                )
+            )

@@ -33,6 +33,7 @@ from sqlalchemy import and_, case, func, literal, or_, select
 
 from semanexus.catalog.constants import Edges, Labels
 from semanexus.dal import schema as s
+from semanexus.dal.attributes import current_description_draft
 from semanexus.dal.attributes import semantic_fk_is_data_backed
 
 # Private on purpose, and imported across modules on purpose: these are the one
@@ -851,11 +852,14 @@ def fetch_column_attribute_exploration_details(
     if not total:
         return {"term": term, "columns": [], "columns_total": 0}
 
+    # Keep the catalog text and its own certification together. The table
+    # summary can fall back to attribute text when the column is blank.
+    fields = (*_COLUMN_REF_COLUMNS, s.catalog_column.c.description_certified)
     page = (
-        select(*_COLUMN_REF_COLUMNS, func.array_agg(link.c.rel_type).label("rel_types"))
+        select(*fields, func.array_agg(link.c.rel_type).label("rel_types"))
         .select_from(linked_columns)
         .where(*conditions)
-        .group_by(*_COLUMN_REF_COLUMNS)
+        .group_by(*fields)
         .order_by(
             s.catalog_table.c.name, s.catalog_column.c.name, s.catalog_column.c.id
         )
@@ -864,16 +868,19 @@ def fetch_column_attribute_exploration_details(
     if limit is not None:
         page = page.limit(limit)
 
+    rows = store().query_read(page)
+    draft = current_description_draft(attr_id, term["id"]) if term and rows else None
     return {
         "term": term,
         "columns": [
             {
+                "draft": draft if draft and row["id"] == draft["column_id"] else None,
                 **{
                     key: value for key, value in dict(row).items() if key != "rel_types"
                 },
                 "relationship_types": _relationship_types(row["rel_types"]),
             }
-            for row in store().query_read(page)
+            for row in rows
         ],
         "columns_total": total,
     }

@@ -24,6 +24,25 @@
         "title": "ApplyBody",
         "type": "object"
       },
+      "AttributeDescriptionDraft": {
+        "additionalProperties": true,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "description"
+        ],
+        "title": "AttributeDescriptionDraft",
+        "type": "object"
+      },
       "Batch": {
         "properties": {
           "candidates": {
@@ -666,6 +685,27 @@
             ],
             "title": "Description"
           },
+          "description_certified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Certified"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttributeDescriptionDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -797,6 +837,18 @@
       },
       "ColumnAttributeUpdate": {
         "properties": {
+          "adopt_draft": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adopt Draft"
+          },
           "certified": {
             "anyOf": [
               {

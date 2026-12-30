@@ -515,6 +515,33 @@ def test_column_details_carry_the_attribute_owner_for_both_link_kinds(
         _drop_attribute(attribute)
 
 
+def test_attribute_pages_keep_raw_column_descriptions_and_certification(
+    world: World,
+) -> None:
+    attribute = _customer_reference(world)
+    try:
+        owner = world.columns["customers.id"]
+        ref = world.columns["orders.customer_id"]
+        for column, text in ((owner, "Customer key"), (ref, None)):
+            store().query_write(
+                s.catalog_column.update()
+                .where(s.catalog_column.c.id == column)
+                .values(description=text, description_certified=column == owner)
+            )
+        pages = [
+            e.fetch_column_attribute_exploration_details(attribute, skip=i, limit=1)
+            for i in range(2)
+        ]
+        assert all(page["columns_total"] == 2 for page in pages)
+        assert {
+            col["id"]: (col["description"], col["description_certified"])
+            for page in pages
+            for col in page["columns"]
+        } == {owner: ("Customer key", True), ref: (None, False)}
+    finally:
+        _drop_attribute(attribute)
+
+
 def test_table_details_lists_semantic_fks_both_ways_with_evidence(world) -> None:
     attribute = _customer_reference(world)
     try:

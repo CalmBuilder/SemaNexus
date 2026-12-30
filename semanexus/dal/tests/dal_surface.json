@@ -10,6 +10,7 @@
   "attributes": {
     "SemanticFkEvidence": "class(object)",
     "column_participates_in_semantic_fk": "(col_id: 'str') -> 'bool'",
+    "current_description_draft": "(attr_id: 'str', term_id: 'str', *, lock: 'bool' = False) -> 'dict[str, Any] | None'",
     "delete_column_attributes": "(column_id: 'str', attribute_ids: 'list[str]') -> 'list[str]'",
     "demote_extension_key": "(column_id: 'str', attribute_ids: 'list[str]', parent_attribute_id: 'str', *, rationale: 'str | None' = None) -> 'list[str]'",
     "fetch_attr_column_contexts": "(attr_ids: 'list[str]', *, database_name: 'str | None') -> 'dict[str, dict]'",
@@ -35,7 +36,7 @@
     "semantic_fk_is_data_backed": "(method: 'str | None') -> 'bool'",
     "semantic_fk_rank": "(method: 'str | None', containment: 'float | None' = None, vector_distance: 'float | None' = None, join_verified: 'bool | None' = None) -> 'SemanticFkRank'",
     "set_semantic_fk_join_defaults": "(edges: 'list[tuple[str, str]]', enabled: 'set[tuple[str, str]]') -> 'bool'",
-    "store_attribute_descriptions": "(descriptions: 'dict[str, str]') -> 'int'",
+    "store_attribute_descriptions": "(descriptions: 'dict[str, str]', *, contexts: 'dict[str, bytes] | None' = None) -> 'int'",
     "update_column_attribute": "(attr_id: 'str', term_id: 'str', *, name: 'str | None' = None, description: 'str | None' = None, certified: 'bool | None' = None, modified_by: 'str | None' = None, touch: 'bool' = False) -> 'dict[str, Any] | None'"
   },
   "candidates": {

@@ -1089,6 +1089,11 @@ class ColumnExplorationDetails(ApiModel):
     sql_queries: list[TableSqlQuery] = Field(default_factory=list)
 
 
+class AttributeDescriptionDraft(ApiModel):
+    revision: str
+    description: str
+
+
 class ColumnAttributeExplorationColumn(ApiModel):
     """One Column HAS_ATTRIBUTE/SEMANTIC_FK-linked to a ColumnAttribute.
 
@@ -1102,6 +1107,8 @@ class ColumnAttributeExplorationColumn(ApiModel):
     id: str
     name: str | None = None
     description: str | None = None
+    draft: AttributeDescriptionDraft | None = None
+    description_certified: bool | None = None
     data_type: str | None = None
     table_id: str | None = None
     table_name: str | None = None

@@ -17,6 +17,7 @@ from sqlglot import exp
 from sqlglot.optimizer.scope import traverse_scope
 
 from semanexus.dal.datasources import fetch_tables_by_ids
+from semanexus.retrieval.text_to_sql.react.catalog import with_column_descriptions
 from semanexus.retrieval.text_to_sql.react.context import ToolContext
 from semanexus.retrieval.text_to_sql.react.run_sql import check_read_query
 from semanexus.utils.llm_invoke import (
@@ -288,7 +289,7 @@ def _review_tables(ctx: ToolContext, database_name: str) -> list[dict[str, Any]]
         # The planner can miss a peer definition if its initial search only
         # brought back one of the relevant tables.
         return [
-            t
+            with_column_descriptions(t, review=True)
             for t in fetch_tables_by_ids(ids)
             if t.get("database_name") == database_name
         ]

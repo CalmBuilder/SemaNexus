@@ -5,6 +5,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	'Generated draft · Not in use': '生成稿 · 尚未采用',
+	'Check every condition against the column. Adoption updates the attribute only and does not certify it.':
+		'请逐项核对原文中的条件。采用后只更新业务属性说明，认证状态不变。',
+	'Could not confirm adoption. Refresh and review the latest definitions.':
+		'未能确认是否已采用，请刷新页面核对最新说明。',
+	'Confirm and adopt description': '确认并采用说明',
+	'Compare definitions': '语义核对',
+	'Certification applies to each definition separately. Check units and conditions before using them together.':
+		'列和属性分别认证。请核对两份说明中的单位和适用条件。',
+	'No historical binding record': '缺少历史绑定记录',
+	'Attribute description': '业务属性说明',
+	'No attribute description': '属性未填写说明',
+	'Loading column definitions…': '正在读取关联字段…',
+	'Could not verify all linked columns. Refresh this page if the links have changed.':
+		'未能完整核对关联字段。如绑定已变化，请刷新页面。',
+	'No linked columns found.': '当前未找到关联字段。',
+	'Direct column': '直接字段',
+	'Referencing column': '引用字段',
+	'Catalog column description': '目录列原文',
+	'Certification unknown': '认证状态未知',
+	'No description on the column itself.': '列本身没有填写说明。',
 	'Loading terms': '正在加载术语',
 	Tags: '标签',
 	None: '无',

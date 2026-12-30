@@ -143,7 +143,7 @@ backend:
   # wait-for-catalog-schema init container blocks until public.alembic_version
   # matches it, so new Pods never serve against a schema the migration Job has
   # not finished applying. Bump this with the migration, in the same commit.
-  alembicRevision: a6c1e9d4f203
+  alembicRevision: 11c7b8ff42d2
   # Local build names. Override all three image repositories and tags with
   # images built from this checkout and accessible to the target cluster.
   image:

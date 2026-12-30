@@ -6,6 +6,7 @@
 
 'use client';
 
+import { SemanticReview } from './SemanticReview';
 import { useI18n } from '@/i18n';
 import { TablePager } from '@/common/Table';
 
@@ -1013,6 +1014,14 @@ export const TermsView = () => {
 			const samplesEditable = sampleValuesEditable(attr.datatype);
 
 			return {
+				beforeSections: (
+					<SemanticReview
+						key={attr.id}
+						attribute={attr}
+						termId={focusId}
+						onAdopted={() => setColumnAttrsEpoch((prev) => prev + 1)}
+					/>
+				),
 				header: {
 					header: {
 						title: attr.name,

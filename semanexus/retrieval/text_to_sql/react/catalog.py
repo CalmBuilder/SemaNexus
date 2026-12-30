@@ -579,22 +579,30 @@ def _without_flagged_columns(table: dict) -> dict:
     }
 
 
-def _with_own_descriptions(table: dict) -> dict:
-    """*table* with each column described by its catalog description alone.
+def with_column_descriptions(table: dict, *, review: bool = False) -> dict:
+    """Select column text for retrieval or a fresh read during scope review.
 
-    Unless :func:`config.attribute_descriptions_enabled`, in which case the
-    description already chosen between the column's and its attribute's stays.
+    Only a sole certified attribute overrides the column by default. When
+    both are certified, preserve the previous inputs: retrieval uses the
+    column, and a fresh review keeps the DAL's combined description.
     """
-    if config.attribute_descriptions_enabled():
+    mode = config.attribute_description_mode()
+    if mode == "all":
         return table
-    columns = [
-        {
-            **c,
-            "description": c.get("own_description"),
-            "description_certified": bool(c.get("own_description_certified")),
-        }
-        for c in table.get("columns") or []
-    ]
+    columns = []
+    for col in table.get("columns") or []:
+        own = col.get("own_description")
+        own_certified = bool(own and col.get("own_description_certified"))
+        if (review and own_certified) or (
+            mode == "certified"
+            and not own_certified
+            and col.get("description_certified")
+        ):
+            columns.append(col)
+        else:
+            columns.append(
+                {**col, "description": own, "description_certified": own_certified}
+            )
     return {**table, "columns": columns}
 
 
@@ -1360,7 +1368,7 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
     # Filtered before the limit, so a table from another database never takes
     # the place of one from this database.
     fetched = {
-        str(t["id"]): _with_own_descriptions(_without_flagged_columns(t))
+        str(t["id"]): with_column_descriptions(_without_flagged_columns(t))
         for t in fetch_tables_by_ids(new_ids)
     }
     for key in fetch_composite_foreign_keys(list(fetched)) if fetched else []:

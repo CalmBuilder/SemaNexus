@@ -55,6 +55,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     Integer,
     MetaData,
     Table,
@@ -341,6 +342,20 @@ catalog_column = Table(
     Column("is_not_useful", Boolean, nullable=False, server_default=text("false")),
     _imported_id(),
     UniqueConstraint("table_id", "name", name="uq_catalog_column_table_name"),
+)
+
+# Last observed non-blank source comment. Keep only its UTF-8 fingerprint.
+# No row for old catalogs or ambiguous bindings. Never a certification.
+catalog_column_comment = Table(
+    "catalog_column_comment",
+    METADATA,
+    Column(
+        "column_id",
+        Text,
+        ForeignKey(catalog_column.c.id, ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("digest", LargeBinary, nullable=False),
 )
 
 # FOREIGN_KEY: Column -> Column.
@@ -1339,6 +1354,21 @@ column_attribute = Table(
         "source",
         name="uq_column_attribute_merge_key",
     ),
+)
+
+# Kept out of active description reads, embeddings and model interchange.
+column_attribute_draft = Table(
+    "column_attribute_draft",
+    METADATA,
+    Column(
+        "attribute_id",
+        Text,
+        ForeignKey(column_attribute.c.id, ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("revision", Text, nullable=False),
+    Column("context", LargeBinary, nullable=False),
+    Column("description", Text, nullable=False),
 )
 
 # PROPERTY_OF: ColumnAttribute -> Term.
@@ -2415,6 +2445,7 @@ __all__ = [
     "catalog_schema",
     "catalog_table",
     "column_attribute",
+    "column_attribute_draft",
     "column_attribute_review",
     "column_attribute_review_binding",
     "column__has_attribute",

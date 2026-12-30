@@ -188,6 +188,7 @@ export type SinglePageComposerProps = {
 	inlineSaveSectionId?: string;
 	hideEditToolbar?: boolean;
 	headerActions?: ReactNode;
+	beforeSections?: ReactNode;
 	/**
 	 * Draws the page the way the design's catalog (Data tab) pages are drawn: a
 	 * grey canvas with compact cards, each with a ruled title row.
@@ -1460,6 +1461,7 @@ export const SinglePageComposer = forwardRef<HTMLDivElement, SinglePageComposerP
 			inlineSaveSectionId,
 			hideEditToolbar = false,
 			headerActions,
+			beforeSections,
 			catalogStyle = false,
 		} = props;
 		const router = useRouter();
@@ -1914,6 +1916,7 @@ export const SinglePageComposer = forwardRef<HTMLDivElement, SinglePageComposerP
 						}`}
 					>
 						<div className={catalogStyle ? 'space-y-6' : 'space-y-5'}>
+							{!isEditingActive && beforeSections}
 							{sections.length === 0 ? (
 								<EmptyState
 									illustration={

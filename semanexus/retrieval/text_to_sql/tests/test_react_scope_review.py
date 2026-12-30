@@ -8,7 +8,7 @@ from langchain_core.messages import BaseMessage
 from pytest import MonkeyPatch, mark
 from sqlglot import parse_one
 
-from semanexus.retrieval.text_to_sql.react import scope_review
+from semanexus.retrieval.text_to_sql.react import catalog, scope_review
 from semanexus.retrieval.text_to_sql.react.context import ToolContext
 from semanexus.retrieval.text_to_sql.react.scope_review import ScopeReview
 
@@ -619,3 +619,86 @@ def test_scope_value_check_skips_derived_columns_and_ambiguous_sources() -> None
     ]:
         _, unknown = scope_review._category_values(parse_one(sql), domains, catalog)
         assert not unknown
+
+
+@mark.parametrize("size", [1, 16, 17])
+@mark.parametrize(
+    ("setting", "certified", "expected"),
+    [
+        (None, True, "净额"),
+        (None, False, "总额"),
+        ("false", True, "总额"),
+        ("true", False, "净额"),
+    ],
+)
+def test_review_uses_the_same_column_definition_as_retrieval(
+    monkeypatch: MonkeyPatch,
+    size: int,
+    setting: str | None,
+    certified: bool,
+    expected: str,
+) -> None:
+    flag = "TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS"
+    if setting is None:
+        monkeypatch.delenv(flag, raising=False)
+    else:
+        monkeypatch.setenv(flag, setting)
+
+    class Schema:
+        tables_df = pd.DataFrame({"id": [str(i) for i in range(size)]})
+
+    column = {
+        "name": "amount",
+        "own_description": "总额",
+        "own_description_certified": False,
+        "description": "净额",
+        "description_certified": certified,
+    }
+    table = {"database_name": "shop", "name": "entries", "columns": [column]}
+    ctx = ToolContext(
+        connectors=[], question="金额合计多少？", schemas={"shop": {"data": Schema()}}
+    )
+    ctx.seen_tables["0"] = catalog.with_column_descriptions(table)
+    monkeypatch.setattr(scope_review, "fetch_tables_by_ids", lambda ids: [table])
+
+    (reviewed,) = scope_review._review_tables(ctx, "shop")
+    shown = ctx.seen_tables["0"]["columns"][0]
+    assert reviewed["columns"][0] == shown
+    assert shown["description"] == expected
+    assert shown["description_certified"] == (certified and setting != "false")
+    assert column["description"] == "净额"
+
+
+@mark.parametrize("size", [1, 16, 17])
+@mark.parametrize("setting", [None, "false", "true"])
+def test_dual_certification_keeps_existing_inputs(
+    monkeypatch: MonkeyPatch, size: int, setting: str | None
+) -> None:
+    if setting is None:
+        monkeypatch.delenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", raising=False)
+    else:
+        monkeypatch.setenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", setting)
+
+    class Schema:
+        tables_df = pd.DataFrame({"id": [str(i) for i in range(size)]})
+
+    column = {
+        "name": "amount",
+        "own_description": "Invoice amount.",
+        "own_description_certified": True,
+        "description": "Invoice amount. In CNY.",
+        "description_certified": True,
+    }
+    table = {"database_name": "shop", "name": "invoices", "columns": [column]}
+    ctx = ToolContext(
+        connectors=[], question="Total?", schemas={"shop": {"data": Schema()}}
+    )
+    ctx.seen_tables["0"] = catalog.with_column_descriptions(table)
+    monkeypatch.setattr(scope_review, "fetch_tables_by_ids", lambda ids: [table])
+
+    (reviewed,) = scope_review._review_tables(ctx, "shop")
+    initial = column["description"] if setting == "true" else column["own_description"]
+    assert ctx.seen_tables["0"]["columns"][0]["description"] == initial
+    assert reviewed["columns"][0]["description"] == (
+        column["description"] if size <= 16 else initial
+    )

@@ -23,6 +23,7 @@ def _row(table: str, column: str, **extra: object) -> dict:
     return {
         "attribute_id": f"attr:{table}.{column}",
         "attribute_name": column,
+        "draft_context": column.encode(),
         "term_name": table.title(),
         "term_description": "A buyer",
         "table_id": table,
@@ -46,7 +47,7 @@ def dal() -> Iterator[dict[str, MagicMock]]:
         patch(f"{_MODULE}.fetch_semantic_fk_ends", return_value=[]) as ends,
         patch(
             f"{_MODULE}.store_attribute_descriptions",
-            side_effect=lambda descriptions: len(descriptions),
+            side_effect=lambda descriptions, *, contexts: len(descriptions),
         ) as store,
         patch(f"{_MODULE}.describe_columns") as describe,
     ):
@@ -126,7 +127,8 @@ def test_every_fact_reaches_the_prompt(dal) -> None:
         {
             "attr:customers.id": "Identifies the customer.",
             "attr:customers.joined": "When the customer signed up, as YYMMDD.",
-        }
+        },
+        contexts={"attr:customers.id": b"id", "attr:customers.joined": b"joined"},
     )
 
 
@@ -248,7 +250,10 @@ def test_each_table_is_its_own_prompt_and_one_failure_spares_the_rest(dal) -> No
     dal["describe"].side_effect = describe
 
     assert stage.describe_column_attributes("shop") == 1
-    dal["store"].assert_called_once_with({"attr:orders.total": "What the order cost."})
+    dal["store"].assert_called_once_with(
+        {"attr:orders.total": "What the order cost."},
+        contexts={"attr:orders.total": b"total"},
+    )
 
 
 def test_cancellation_stops_describing(dal) -> None:
@@ -336,3 +341,15 @@ def test_repeated_values_warn_both_languages_without_claiming_uniqueness():
         assert "Values repeat" in stage._prompt([row], {}, {})
         row["distinct_ratio"] = 1
         assert "Values repeat" not in stage._prompt([row], {}, {})
+
+
+def test_write_receives_the_context_of_each_attribute(dal) -> None:
+    dal["rows"].return_value = [
+        _row("orders", "amount", attribute_id="a", draft_context=b"one"),
+        _row("orders", "amount", attribute_id="b", draft_context=b"two"),
+    ]
+    dal["describe"].return_value = {"amount": "订单金额。"}
+    assert stage.describe_column_attributes("shop") == 2
+    dal["store"].assert_called_once_with(
+        {"a": "订单金额。", "b": "订单金额。"}, contexts={"a": b"one", "b": b"two"}
+    )

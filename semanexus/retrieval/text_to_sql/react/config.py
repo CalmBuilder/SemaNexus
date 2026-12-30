@@ -16,6 +16,7 @@ environment-driven.
 from __future__ import annotations
 
 import os
+from typing import Literal
 
 _TRUTHY = {"1", "true", "yes", "on"}
 
@@ -115,15 +116,18 @@ def siblings_enabled() -> bool:
     return _bool_env("TEXT_TO_SQL_REACT_SIBLINGS", True)
 
 
-def attribute_descriptions_enabled() -> bool:
-    """Whether a column's description may come from its ColumnAttribute.
+def attribute_description_mode() -> Literal["certified", "column", "all"]:
+    """Select the column description policy for retrieval and statistical review.
 
-    Off by default: a column shows only its own catalog description.
-    ``TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS=true`` picks between the
-    column's and its attribute's by certification instead.
+    By default only certified definitions can supersede a column's own text.
+    Explicit false selects column text for retrieval. True also permits
+    uncertified attribute descriptions when neither source is certified.
+    Dual certification retains the original per-stage behavior.
     """
-    value = os.environ.get("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", "")
-    return value.strip().lower() in _TRUTHY
+    value = os.environ.get("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", "").strip()
+    if not value:
+        return "certified"
+    return "all" if value.lower() in _TRUTHY else "column"
 
 
 def catalog_clipping_enabled() -> bool:

@@ -2086,10 +2086,10 @@ def _described_customers(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def test_a_column_shows_only_its_catalog_description_by_default(
+def test_explicit_false_shows_only_the_column_description(
     calls: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS")
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", "false")
     _described_customers(monkeypatch)
 
     text = tool.retrieve(_ctx(), "customer status")
@@ -2099,9 +2099,14 @@ def test_a_column_shows_only_its_catalog_description_by_default(
     assert "[certified]" not in text
 
 
-def test_the_flag_lets_a_column_show_its_attribute_description(
-    calls: dict, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("setting", [None, "true"])
+def test_a_certified_attribute_overrides_an_uncertified_column(
+    calls: dict, monkeypatch: pytest.MonkeyPatch, setting: str | None
 ) -> None:
+    if setting is None:
+        monkeypatch.delenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS")
+    else:
+        monkeypatch.setenv("TEXT_TO_SQL_REACT_ATTRIBUTE_DESCRIPTIONS", setting)
     _described_customers(monkeypatch)
 
     text = tool.retrieve(_ctx(), "customer status")

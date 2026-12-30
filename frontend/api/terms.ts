@@ -64,6 +64,7 @@ type TermUpdatePayload = {
 	owner_id?: string | null;
 };
 type ColumnAttributeUpdatePayload = {
+	adopt_draft?: string;
 	name?: string;
 	description?: string | null;
 	sample_values?: string[];

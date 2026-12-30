@@ -1989,6 +1989,59 @@ def test_attributes_to_describe_skip_described_ones(describable) -> None:
     assert row["family_prefix"] == "NEW_"
 
 
+def test_comment_match_is_exact_and_never_replaces_a_description(
+    describable: World,
+) -> None:
+    import pandas as pd
+
+    from semanexus.catalog.store.schemas import sync_column_comments
+
+    database = f"{describable.prefix}-shopdb"
+    cid = describable.columns["customers.name"]
+    text = "Full name.\n保留原文。"
+    source = pd.DataFrame(
+        [
+            dict(
+                table_schema="public",
+                table_name="customers",
+                column_name="name",
+                description=text,
+            )
+        ]
+    )
+
+    def read() -> dict[str, Any]:
+        return next(
+            row
+            for row in a.fetch_attributes_to_describe(database)
+            if row["column_id"] == cid
+        )
+
+    column = s.catalog_column
+    edit = column.update().where(column.c.id == cid)
+    store().query_write(edit.values(description=text))
+    assert read()["matches_source_comment"] is False
+    sync_column_comments(database, source)
+    assert read()["matches_source_comment"] is True
+    for certified, imported in [(False, None), (True, None), (False, "import-" + cid)]:
+        store().query_write(
+            edit.values(
+                description="Edited.",
+                description_certified=certified,
+                imported_id=imported,
+            )
+        )
+        sync_column_comments(database, source)
+        row = read()
+        assert row["column_description"] == "Edited."
+        assert row["matches_source_comment"] is False
+        assert store().query_read(
+            select(column.c.description_certified, column.c.imported_id).where(
+                column.c.id == cid
+            )
+        ) == [{"description_certified": certified, "imported_id": imported}]
+
+
 def test_semantic_fk_ends_name_the_owning_column(describable) -> None:
     (end,) = a.fetch_semantic_fk_ends(f"{describable.prefix}-shopdb")
 
@@ -2699,3 +2752,174 @@ def test_a_key_value_write_waits_for_a_tag_being_added(world: World) -> None:
                 write.result(timeout=0.5)
         assert write.result(timeout=10) is False
     assert _stored_key_values(column_id) is None
+
+
+def test_description_draft_requires_current_source_and_explicit_adoption(
+    describable: World,
+) -> None:
+    import hashlib
+
+    from semanexus.server.terms.service import update_column_attribute
+
+    database = f"{describable.prefix}-shopdb"
+    cid = describable.columns["customers.name"]
+    aid = describable.attributes["name"]
+    term = store().query_read(
+        select(s.column_attribute__term.c.term_id).where(
+            s.column_attribute__term.c.attribute_id == aid
+        )
+    )[0]["term_id"]
+    raw = "Full legal name."
+    edit = s.catalog_column.update().where(s.catalog_column.c.id == cid)
+    store().query_write(edit.values(description=raw))
+    store().query_write(
+        s.catalog_column_comment.insert().values(
+            column_id=cid, digest=hashlib.sha256(raw.encode()).digest()
+        )
+    )
+
+    def candidates():
+        return [
+            r
+            for r in a.fetch_attributes_to_describe(database)
+            if r["attribute_id"] == aid
+        ]
+
+    (row,) = candidates()
+    assert (
+        a.store_attribute_descriptions(
+            {aid: "法定全名。"}, contexts={aid: row["draft_context"]}
+        )
+        == 0
+    )
+    draft = a.current_description_draft(aid, term)
+    assert draft and draft["description"] == "法定全名。"
+    assert not candidates()
+    assert not a.current_description_draft(aid, "other")
+    assert a.store_attribute_descriptions({aid: "Bypass"}) == 0
+    store().query_write(edit.values(description="New meaning"))
+    assert a.current_description_draft(aid, term) is None
+    assert not candidates()
+    with pytest.raises(ValueError, match="Draft or source changed"):
+        update_column_attribute(term, aid, adopt_draft=draft["revision"], touch=True)
+    store().query_write(edit.values(description=raw))
+    with pytest.raises(ValueError, match="Draft or source changed"):
+        update_column_attribute(term, aid, adopt_draft="wrong", touch=True)
+    result = update_column_attribute(
+        term, aid, adopt_draft=draft["revision"], touch=True
+    )
+    assert result["description"] == "法定全名。"
+    assert not result["certified"]
+    assert a.current_description_draft(aid, term) is None
+    assert not candidates()
+    assert (
+        store().query_read(
+            select(s.catalog_column.c.description).where(s.catalog_column.c.id == cid)
+        )[0]["description"]
+        == raw
+    )
+
+
+@pytest.mark.parametrize("protection", ["modified", "certified", "imported_id"])
+def test_compilation_respects_protected_blank_attributes(
+    describable: World, protection: str
+) -> None:
+    aid = describable.attributes["name"]
+    values = {"certified": True, "modified": func.now(), "imported_id": "imported"}
+    store().query_write(
+        s.column_attribute.update()
+        .where(s.column_attribute.c.id == aid)
+        .values({protection: values[protection]})
+    )
+    assert not any(
+        r["attribute_id"] == aid
+        for r in a.fetch_attributes_to_describe(f"{describable.prefix}-shopdb")
+    )
+    assert a.store_attribute_descriptions({aid: "Generated"}) == 0
+
+
+@pytest.mark.parametrize(
+    "change", ["text", "type", "owner", "new_source", "mismatch", "same_source"]
+)
+def test_compile_discards_an_automatic_fill_if_its_basis_changed(
+    describable: World, change: str, monkeypatch
+) -> None:
+    """A model call can span a catalog refresh, even when there was no draft."""
+    import hashlib
+    from semanexus.semantic import attribute_descriptions as stage
+
+    db = f"{describable.prefix}-shopdb"
+    cid = describable.columns["customers.name"]
+    aid = describable.attributes["name"]
+    raw = "收货人姓名。" if change in ("same_source", "mismatch") else "Customer name."
+    edit = s.catalog_column.update().where(s.catalog_column.c.id == cid)
+    store().query_write(edit.values(description=raw))
+
+    def source(value: str) -> None:
+        _link(
+            s.catalog_column_comment,
+            column_id=cid,
+            digest=hashlib.sha256(value.encode()).digest(),
+        )
+
+    if change == "same_source":
+        source(raw)
+    if change == "mismatch":
+        source("账单联系人。")
+    batch = [r for r in a.fetch_attributes_to_describe(db) if r["attribute_id"] == aid]
+
+    def generate(*args, **kwargs):
+        if change in ("text", "same_source"):
+            store().query_write(edit.values(description="New definition."))
+        elif change == "type":
+            store().query_write(edit.values(data_type="date"))
+        elif change == "owner":
+            _link(
+                s.column__has_attribute,
+                column_id=describable.columns["orders.customer_id"],
+                attribute_id=aid,
+            )
+        elif change == "new_source":
+            source(raw)
+        return {"name": raw if change == "same_source" else "Generated name."}
+
+    monkeypatch.setattr(stage, "describe_columns", generate)
+    assert stage._describe_round(batch, {}, {}) == 0
+    row = store().query_read(
+        select(s.column_attribute.c.description).where(s.column_attribute.c.id == aid)
+    )[0]
+    assert not row["description"]
+
+
+def test_unchanged_source_and_uncommented_fill_can_share_a_batch(
+    describable: World,
+) -> None:
+    import hashlib
+
+    raw = "Customer name."
+    cid = describable.columns["customers.name"]
+    aid = describable.attributes["name"]
+    other = describable.attributes["customer-id"]
+    store().query_write(
+        s.catalog_column.update()
+        .where(s.catalog_column.c.id == cid)
+        .values(description=raw)
+    )
+    _link(
+        s.catalog_column_comment,
+        column_id=cid,
+        digest=hashlib.sha256(raw.encode()).digest(),
+    )
+    contexts = {
+        r["attribute_id"]: r["draft_context"]
+        for r in a.fetch_attributes_to_describe(f"{describable.prefix}-shopdb")
+    }
+    assert a.store_attribute_descriptions({aid: "Unverified"}) == 0
+    values = {aid: raw, other: "Customer identifier."}
+    assert a.store_attribute_descriptions(values, contexts=contexts) == 2
+    rows = store().query_read(
+        select(s.column_attribute.c.id, s.column_attribute.c.description).where(
+            s.column_attribute.c.id.in_(list(values))
+        )
+    )
+    assert {r["id"]: r["description"] for r in rows} == values

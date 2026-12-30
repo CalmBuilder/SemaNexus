@@ -209,13 +209,14 @@ def _describe_round(
             batch[0]["term_name"],
             missing,
         )
-    return store_attribute_descriptions(
-        {
-            row["attribute_id"]: text
-            for name, text in generated.items()
-            for row in by_column[name]
-        }
-    )
+    descriptions = {}
+    contexts = {}
+    for name, text in generated.items():
+        for row in by_column[name]:
+            aid = row["attribute_id"]
+            descriptions[aid] = text
+            contexts[aid] = row["draft_context"]
+    return store_attribute_descriptions(descriptions, contexts=contexts)
 
 
 def _prompt(

@@ -30,6 +30,7 @@ from semanexus.catalog.store.schemas import (
     delete_old_fks,
     replace_partition_columns,
     reset_pks,
+    sync_column_comments,
 )
 from semanexus.catalog.services.schema import add_schema
 from semanexus.dal.session import write_transaction
@@ -46,6 +47,8 @@ def populate_tabular_data(data, num_workers, dialect):
     columns_df = data["columns"]
 
     if tables_df is None or tables_df.empty:
+        # No visible relations means no current evidence, even if the catalog stays.
+        sync_column_comments(data["database_name"], None)
         logger.warning("No tables found in source database; skipping graph population.")
         return {}
 
@@ -66,6 +69,7 @@ def populate_tabular_data(data, num_workers, dialect):
     if "queries" in data:
         populate_queries(all_schemas, data["queries"], num_workers, [dialect])
 
+    sync_column_comments(database, columns_df)
     return all_schemas
 
 
