@@ -224,10 +224,12 @@ flowchart TD
 | `retrieve` | 按语义（pgvector）和名称（子串搜索）检索语义层：术语代表表，属性代表列，此外还包括定义（SQL 属性）和分析。语义层未描述的表和列，如外键及关联表，直接在目录中搜索。每个命中结果会返回表和列及其描述、已保存的值和引用；定义及其 SQL；从新表到已展示表的连接路径（`find_join_path`）；以及每张表的近似副本。可选参数 `kinds` 可限定为术语、属性、定义或分析。`purpose=information` 时，会改为展示每个术语及其描述、同义词、属性和定义；查询为空时列出所有表，若同时指定 `kinds=["term"]` 则列出所有术语。`purpose=conversation` 默认关闭，启用时会搜索历史会话记录。 | `EMBED` + SQL，不调用 LLM | 始终提供 |
 | `read_turn` | 按会话和轮次读取指定历史会话内容，长度受会话观察内容上限约束 | 数据库读取，不调用模型 | 允许从历史会话回答时提供；最后一轮不提供 |
 | `run_sql` | 将查询中的表名和列名与目标数据库目录比对，对未知名称推荐最接近的实际名称，并拒绝 `retrieve` 结果中未出现的表；然后在 SQL 查询超时时间内执行，最多返回 100 行 | SQL，不调用模型 | 始终提供 |
-| `submit` | 执行相同检查并运行最终查询。执行成功即作为答案；出错或发生改写时返回模型。对于信息类问题，`sql` 留空，`response` 为答案 | SQL，不调用模型 | 始终提供（`TEXT_TO_SQL_REACT_SUBMIT_TOOL=false` 时改由 `run_sql(final=true)` 回答） |
+| `submit` | 执行相同检查并运行最终查询。执行成功即作为答案；出错或发生改写时返回模型。对于信息类问题，`sql` 留空，`response` 为答案 | SQL，统计口径复核可能调用模型 | 始终提供（`TEXT_TO_SQL_REACT_SUBMIT_TOOL=false` 时改由 `run_sql(final=true)` 回答） |
 | `grep` | 搜索过长而无法完整展示的 `run_sql` 结果中的所有行 | 确定性操作 | 默认关闭；设置 `TEXT_TO_SQL_REACT_GREP=true` 启用 |
 | `ask_user` | 向用户提出澄清问题并返回回复；不直接回答。最后一轮或查询次数用完后不会提供 | 调用方的函数 | 默认关闭；需设置 `TEXT_TO_SQL_REACT_ASK_USER=true`、由调用方设置 `ToolContext.ask_user`，且本次处理处于 `sql` 模式（`predict` 无法看到回复） |
 | `predict` | 基于 `retrieve` 展示的表构建 KumoRFM 图，使用 `NON_REASONING` 模型编写 PQL，然后进行预测；执行后结束本次处理 | `NON_REASONING` LLM + KumoRFM | 仅在设置 `KUMO_RFM_API_URL` 时提供 |
+
+交互式问数在提交 SQL 时可复核统计口径。无分组的查询如果选择整行、使用窗口函数，或者同时输出多列且至少一列没有聚合函数，就跳过这项复核，保留明细。单列可能是已发布的统计值，多列也可能全是汇总值，两者仍可复核。分组查询沿用原有反馈流程，所有查询都保留原有的 SQL 校验。
 
 循环本身使用推理模型，`predict` 使用非推理模型。可选的回答综合功能默认关闭；设置 `TEXT_TO_SQL_REACT_ANSWER_SYNTHESIS=true` 后，系统会在最终 SQL 执行成功后，使用非推理模型根据实际结果行和已审核的语义信息生成回答。这会增加模型调用。
 
@@ -266,7 +268,7 @@ ReAct 智能体不会主动提出澄清问题。
 | --- | --- | --- |
 | `TEXT_TO_SQL_REACT_MAX_TOOL_CALLS` | 24 | 每个问题的工具调用次数 |
 | `TEXT_TO_SQL_REACT_MAX_SQL_RUNS` | 10 | 每个问题的 `run_sql` 调用次数 |
-| `TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS` | 160 | 问数检索展示的每条目录或语义描述的字符上限 |
+| `TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS` | 160 | 问数生成 SQL 时每条说明的默认显示长度。未显式设置且结果仍有空间时，同表命中列可一起显示完整说明。显式设置后按指定上限截取 |
 | `TEXT_TO_SQL_REACT_MAX_INFORMATION_DESCRIPTION_CHARS` | 200 | 信息检索展示的每条目录或语义描述的字符上限 |
 | `TEXT_TO_SQL_REACT_MAX_PREDICT_CALLS` | 2 | 每个问题的 `predict` 调用次数 |
 | `TEXT_TO_SQL_REACT_MODEL_RETRIES` | 6 | 每次模型调用的尝试次数 |
@@ -553,10 +555,12 @@ Green: model call. Gray: deterministic (SQL or rules). Purple: model-chosen tool
 | `retrieve` | Searches the semantic layer by meaning (pgvector) and by name (substring search): terms stand for tables, attributes for columns, plus definitions (SQL attributes) and analyses. Tables and columns the semantic layer doesn't describe, such as foreign keys and link tables, are searched in the catalog directly. Every hit comes back as tables and columns with their descriptions, stored values, and references; definitions with their SQL; join paths from new tables to tables already shown (`find_join_path`); and near-copies of each table. Optional `kinds` narrows to terms, attributes, definitions, or analyses. With `purpose=information`, it shows each term with its description, synonyms, attributes, and definitions instead, and an empty query lists every table, or every term with `kinds=["term"]`. With `purpose=conversation`, off by default, it searches past conversation transcripts. | `EMBED` + SQL, no LLM | Always |
 | `read_turn` | Reads a named turn from a conversation, subject to the conversation observation size limit | Database read, no model | When conversation answers are offered, except on the last turn |
 | `run_sql` | Checks the query's table and column names against the catalog of the database it runs on, suggesting the closest real names for unknown ones, and rejects tables no `retrieve` result named. Then runs it under the SQL query timeout and returns up to 100 rows | SQL, no model | Always |
-| `submit` | Applies the same checks and runs the final query. A clean run is the answer; an error or a rewrite goes back to the model. For an information question, `sql` is left empty and `response` is the answer | SQL, no model | Always (with `TEXT_TO_SQL_REACT_SUBMIT_TOOL=false`, `run_sql(final=true)` answers instead) |
+| `submit` | Applies the same checks and runs the final query. A clean run is the answer; an error or a rewrite goes back to the model. For an information question, `sql` is left empty and `response` is the answer | SQL, optional model review of counting scopes | Always (with `TEXT_TO_SQL_REACT_SUBMIT_TOOL=false`, `run_sql(final=true)` answers instead) |
 | `grep` | Searches all rows of a `run_sql` result too long to show | Deterministic | Off; `TEXT_TO_SQL_REACT_GREP=true` |
 | `ask_user` | Asks the user a clarification question and returns the reply. Never answers; not offered on the last turn or after the queries run out | Caller's function | Off; `TEXT_TO_SQL_REACT_ASK_USER=true`, the caller sets `ToolContext.ask_user`, and the episode is in `sql` mode (`predict` would not see the reply) |
 | `predict` | Builds a KumoRFM graph over the tables `retrieve` showed, writes PQL with the `NON_REASONING` model, and predicts. Ends the episode | `NON_REASONING` LLM + KumoRFM | Only when `KUMO_RFM_API_URL` is set |
+
+Interactive SQL submissions can trigger a review of counting scopes. Ungrouped queries skip that review when they select a wildcard, use a window in the output, or return several columns with at least one non-aggregate expression. A single published metric or several aggregate measures can still be reviewed. Grouped queries retain feedback-only review. SQL validation applies in all cases.
 
 The loop uses the reasoning model, and `predict` uses the non-reasoning model.
 Answer synthesis is off by default. With `TEXT_TO_SQL_REACT_ANSWER_SYNTHESIS=true`,

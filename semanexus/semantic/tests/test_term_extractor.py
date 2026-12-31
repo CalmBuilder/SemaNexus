@@ -1240,3 +1240,73 @@ def test_batch_size_setting(
         term_extractor._env_int("TERM_COLUMN_BATCH_SIZE", 40, low=5, high=200)
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "End-of-Period Balance (Million Accounts)",
+        "3D Print Volume (mL)",
+        "Charge (Excluding VAT)",
+        "Year-to-Date Sales",
+    ],
+)
+def test_qualified_column_labels_survive_assignment_and_sanitation(
+    monkeypatch: pytest.MonkeyPatch, label: str
+) -> None:
+    specs = [ColumnAttributeSpec(source_column="metric", name="metric")]
+    calls = []
+
+    def invoke(client, messages, schema):
+        calls.append((schema, messages[0].content))
+        return RawTableTermsResult(
+            terms=[
+                RawTermProposal(
+                    name="Report",
+                    description="One row per period.",
+                    attributes=[
+                        TermColumnRef(source_column="metric", display_name=label)
+                    ],
+                )
+            ]
+        )
+
+    monkeypatch.setattr(term_extractor, "get_llm_client", lambda **_: object())
+    monkeypatch.setattr(term_extractor, "invoke_with_structured_output", invoke)
+    with compilation_language("en"):
+        result = term_extractor.extract_term(
+            {"name": "reports", "description": "每个报告期一行。"}, {}, specs
+        )
+    assert not result.fallback_reason
+    assert specs[0].display_name == label
+    assert result.terms[0].attributes[0].source_column == "metric"
+    assert len(calls) == 1
+    assert "Use English" in calls[0][1]
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "unknown",
+        "2nd Order",
+        "bad Label (USD)",
+        "Units ()",
+        "Rate (USD",
+        "Sales--Amount",
+        "Order  Date",
+        "raw_field",
+        "Cost (USD);",
+    ],
+)
+def test_malformed_column_labels_still_fall_back(label: str) -> None:
+    with compilation_language("en"):
+        assert not term_extractor._column_label(label)
+
+
+def test_column_formatting_does_not_relax_term_or_language_checks() -> None:
+    with compilation_language("zh-CN"):
+        assert not term_extractor._column_label("3D Print Volume (mL)")
+        assert term_extractor._column_label("用量（毫升）") == "用量（毫升）"
+    with compilation_language("en"):
+        assert not term_extractor._generated_label("3D Print Volume (mL)")
+        assert not term_extractor._column_label("用量（毫升）")

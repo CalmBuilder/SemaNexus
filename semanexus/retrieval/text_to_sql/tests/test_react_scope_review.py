@@ -5,7 +5,7 @@ import sqlite3
 
 import pandas as pd
 from langchain_core.messages import BaseMessage
-from pytest import MonkeyPatch, mark
+from pytest import MonkeyPatch, fail, mark
 from sqlglot import parse_one
 
 from semanexus.retrieval.text_to_sql.react import catalog, scope_review
@@ -702,3 +702,58 @@ def test_dual_certification_keeps_existing_inputs(
     assert reviewed["columns"][0]["description"] == (
         column["description"] if size <= 16 else initial
     )
+
+
+@mark.parametrize(
+    ("question", "sql"),
+    [
+        ("列出月度统计的代码和原值", "SELECT code, value FROM metrics"),
+        (
+            "List each period and its total",
+            "SELECT period, amount FROM metrics ORDER BY period",
+        ),
+        (
+            "Show the largest total and its code",
+            "SELECT code, amount FROM metrics ORDER BY amount DESC LIMIT 1",
+        ),
+        (
+            "Show totals by record",
+            "SELECT DISTINCT name, amount + tax AS total FROM metrics",
+        ),
+        ("Show each total", "SELECT * FROM metrics"),
+        ("查看统计明细", "SELECT m.* FROM metrics AS m"),
+        (
+            "List the running totals",
+            "SELECT SUM(amount) OVER (ORDER BY period) AS total FROM metrics",
+        ),
+    ],
+)
+def test_detail_scope_review_keeps_original_query(
+    monkeypatch: MonkeyPatch, question: str, sql: str
+) -> None:
+    ctx = ToolContext(connectors=[], question=question, interactive_clarification=True)
+    ctx.seen_tables["1"] = {"database_name": "test", "name": "metrics"}
+    monkeypatch.setattr(
+        scope_review,
+        "_review_tables",
+        lambda *_: fail("Detail sent for counting-scope review"),
+    )
+    assert scope_review.review_counting_scope(ctx, parse_one(sql), "test") is None
+    assert not ctx.scope_reviewed
+
+
+def test_multiple_counts_still_allow_scope_planning(monkeypatch: MonkeyPatch) -> None:
+    ctx = ToolContext(
+        connectors=[],
+        question="How many requests and completed requests?",
+        interactive_clarification=True,
+    )
+    ctx.seen_tables["1"] = {"database_name": "test", "name": "requests"}
+    statement = parse_one(
+        "SELECT COUNT(*) AS total, COUNT(DISTINCT id) AS completed FROM requests"
+    )
+    correction = scope_review.ScopeCorrection(
+        "Check the counts.", "SELECT COUNT(*) FROM requests"
+    )
+    monkeypatch.setattr(scope_review, "_plan_all_scopes", lambda *_: correction)
+    assert scope_review.review_counting_scope(ctx, statement, "test") is correction

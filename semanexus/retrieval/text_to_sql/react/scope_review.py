@@ -753,6 +753,20 @@ def _plan_all_scopes(
     )
 
 
+def _is_detail_projection(statement: exp.Expression) -> bool:
+    """Keep row labels and values together, even when the question mentions totals."""
+    if not isinstance(statement, exp.Select) or statement.args.get("group") is not None:
+        return False
+    projections = statement.expressions
+    if any(item.is_star or item.find(exp.Window) for item in projections):
+        return True
+    # A single column can be a published statistic. Multiple aggregates
+    # can still need correction, for example after a one-to-many join.
+    return len(projections) > 1 and any(
+        item.find(exp.AggFunc) is None for item in projections
+    )
+
+
 def review_counting_scope(
     ctx: ToolContext,
     statement: exp.Expression | None,
@@ -766,6 +780,7 @@ def review_counting_scope(
         or not database_name
         or statement is None
         or not _COUNT_QUESTION.search(ctx.question)
+        or _is_detail_projection(statement)
     ):
         return None
     ctx.scope_reviewed = True

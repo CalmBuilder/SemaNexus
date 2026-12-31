@@ -750,9 +750,13 @@ _EMPTY_COLUMN_MARK = (
 _CERTIFIED_MARK = "[certified]"
 
 
-def _described(text: Any, certified: Any) -> str:
+def _described(text: Any, certified: Any, *, full: bool = False) -> str:
     """*text* clipped for display, marked when it is certified."""
-    clipped = _clip(text, config.max_description_chars())
+    clipped = (
+        " ".join(str(text).split())
+        if full
+        else _clip(text, config.max_description_chars())
+    )
     return f"{_CERTIFIED_MARK} {clipped}" if certified else clipped
 
 
@@ -821,6 +825,8 @@ def _column_line(
     key_marks: dict[str, str],
     matched: set[str] | frozenset[str] = frozenset(),
     partition: frozenset[str] = frozenset(),
+    *,
+    full_description: bool = False,
 ) -> str:
     """One column; *matched* is the lowercase names the search matched.
 
@@ -844,7 +850,11 @@ def _column_line(
         )
     elif column.get("description"):
         details.append(
-            _described(column["description"], column.get("description_certified"))
+            _described(
+                column["description"],
+                column.get("description_certified"),
+                full=full_description,
+            )
         )
     if samples := _sample_values(
         column.get("sample_values"), sample_values_complete(column)
@@ -926,7 +936,12 @@ def _shown_columns(table: dict, matched: set[str]) -> tuple[list[dict], int]:
 
 
 def _table_block(
-    table: dict, matched: set[str], seen_before: bool, *, dialect: str = ""
+    table: dict,
+    matched: set[str],
+    seen_before: bool,
+    *,
+    dialect: str = "",
+    expanded: dict[str, str] | None = None,
 ) -> str:
     note = _compact_partition_note(table) if seen_before else _partition_note(table)
     header = f"TABLE {_qualified(table)}{note}"
@@ -936,28 +951,47 @@ def _table_block(
         )
     key_marks = _key_marks(table)
     partition = _partition_lowered(table)
+    lowered = {m.lower() for m in matched}
     if seen_before:
-        lowered = {m.lower() for m in matched}
         columns = [
             c
             for c in table.get("columns") or []
             if str(c.get("name")).lower() in lowered
         ]
+        hidden = 0
         lines = [header + " (shown earlier; matched columns only)"]
-        return "\n".join(
-            lines + [_column_line(c, key_marks, partition=partition) for c in columns]
-        )
-    columns, hidden = _shown_columns(table, matched)
-    lowered = {m.lower() for m in matched}
-    lines = [with_notes(header, table.get("supplement_notes") or [], "  ")]
-    lines += [_column_line(c, key_marks, lowered, partition) for c in columns]
-    lines += _composite_key_lines(table, dialect)
+    else:
+        columns, hidden = _shown_columns(table, matched)
+        lines = [with_notes(header, table.get("supplement_notes") or [], "  ")]
+    marks = set() if seen_before else lowered
+    # Pack the normal rendition first. Offer full matched descriptions as a
+    # group, so the order of columns never decides which peer gets more space.
+    longer: dict[int, str] = {}
+    for column in columns:
+        line = _column_line(column, key_marks, marks, partition)
+        if expanded is not None and str(column.get("name")).lower() in lowered:
+            size = len(str(column.get("description") or ""))
+            if size > config.max_observation_chars():
+                # A peer cannot fit even on its own. Keep this table compact.
+                expanded = None
+            elif size > config.max_description_chars():
+                longer[len(lines)] = _column_line(
+                    column, key_marks, marks, partition, full_description=True
+                )
+        lines.append(line)
+    if not seen_before:
+        lines += _composite_key_lines(table, dialect)
     if hidden:
         lines.append(
             f"  … {hidden} more columns not shown; retrieve with a narrower query "
             "to see them"
         )
-    return "\n".join(lines)
+    block = "\n".join(lines)
+    if expanded is not None and longer:
+        for index, line in longer.items():
+            lines[index] = line
+        expanded[block] = "\n".join(lines)
+    return block
 
 
 def _short_table_block(table: dict, matched: set[str], *, dialect: str = "") -> str:
@@ -1257,11 +1291,12 @@ def _cap(
     names: dict[str, str] | None = None,
     also_found: list[str] | None = None,
     quiet: set[str] | None = None,
+    expanded: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Join *blocks* in order within the observation limit, dropping repeats.
 
-    Returns the text and, for each block that made it in, what was written for it:
-    the block itself, or its *shorter* form. Callers use this, not a substring
+    Returns the text and the coverage of each included block: the block
+    itself (also when expanded), or its *shorter* form. Callers use this, not a substring
     search of the text, to tell what was shown: a name in the last line can repeat
     a dropped block's first line.
 
@@ -1311,7 +1346,18 @@ def _cap(
         used -= len(shown) + 2
         miss(block)
     note = _truncate_note(_missed_line(missed, unnamed), limit)
-    text = "\n\n".join([shown for shown, _ in out] + ([note] if note else []))
+    # Decide coverage first. Only use space left after shorter blocks and
+    # the omitted-results note. Keep the original keys for seen-table tracking.
+    visible = []
+    remaining = limit - used - len(note)
+    for shown, block in out:
+        if expanded and shown == block and block in expanded:
+            extra = len(expanded[block]) - len(block)
+            if extra <= remaining:
+                shown = expanded[block]
+                remaining -= extra
+        visible.append(shown)
+    text = "\n\n".join(visible + ([note] if note else []))
     return text, {block: shown for shown, block in out}
 
 
@@ -1419,9 +1465,16 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
     # last: reviewed or explicitly matched definitions, new tables, how
     # they join, other definitions, then tables seen before. Each block carries
     # the tables it names.
+    expanded: dict[str, str] | None = (
+        {} if config.can_expand_matched_columns() else None
+    )
     new_blocks = {
         str(t["id"]): _table_block(
-            t, matched.get(str(t["id"]), set()), False, dialect=dialect_of(t)
+            t,
+            matched.get(str(t["id"]), set()),
+            False,
+            dialect=dialect_of(t),
+            expanded=expanded,
         )
         for t in new_tables
     }
@@ -1476,7 +1529,12 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
         and (block := _definition_block(hit)) is not None
     }
     earlier = [
-        (_table_block(t, matched[str(t["id"])], True, dialect=dialect_of(t)), t)
+        (
+            _table_block(
+                t, matched[str(t["id"])], True, dialect=dialect_of(t), expanded=expanded
+            ),
+            t,
+        )
         for t in revisited
     ]
     named += [(block, own(t)) for block, t in earlier]
@@ -1501,6 +1559,7 @@ def retrieve(ctx: ToolContext, query: str, kinds: list[str] | None = None) -> st
         block_names,
         past_limit,
         quiet={block for block, _ in earlier},
+        expanded=expanded,
     )
     # Only a table shown in full counts as seen; one the limit cut or shortened
     # must come back in full when a later search finds it again.

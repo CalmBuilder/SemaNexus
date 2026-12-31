@@ -12,7 +12,7 @@ from semanexus.infra.feature_flags import (
     read_semantic_content_language,
 )
 
-PROMPT_REVISION = 1
+PROMPT_REVISION = 2
 _language: ContextVar[SemanticContentLanguage | None] = ContextVar(
     "semantic_content_language", default=None
 )

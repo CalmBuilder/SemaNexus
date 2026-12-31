@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import unicodedata
 from typing import Any
 
@@ -106,6 +107,11 @@ _SYSTEM = """\
 You propose business Terms for a relational table and assign candidate columns \
 to each Term with user-friendly display labels.
 
+Use English for names, display labels and descriptions, regardless of the \
+source language. Keep units and qualifiers. Describe only what the supplied \
+comments and columns establish, in one concise sentence per description. \
+Do not add examples, formats or interpretations.
+
 Rules:
 1. Strongly prefer ONE Term per table. A second Term is warranted ONLY when the \
 table is a true junction between two unrelated entities. Never split a single \
@@ -179,6 +185,28 @@ def _normalize_label(name: str, *, fallback: str) -> str:
 def _generated_label(label: str) -> str:
     cleaned = _normalize_label(label, fallback="")
     return cleaned if valid_generated_text(cleaned) else ""
+
+
+# Accept compact technical codes, hyphenated words and a trailing qualifier
+# on English column labels. Keep their spelling (especially unit case) intact.
+_LABEL_WORD = r"(?:[A-Za-z][A-Za-z0-9]*|[0-9]+[A-Z]+)"
+_LABEL_PHRASE = rf"{_LABEL_WORD}(?:[ -]{_LABEL_WORD})*"
+_QUALIFIED_LABEL = re.compile(rf"{_LABEL_PHRASE}(?: \({_LABEL_PHRASE}\))?")
+
+
+def _column_label(label: str) -> str:
+    name = _generated_label(label)
+    if name or content_language() != "en":
+        return name
+    text = label.strip()
+    if (
+        text
+        and not text[0].islower()
+        and _QUALIFIED_LABEL.fullmatch(text)
+        and text.casefold() not in _INVALID
+    ):
+        return text
+    return ""
 
 
 def _format_spec_line(spec: ColumnAttributeSpec) -> str:
@@ -294,7 +322,7 @@ def _sanitize_result(
             attributes.append(
                 TermAttributeAssignment(
                     source_column=source_column,
-                    display_name=_generated_label(raw_attr.display_name) or spec.name,
+                    display_name=_column_label(raw_attr.display_name) or spec.name,
                 )
             )
             assigned_columns.add(source_column)
@@ -411,7 +439,7 @@ def generate_column_display_names(
                 for attribute in result.attributes:
                     column = _column_reference(attribute.source_column, allowed)
                     if column in pending and (
-                        name := _generated_label(attribute.display_name)
+                        name := _column_label(attribute.display_name)
                     ):
                         names[column] = name
                         del pending[column]
@@ -449,9 +477,7 @@ def _complete_assignments(
     missing: list[str] = []
     for term, group in zip(result.terms, groups, strict=True):
         pending = [
-            by_column[key]
-            for key, value in group.items()
-            if not _generated_label(value)
+            by_column[key] for key, value in group.items() if not _column_label(value)
         ]
         generated = generate_column_display_names(
             table_name, term.name, pending, attempts=2 if wide or retry_missing else 1
@@ -691,7 +717,7 @@ def _label_remaining_columns(
                     continue
                 # A label the model left unusable ("unknown", empty) is no label:
                 # the column keeps its name and Term and is reported as unlabelled.
-                label = _generated_label(raw.display_name)
+                label = _column_label(raw.display_name)
                 if not label:
                     continue
                 done.add(column)
@@ -849,7 +875,7 @@ def extract_term(
         attr.source_column
         for term in result.terms
         for attr in term.attributes
-        if _generated_label(attr.display_name)
+        if _column_label(attr.display_name)
     }
     first = specs[:TERM_COLUMN_BATCH_SIZE]
     later = [spec for spec in remaining if spec.source_column in labelled]

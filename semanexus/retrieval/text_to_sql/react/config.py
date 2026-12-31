@@ -143,10 +143,20 @@ def max_description_chars() -> int:
     """Characters ``retrieve`` shows of one description before it clips it.
 
     Applies to table, column, attribute and definition descriptions, and to a
-    Term description shown as its table's description. 160 by default;
+    Term description shown as its table's description. The default is 160;
+    matched column descriptions may use spare result space unless the limit
+    is explicitly configured.
     ``TEXT_TO_SQL_REACT_CLIP_CATALOG=false`` still turns the clip off.
     """
     return _int_env("TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS", 160)
+
+
+def can_expand_matched_columns() -> bool:
+    """An explicit per-description limit always wins over spare result space."""
+    return (
+        catalog_clipping_enabled()
+        and not os.environ.get("TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS", "").strip()
+    )
 
 
 def max_information_description_chars() -> int:

@@ -2557,3 +2557,79 @@ def test_named_scope_prioritizes_the_matching_source_before_the_table_cap(
     result = tool.retrieve(ctx, "group")
     assert "Catalog source matching the requested scope" not in result
     assert "TABLE sales.orders" in result
+
+
+@pytest.mark.parametrize("tail", ["（仅已完成，不含撤销）", "Excludes cancellations."])
+def test_retrieve_preserves_matched_qualifiers_when_space_remains(
+    calls: dict, monkeypatch: pytest.MonkeyPatch, tail: str
+) -> None:
+    monkeypatch.delenv("TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS", raising=False)
+    prefix = "Eligibility for the current reporting period. " * 4
+    other = prefix + "Unrelated note."
+    table = {
+        **CUSTOMERS,
+        "columns": [
+            {
+                "name": "status",
+                "data_type": "TEXT",
+                "description": prefix + "\n" + tail,
+            },
+            {"name": "remark", "data_type": "TEXT", "description": other},
+        ],
+    }
+    monkeypatch.setattr(tool, "fetch_tables_by_ids", lambda ids: [table] if ids else [])
+    ctx = _ctx()
+    for _ in range(2):
+        text = tool.retrieve(ctx, "customer status")
+        assert prefix + tail in text
+        assert other not in text
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS", "160")
+    explicit = tool.retrieve(_ctx(), "customer status")
+    assert tail not in explicit and "remark TEXT" in explicit
+    monkeypatch.delenv("TEXT_TO_SQL_REACT_MAX_DESCRIPTION_CHARS")
+    monkeypatch.setenv(
+        "TEXT_TO_SQL_REACT_MAX_OBSERVATION_CHARS", str(len(explicit) + 2)
+    )
+    assert tool.retrieve(_ctx(), "customer status") == explicit
+
+
+def test_extra_description_space_never_displaces_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blocks = ["definition", "table", "join", "x" * 1000]
+    names = {blocks[-1]: "overflow"}
+    expanded = {"definition": "definition" + "y" * 200, "table": "table complete"}
+    for limit in range(18, 160):
+        monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_OBSERVATION_CHARS", str(limit))
+        original, expected = tool._cap(blocks, names=names)
+        text, kept = tool._cap(blocks, names=names, expanded=expanded)
+        assert len(text) <= limit
+        assert kept == expected
+        assert text.replace("table complete", "table") == original
+    assert "table complete" in text and "overflow" in text
+
+
+def test_matched_peers_expand_together_or_keep_their_original_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix = "Reported value in the local currency. " * 5
+    table = {
+        **CUSTOMERS,
+        "columns": [
+            {"name": n, "description": prefix + tail, "description_certified": True}
+            for n, tail in [("gross", "Tax included."), ("net", "Tax excluded.")]
+        ],
+    }
+    expanded: dict[str, str] = {}
+    block = tool._table_block(table, {"gross", "NET"}, False, expanded=expanded)
+    full = expanded[block]
+    assert "Tax included." in full and "Tax excluded." in full
+    assert full.count(tool._CERTIFIED_MARK) == 2
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_OBSERVATION_CHARS", str(len(full) - 1))
+    assert tool._cap([block], expanded=expanded)[0] == block
+    monkeypatch.setenv("TEXT_TO_SQL_REACT_MAX_OBSERVATION_CHARS", str(len(full) + 2))
+    assert tool._cap([block], expanded=expanded)[0] == full
+    table["columns"][0]["description"] = "a" * (len(full) + 5)
+    alternatives: dict[str, str] = {}
+    tool._table_block(table, {"gross", "net"}, False, expanded=alternatives)
+    assert not alternatives
