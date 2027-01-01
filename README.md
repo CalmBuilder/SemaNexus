@@ -16,15 +16,15 @@ SemaNexus connects business terms and metrics to database tables. Ask questions 
 
 ## 业务演示 / Business demos
 
-| [![月度实收趋势 / Monthly revenue](./docs/demos/sales.webp)](./docs/demos/sales.mp4) | [![库存补货清单 / Stock replenishment](./docs/demos/stock.webp)](./docs/demos/stock.mp4) | [![售后条款检索 / Warranty lookup](./docs/demos/service.webp)](./docs/demos/service.mp4) |
+| [![月度实收趋势 / Monthly revenue](./docs/demos/sales.gif)](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/sales.mp4) | [![库存补货清单 / Stock replenishment](./docs/demos/stock.gif)](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/stock.mp4) | [![售后条款检索 / Warranty lookup](./docs/demos/service.gif)](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/service.mp4) |
 | :--- | :--- | :--- |
-| [▶ 经营分析 · 30 秒](./docs/demos/sales.mp4) | [▶ 库存补货 · 25 秒](./docs/demos/stock.mp4) | [▶ 售后服务 · 27 秒](./docs/demos/service.mp4) |
+| [▶ 经营分析 · 30 秒](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/sales.mp4) | [▶ 库存补货 · 25 秒](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/stock.mp4) | [▶ 售后服务 · 27 秒](https://cdn.jsdelivr.net/gh/CalmBuilder/SemaNexus@b7ad59150d24b44baebce80890c7bb434dbb1645/docs/demos/service.mp4) |
 | 排除退款，查看月度折线图，核对 11 月实收 **20.6 万元**。 | 按安全库存计算缺口，导出 **4 款商品、109 件**的补货清单。 | 上传售后手册，通过搜索 API 找到 **365 天**保修条款及凭证要求。 |
 | Exclude refunds, find the November peak and inspect the SQL. | Rank shortages against safety stock and export a CSV. | Upload a handbook and retrieve the warranty clause through the search API. |
 
-点击封面打开 MP4。视频使用合成数据和真实浏览器操作，配有中英文字幕，已剪短等待时间。第三段展示的是文档搜索接口返回的原文。下载仓库后，也可打开 [本地播放器](./docs/demos/index.html) 离线观看。
+浏览器和 GitHub 设置允许时，三段动图会自动循环播放。点击动图或标题，在线观看高清 MP4。视频使用合成数据和真实浏览器操作，配有中英文字幕，已剪短等待时间。第三段展示的是文档搜索接口返回的原文。下载仓库后，也可打开 [本地播放器](./docs/demos/index.html) 离线观看。
 
-Select a cover to open the MP4. These browser recordings use synthetic data, bilingual captions and shortened waits. The last demo shows an excerpt from the document search API. For offline playback, open [the local player](./docs/demos/index.html) in a downloaded copy of the repository.
+Previews loop automatically when your settings allow animation. Select a preview or title to play the full-resolution MP4. These browser recordings use synthetic data, bilingual captions and shortened waits. The last demo shows an excerpt from the document search API. For offline playback, open [the local player](./docs/demos/index.html) in a downloaded copy of the repository.
 
 <details>
 <summary>复现演示 · Try the examples</summary>

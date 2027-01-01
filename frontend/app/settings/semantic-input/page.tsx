@@ -8,7 +8,8 @@
 
 import { useI18n } from '@/i18n';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon, IconName } from '@/common/icons';
 import { SkeletonBlock, SkeletonTable } from '@/common/Skeleton';
 import { TABLE_THEAD_CLASSNAME } from '@/common/Table';
@@ -18,9 +19,14 @@ import { Size, ButtonTheme } from '@/enums/button';
 import { EmptyStateVariant } from '@/enums/emptyState';
 import { ModalCreateNewItem, ConfirmModal } from '@/common/modal';
 import { PopoverMenu } from '@/common/PopoverMenu';
-import { acronymsApi, promptsApi, type Acronym, type Prompt } from '@/api/settings';
+import { acronymsApi, promptsApi, supplementsApi, type Acronym, type Prompt } from '@/api/settings';
+import { SupplementLinks } from '@/components/settings/SupplementLinks';
 import { promptsAfterFailedCreate } from '@/lib/customPrompts';
+import { enrichmentLinks } from '@/lib/supplements';
 import { SkeletonVariant } from '@/enums/skeleton';
+import type { SupplementEnrichment } from '@/types/supplements';
+
+const ENRICHMENTS_QUERY_KEY = ['supplements', 'enrichments'];
 
 type SettingsSectionProps = {
 	title: string;
@@ -34,10 +40,12 @@ type SettingsSectionProps = {
 
 const AcronymRow = ({
 	acronym,
+	enrichment,
 	onEdit,
 	onDelete,
 }: {
 	acronym: Acronym;
+	enrichment: SupplementEnrichment | null | undefined;
 	onEdit: (a: Acronym) => void;
 	onDelete: (a: Acronym) => void;
 }) => {
@@ -49,6 +57,13 @@ const AcronymRow = ({
 			</td>
 			<td className="px-3 py-2 wrap-anywhere text-heading dark:text-zinc-200">
 				{acronym.description}
+			</td>
+			<td className="px-3 py-2 whitespace-nowrap">
+				<SupplementLinks
+					name={acronym.name}
+					groups={enrichmentLinks(enrichment ?? undefined)}
+					digested={enrichment === null ? undefined : enrichment !== undefined}
+				/>
 			</td>
 			<td className="relative px-2 py-2 text-right">
 				<PopoverMenu
@@ -93,6 +108,23 @@ const AcronymsSection = () => {
 	const [description, setDescription] = useState('');
 	// The last answer from the name check, keyed by the name it was asked about.
 	const [nameCheck, setNameCheck] = useState<{ name: string; exists: boolean } | null>(null);
+
+	// Written by the semantic compile, not by this page, so read once. A
+	// failed read leaves every row without links rather than failing the list.
+	const queryClient = useQueryClient();
+	const { data: enrichments } = useQuery({
+		queryKey: ENRICHMENTS_QUERY_KEY,
+		queryFn: async () => {
+			const res = await supplementsApi.getEnrichments();
+			if (res.error) throw new Error(res.message);
+			return res;
+		},
+	});
+	const enrichmentsById = useMemo(
+		() =>
+			enrichments == null ? null : new Map(enrichments.data.map((e) => [e.supplement_id, e])),
+		[enrichments],
+	);
 
 	const isEditing = editingAcronym !== null;
 
@@ -189,6 +221,8 @@ const AcronymsSection = () => {
 		}
 		handleClose();
 		await fetchAcronyms();
+		// An edited text's digests were emptied, so its old links are gone.
+		await queryClient.invalidateQueries({ queryKey: ENRICHMENTS_QUERY_KEY });
 	};
 
 	const handleDelete = async () => {
@@ -227,7 +261,7 @@ const AcronymsSection = () => {
 
 			{loading ? (
 				<div className="mt-4" role="status" aria-label={t('Loading supplements')}>
-					<SkeletonTable columns={3} rows={5} />
+					<SkeletonTable columns={4} rows={5} />
 				</div>
 			) : hasAcronyms ? (
 				<div className="mt-4 overflow-visible rounded-md border border-zinc-200/90 dark:border-zinc-700">
@@ -236,6 +270,7 @@ const AcronymsSection = () => {
 							<tr className={TABLE_THEAD_CLASSNAME}>
 								<th className="px-3 py-2">{t('Name')}</th>
 								<th className="px-3 py-2">{t('Description')}</th>
+								<th className="px-3 py-2 whitespace-nowrap">{t('Enriched')}</th>
 								<th className="w-10" />
 							</tr>
 						</thead>
@@ -244,6 +279,9 @@ const AcronymsSection = () => {
 								<AcronymRow
 									key={a.id}
 									acronym={a}
+									enrichment={
+										enrichmentsById === null ? null : enrichmentsById.get(a.id)
+									}
 									onEdit={openEditModal}
 									onDelete={setConfirmDelete}
 								/>

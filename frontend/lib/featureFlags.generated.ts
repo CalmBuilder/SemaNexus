@@ -121,7 +121,7 @@ export const FEATURE_FLAG_DETAILS: Record<FeatureFlagKey, FeatureFlagDetails> = 
 		name: "Supplement Digest",
 		group: "Semantic Layer",
 		category: "Structured - population",
-		description: "At the end of each compile, turns the Supplements (the custom prompts) into notes on tables and columns, SqlAttributes and rewritten descriptions. Off by default because those prompts also hold agent prompt overrides not written for the semantic layer.",
+		description: "At the end of each compile, use supplement names and definitions to add table and column notes and draft SQL attributes. Descriptions and custom prompts stay unchanged. Off by default.",
 	},
 	custom_analysis_enabled: {
 		name: "Custom Analysis",

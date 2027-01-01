@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 'use client';
+import Link from 'next/link';
 
 import {
 	forwardRef,
@@ -30,6 +31,7 @@ import {
 	type ComposerZonesSection,
 	type ComposerDataTableSection,
 	type ComposerCertification,
+	type TextCardItem,
 } from '@/types/composer-section';
 import { CertificationStatus } from '@/enums/certification';
 import { fieldStatus } from '@/lib/certification';
@@ -903,6 +905,83 @@ const ZonesSection = ({ section }: { section: ComposerZonesSection }) => {
 	);
 };
 
+const TextCardItemRow = ({ item }: { item: TextCardItem }) => {
+	const [confirming, setConfirming] = useState(false);
+	const [removing, setRemoving] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const { t } = useI18n();
+	const { onRemove } = item;
+
+	const remove = async () => {
+		if (onRemove == null) return;
+		setRemoving(true);
+		const message = await onRemove();
+		setRemoving(false);
+		setConfirming(false);
+		setError(message);
+	};
+
+	return (
+		<li className="group flex flex-col gap-0.5">
+			<div className="flex items-center justify-between gap-2">
+				<span className="text-xs font-semibold text-secondary">{item.label}</span>
+				{onRemove != null && !confirming ? (
+					<button
+						type="button"
+						aria-label={t('Remove note from {label}', { label: item.label })}
+						title={t('Remove note from this page')}
+						onClick={() => setConfirming(true)}
+						className="inline-flex h-6 w-6 items-center justify-center rounded text-secondary opacity-0 transition-opacity hover:bg-action-light-hover hover:text-error-text focus:opacity-100 group-hover:opacity-100"
+					>
+						<Icon name={IconName.Trash} className="h-4 w-4" />
+					</button>
+				) : null}
+			</div>
+			{item.href != null ? (
+				<Link href={item.href} className="text-action-text hover:underline">
+					{item.text}
+				</Link>
+			) : (
+				<p className="whitespace-pre-line text-body">{item.text}</p>
+			)}
+			{confirming ? (
+				<div className="mt-1 flex items-center gap-2">
+					<span className="text-xs text-secondary">
+						{t('Remove this note from this page?')}
+					</span>
+					<Button
+						theme={ButtonTheme.DangerSubtle}
+						size={Size.SMALL}
+						type="button"
+						disabled={removing}
+						onClick={() => void remove()}
+					>
+						{removing ? t('Removing…') : t('Remove')}
+					</Button>
+					<Button
+						theme={ButtonTheme.SecondaryClear}
+						size={Size.SMALL}
+						type="button"
+						disabled={removing}
+						onClick={() => setConfirming(false)}
+					>
+						{t('Cancel')}
+					</Button>
+				</div>
+			) : null}
+			{error != null ? <p className="text-xs text-error-text">{t(error)}</p> : null}
+		</li>
+	);
+};
+
+const TextCardItems = ({ items, className }: { items: TextCardItem[]; className?: string }) => (
+	<ul className={`flex flex-col gap-3 text-sm ${className ?? ''}`}>
+		{items.map((item, index) => (
+			<TextCardItemRow key={item.id ?? index} item={item} />
+		))}
+	</ul>
+);
+
 function renderComposerSection(
 	t: (key: string, params?: TranslationParams) => string,
 	section: ComposerSection,
@@ -929,7 +1008,9 @@ function renderComposerSection(
 							title={section.title}
 							icon={IconName.Description}
 						>
-							{section.body.trim() === '' ? (
+							{section.items ? (
+								<TextCardItems items={section.items} className="p-3" />
+							) : section.body.trim() === '' ? (
 								// "SemaNexus Placeholder / Empty State": the description's own illustration over a line of text.
 								<div className="flex flex-col items-center gap-0.5 px-3 py-4 text-sm text-[#5a5e64] dark:text-[#b8b8c1]">
 									{/* Plain <img>s: static, fixed-size design illustrations. */}
@@ -993,7 +1074,9 @@ function renderComposerSection(
 							/>
 						) : null}
 					</div>
-					{!section.body.trim() && section.emptyBody ? (
+					{section.items ? (
+						<TextCardItems items={section.items} />
+					) : !section.body.trim() && section.emptyBody ? (
 						<p className="whitespace-pre-wrap wrap-anywhere text-sm text-secondary">
 							{section.emptyBody}
 						</p>

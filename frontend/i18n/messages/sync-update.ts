@@ -1,6 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const messages: Record<string, string> = {
+	Enriched: '关联页面',
+	'{count} page': '{count} 个页面',
+	'{count} pages': '{count} 个页面',
+	'No pages': '暂无关联页面',
+	'Not digested yet': '尚未编译',
+	'No semantic compile has digested this text yet': '语义编译尚未处理这条补充词汇',
+	'Digested, but nothing it added is left: it added nothing, or its notes were removed':
+		'已编译，未生成关联内容或注释已移除',
+	'Pages enriched by {name}: {count}': '“{name}”的关联页面，共 {count}',
+	'Pages the semantic compile enriched from this Supplement':
+		'语义编译根据这条补充词汇生成内容的页面',
+	'Notes from Supplements': '补充词汇注释',
+	Supplement: '补充词汇',
+	'Deleted Supplement': '已删除的补充词汇',
+	'Drafted from Supplement': 'SQL 属性草稿来源',
+	'Remove note from {label}': '移除“{label}”的注释',
+	'Remove note from this page': '从本页移除注释',
+	'Remove this note from this page?': '确认从本页移除这条注释？',
+	'Removing…': '正在移除…',
+	'You may not remove notes from Supplements.': '你没有移除补充词汇注释的权限。',
+	'The note could not be removed.': '无法移除这条注释。',
 	You: '你',
 	'Ask SemaNexus anything about your data...': '输入你想了解的数据问题…',
 	'Ask a follow-up about this…': '继续追问…',
@@ -136,8 +157,8 @@ const messages: Record<string, string> = {
 	'{count} files could not be added. Check the file format and upload limit.':
 		'有 {count} 个文件无法添加，请检查文件格式和数量限制。',
 	'File already added': '文件已添加',
-	'At the end of each compile, turns the Supplements (the custom prompts) into notes on tables and columns, SqlAttributes and rewritten descriptions. Off by default because those prompts also hold agent prompt overrides not written for the semantic layer.':
-		'每次编译结束时，从补充资料中提取表和列注释、SQL 属性并更新描述。补充资料也可能包含智能体提示词，因此默认关闭。',
+	'At the end of each compile, use supplement names and definitions to add table and column notes and draft SQL attributes. Descriptions and custom prompts stay unchanged. Off by default.':
+		'每次编译结束时，根据补充词汇的名称和定义生成表、列注释和 SQL 属性草稿。保留原描述和自定义提示词。默认关闭。',
 	"Lets the chat agent answer from conversation memory: the asking user's own remembered app chats, the transcripts they uploaded and the Slack channels they are in, never another user's. Memory is double-checked against the original turns as it is built, which makes builds slower.":
 		'问答可检索当前用户的历史会话、上传的对话和有权查看的 Slack 频道。生成记忆时会与原始对话核对，处理时间会延长。',
 	'Learns the Slack channels turned on below into chat memory. A channel is recalled only for its members. The bot reads only channels it was invited to, never direct messages.':

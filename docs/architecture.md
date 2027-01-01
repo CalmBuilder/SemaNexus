@@ -165,7 +165,7 @@ flowchart TD
 | 从查询历史中为每个术语最多提取 10 个表达式并建议 SQL 属性。使用频率排序尚未启用，因此取的是最先找到的 10 个，而不是使用最多的 10 个 | 解析（规则）+ LLM | 开启 | `semantic/sql_attribute_suggester.py` |
 | 为桥接表生成 SQL 属性，由重排模型选择各属性所属的术语 | LLM + `RERANK` | 开启 | `semantic/bridge_tables.py` |
 | 依据术语、列、样本、格式、两端外键及术语族，用一句话描述每个列属性 | LLM | 开启 | `semantic/attribute_descriptions.py`（`describe_column_attributes`） |
-| 从补充资料提取表和列的注释及 SQL 属性。注释与原描述分开保存。每次编译开始时清理已删除资料的注释和 SQL 属性，以及已编辑资料的旧注释 | `EMBED` + LLM | 默认关闭提取，`SUPPLEMENT_DIGEST_ENABLED` 不影响清理 | `semantic/supplements.py` |
+| 从补充词汇的名称和定义提取表、列注释及 SQL 属性草稿。注释与原描述分开保存。可从词汇跳到关联页面，单页移除注释不影响其他页面。最后一页移除后删除注释。每次编译开始时清理已删除资料的注释和 SQL 属性，以及已编辑资料的旧注释 | `EMBED` + LLM | 默认关闭提取，`SUPPLEMENT_DIGEST_ENABLED` 不影响清理 | `semantic/supplements.py` |
 | 对目录和本体重新应用标签规则 | 规则 | 存在规则时开启 | `ingestion_service/semantic_scheduler.py` |
 
 `RERANK` 仅用于桥接表步骤，回答问题时不会调用。
@@ -304,7 +304,7 @@ ReAct 工具均不是 MCP 工具。MCP 服务的工具（`check_readiness`、`se
 | **设置 → 语义编译** | 启用编译、不同值扫描、重置语义层 | 生成本体 |
 | **设置 → PII 设置** | PII 检测 | 目录摄取 |
 | **设置 → 标签**、**规则** | 每个处理阶段结束后重新应用的标签规则 | 目录和本体标签 |
-| **设置 → 语义输入** | 术语表定义和自定义提示词 | 问答 |
+| **设置 → 语义输入** | 补充词汇和自定义提示词 | 两者均用于问答。启用编译补充资料后，补充词汇也用于语义编译 |
 | **设置 → 智能体设置** | SQL 查询超时、SQL 结果可视化 | 问答 |
 | **设置 → 导入/导出** | Ossie YAML 导入和导出、重新生成嵌入向量 | 本体 |
 | **设置 → 单点登录** | SSO | 访问 |
@@ -488,7 +488,7 @@ when that is set lower.
 | Suggest SQL attributes from up to 10 expressions per term in query history. Usage ranking isn't active yet, so these are the first 10 found, not the most used | Parse (rules) + LLM | On | `semantic/sql_attribute_suggester.py` |
 | Write SQL attributes for bridge tables; the reranker picks the term that owns each | LLM + `RERANK` | On | `semantic/bridge_tables.py` |
 | Describe each column attribute in one sentence from its term, column, samples, format, the foreign keys at either end, and its family | LLM | When the `description_generation_enabled` flag is on | `semantic/attribute_descriptions.py` (`describe_column_attributes`) |
-| Digest the Supplements (`frontend.prompts`) this database hasn't digested: notes on tables and columns, and SQL attributes. Notes never rewrite a description: they are shown after it wherever it is embedded or shown to the SQL agent, and the Terms of noted tables are re-embedded. A note that contradicts a certified or person-edited Term or attribute description is not stored. A failure is logged and doesn't fail the compile | `EMBED` + LLM | Off; `supplement_digest_enabled` flag (env `SUPPLEMENT_DIGEST_ENABLED`). Flag or not, the compile starts by removing the notes and SQL attributes of deleted Supplements and the notes of edited ones (`remove_stale_supplements`) | `semantic/supplements.py` (`digest_supplements`) |
+| Digest the Supplements (`frontend.acronyms`, read as `name: description`) this database hasn't digested: notes on tables and columns, and SQL attributes. Notes never rewrite a description: they are shown after it wherever it is embedded or shown to the SQL agent, and the Terms of noted tables are re-embedded. The Term, Column Attribute and catalog table and column pages show them under "Notes from Supplements" (a table's page also its columns'), where a person may remove one from that page, leaving it on the others, until the Supplement's text changes; removed from a Term's page, it also leaves that Term's embedded text, and removed from all its pages, it is deleted; a SQL attribute's page names the Supplement that drafted it until it is curated; and each Supplement on **Settings → Semantic Input** links to the pages it enriched. A note that contradicts a certified or person-edited Term or attribute description is not stored. A failure is logged and doesn't fail the compile | `EMBED` + LLM | Off; `supplement_digest_enabled` flag (env `SUPPLEMENT_DIGEST_ENABLED`). Flag or not, the compile starts by removing the notes and SQL attributes of deleted Supplements and the notes of edited ones (`remove_stale_supplements`) | `semantic/supplements.py` (`digest_supplements`) |
 | Replay tagging rules over the catalog and ontology | Rules | On when rules exist | `ingestion_service/semantic_scheduler.py` |
 
 `RERANK` is used only in the bridge-table step. Answering doesn't call it.
@@ -728,7 +728,7 @@ already read stay as they are until you upload them again with `replace=true`.
 | **Settings → Semantic Compilation** | Enable compilation, Distinct Value Scanning, Reset Semantic Layer | Generate |
 | **Settings → PII Settings** | PII detection | Catalog ingest |
 | **Settings → Tags**, **Rules** | Tagging rules replayed after each pass | Catalog and ontology labels |
-| **Settings → Semantic Input** | Glossary definitions and custom prompts | Answering |
+| **Settings → Semantic Input** | Supplements (glossary definitions) and custom prompts | Answering; Supplements also the semantic layer, when their digest is on |
 | **Settings → Agent Settings** | SQL query timeout, Visualize SQL Results | Answering |
 | **Settings → Import / Export** | Ossie YAML import and export, Regenerate Embeddings | Ontology |
 | **Settings → Single Sign-On** | SSO | Access |

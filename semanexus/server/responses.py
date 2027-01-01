@@ -57,6 +57,8 @@ from semanexus.server.models import (
     SqlExpressionValidationResult,
     SqlValidationResult,
     SsoFederationState,
+    SupplementEnrichment,
+    SupplementNote,
     TableColumns,
     TableExplorationDetails,
     TableSummary,
@@ -140,6 +142,8 @@ __all__ = [
     "SqlValidationResponse",
     "SsoFederationResponse",
     "StatusResponse",
+    "SupplementEnrichmentListResponse",
+    "SupplementNoteListResponse",
     "TableColumnsPageResponse",
     "TableExplorationDetailsResponse",
     "TableListResponse",
@@ -422,6 +426,10 @@ SqlAttributeResponse = DataResponse[SqlAttribute]
 SqlAttributeListResponse = ListResponse[SqlAttribute]
 SqlAttributePageResponse = PagedListResponse[SqlAttribute]
 SqlExpressionValidationResponse = DataResponse[SqlExpressionValidationResult]
+
+# Supplements
+SupplementEnrichmentListResponse = ListResponse[SupplementEnrichment]
+SupplementNoteListResponse = ListResponse[SupplementNote]
 
 # Exploration
 ExplorationEdgeListResponse = ListResponse[ExplorationEdge]

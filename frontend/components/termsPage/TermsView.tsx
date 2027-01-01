@@ -52,6 +52,11 @@ import { CertificationStatus } from '@/enums/certification';
 import { TermSortKey, TermsViewMode } from '@/enums/termsListing';
 import { CERTIFICATION_LABEL } from '@/common/CertificationBadge';
 import { EMPTY_TERM_FILTERS, hasActiveFilters } from '@/lib/termsListing';
+import {
+	removeSupplementNote,
+	sqlAttributeOriginSections,
+	supplementNotesSections,
+} from '@/lib/supplement-sections';
 import { tagQueries } from '@/lib/queries/tags';
 import type { TermDraft, TermFilters, TermsEditing } from '@/types/termsListing';
 import { TermCard } from './TermCard';
@@ -1057,6 +1062,13 @@ export const TermsView = () => {
 								},
 							]
 						: []),
+					...supplementNotesSections(
+						t,
+						attr.supplement_notes,
+						removeSupplementNote(attr.id, () =>
+							setColumnAttrsEpoch((prev) => prev + 1),
+						),
+					),
 					{
 						type: ComposerSectionKind.TAG_LIST,
 						id: 'sample_values',
@@ -1183,6 +1195,7 @@ export const TermsView = () => {
 								},
 							]
 						: []),
+					...sqlAttributeOriginSections(t, attr.supplement),
 					{
 						type: ComposerSectionKind.TEXT_CARD,
 						id: 'description',
@@ -1319,6 +1332,11 @@ export const TermsView = () => {
 							},
 						],
 					},
+					...supplementNotesSections(
+						t,
+						term.supplement_notes,
+						removeSupplementNote(term.id, () => setSqlAttrsEpoch((prev) => prev + 1)),
+					),
 					{
 						type: ComposerSectionKind.TAG_LIST,
 						id: 'synonyms',

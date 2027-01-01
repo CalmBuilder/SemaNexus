@@ -49,6 +49,7 @@ from semanexus.server.semantic_compilation.router import (  # noqa: E402
     router as semantic_compilation_router,
 )
 from semanexus.server.sql_attributes.router import router as sql_attributes_router  # noqa: E402
+from semanexus.server.supplements.router import router as supplements_router  # noqa: E402
 from semanexus.server.users.router import router as users_router  # noqa: E402
 from semanexus.server.zones.router import router as zones_router  # noqa: E402
 from semanexus.server.tags.router import router as tags_router  # noqa: E402
@@ -128,6 +129,7 @@ def create_app() -> FastAPI:
     app.include_router(tags_router, prefix="/api", tags=["tags"])
     app.include_router(rules_router, prefix="/api", tags=["rules"])
     app.include_router(terms_router, prefix="/api", tags=["terms"])
+    app.include_router(supplements_router, prefix="/api", tags=["supplements"])
     app.include_router(
         model_interchange_router, prefix="/api", tags=["model-interchange"]
     )
