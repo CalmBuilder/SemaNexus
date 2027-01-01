@@ -21,6 +21,8 @@ export type ComposerTextCardSection = {
 	id: string;
 	title: string;
 	body: string;
+	/** Display only. Never initialize the editor with this text. */
+	emptyBody?: string;
 	editable?: boolean;
 	suggestable?: boolean;
 	/** When set, renders a certification badge (view) / dropdown (edit) on the card. */

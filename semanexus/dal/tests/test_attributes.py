@@ -2923,3 +2923,67 @@ def test_unchanged_source_and_uncommented_fill_can_share_a_batch(
         )
     )
     assert {r["id"]: r["description"] for r in rows} == values
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "edited",
+        "certified",
+        "imported",
+        "content",
+        "table",
+        "column",
+        "additional_owner",
+        "description",
+    ],
+)
+def test_source_comment_only_for_untouched_unambiguous_owner(
+    describable: World, change: str
+) -> None:
+    import hashlib
+
+    aid = describable.attributes["name"]
+    cid = describable.columns["customers.name"]
+    tid = store().query_read(
+        select(s.column_attribute__term.c.term_id).where(
+            s.column_attribute__term.c.attribute_id == aid
+        )
+    )[0]["term_id"]
+    original = "Receiving team.\nExcludes observers."
+    attr = s.column_attribute.update().where(s.column_attribute.c.id == aid)
+    col = s.catalog_column.update().where(s.catalog_column.c.id == cid)
+    store().query_write(attr.values(table_id=describable.tables["customers"]))
+    store().query_write(col.values(description=original))
+
+    def comments():
+        return a.fetch_source_comments(tid, [aid])
+
+    assert not comments()
+    store().query_write(
+        s.catalog_column_comment.insert().values(
+            column_id=cid, digest=hashlib.sha256(original.encode()).digest()
+        )
+    )
+    assert comments() == {(aid, cid): original}
+    assert not a.fetch_source_comments("other", [aid])
+    assert not a.fetch_source_comments(tid, [])
+    if change == "content":
+        store().query_write(col.values(description="Changed"))
+    elif change == "additional_owner":
+        _link(
+            s.column__has_attribute,
+            column_id=describable.columns["orders.customer_id"],
+            attribute_id=aid,
+        )
+    else:
+        values = {
+            "edited": {"modified": func.now()},
+            "certified": {"certified": True},
+            "imported": {"imported_id": "imported"},
+            "table": {"table_id": describable.tables["orders"]},
+            "column": {"source_column": "other"},
+            "description": {"description": "Saved definition"},
+        }
+        store().query_write(attr.values(**values[change]))
+    assert not comments()

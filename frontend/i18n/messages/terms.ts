@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export default {
+	'Source comment · {text}': '来源注释 · {text}',
 	'Generated draft · Not in use': '生成稿 · 尚未采用',
 	'Check every condition against the column. Adoption updates the attribute only and does not certify it.':
 		'请逐项核对原文中的条件。采用后只更新业务属性说明，认证状态不变。',

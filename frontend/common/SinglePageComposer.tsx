@@ -993,7 +993,13 @@ function renderComposerSection(
 							/>
 						) : null}
 					</div>
-					<Text as="p" text={section.body} lines={3} variant={TextVariant.Body} />
+					{!section.body.trim() && section.emptyBody ? (
+						<p className="whitespace-pre-wrap wrap-anywhere text-sm text-secondary">
+							{section.emptyBody}
+						</p>
+					) : (
+						<Text as="p" text={section.body} lines={3} variant={TextVariant.Body} />
+					)}
 				</div>
 			);
 		case ComposerSectionKind.TAG_LIST:

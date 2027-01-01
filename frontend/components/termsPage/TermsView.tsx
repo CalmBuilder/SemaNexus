@@ -1036,6 +1036,9 @@ export const TermsView = () => {
 						id: 'description',
 						title: t('Description'),
 						body: attr.description ?? '',
+						emptyBody: attr.source_comment
+							? t('Source comment · {text}', { text: attr.source_comment })
+							: undefined,
 						editable: true,
 					},
 					...(attr.review_status === 'incompatible'
@@ -1372,7 +1375,11 @@ export const TermsView = () => {
 						rows: termAttrs.map((attr) => ({
 							id: attr.id,
 							name: attr.name,
-							description: attr.description ?? '',
+							description:
+								attr.description ||
+								(attr.source_comment
+									? t('Source comment · {text}', { text: attr.source_comment })
+									: ''),
 							certification: attributeStatus(attr),
 						})),
 					},

@@ -580,6 +580,18 @@
             ],
             "title": "Source Column"
           },
+          "source_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original comment of a single direct column, for display only when the attribute description is blank.",
+            "title": "Source Comment"
+          },
           "table_id": {
             "anyOf": [
               {
@@ -8025,7 +8037,7 @@
   },
   "info": {
     "title": "SemaNexus API",
-    "version": "0.3.6"
+    "version": "0.3.7"
   },
   "openapi": "3.1.0",
   "paths": {

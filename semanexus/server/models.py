@@ -725,6 +725,10 @@ class ColumnAttribute(ApiModel):
     id: str
     name: str | None = None
     description: str | None = None
+    source_comment: str | None = Field(
+        default=None,
+        description="Original comment of a single direct column, for display only when the attribute description is blank.",
+    )
     term_name: str | None = None
     source_column: str | None = None
     datatype: str | None = None

@@ -82,6 +82,8 @@ export type ColumnAttribute = {
 	description: string | null;
 	term_name: string;
 	source_column: string;
+	/** Read-only source text, never a default for edits. */
+	source_comment?: string | null;
 	datatype: string | null;
 	table_id: string;
 	/** Profiled sample values from the owning Column, when available. */

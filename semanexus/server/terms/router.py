@@ -15,6 +15,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
+from semanexus.dal import attributes as attr_dal
 from semanexus.dal import sql_attributes as sql_attr_dal
 from semanexus.dal import terms as terms_dal
 from semanexus.dal.owners import CATALOG_EDIT, edit_subject
@@ -165,6 +166,13 @@ def list_term_column_attributes_by_id(
     attrs = terms_dal.fetch_column_attributes_by_term_id(
         term_id, zone_ids=None, skip=skip, limit=limit
     )
+    # Keep source text separate from editable descriptions and query inputs.
+    missing = [a for a in attrs if not a.get("description") and a.get("primary_column")]
+    comments = attr_dal.fetch_source_comments(term_id, [a["id"] for a in missing])
+    for attr in missing:
+        attr["source_comment"] = comments.get(
+            (attr["id"], attr["primary_column"]["id"])
+        )
     # `len(attrs)` only equals the term's full count when neither paging
     # argument was given — a `skip` alone (no `limit`) still returns a
     # partial read, so it needs the same separate count query.

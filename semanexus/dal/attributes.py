@@ -1025,6 +1025,36 @@ def fetch_attributes_to_describe(database_name: str) -> list[dict[str, Any]]:
     return [dict(row) for row in store().query_read(statement)]
 
 
+def fetch_source_comments(
+    term_id: str, attr_ids: list[str]
+) -> dict[tuple[str, str], str]:
+    """Read original column comments for display only, keyed by attribute and owner.
+
+    Use the same eligibility and provenance checks as draft review. A source
+    comment is neither an attribute definition nor a certification.
+    """
+    if not attr_ids:
+        return {}
+    attr, col = s.column_attribute.c, s.catalog_column.c
+    stmt = (
+        _description_rows()
+        .with_only_columns(attr.id, col.id.label("column_id"), col.description)
+        .where(
+            s.term.c.id == term_id,
+            attr.id.in_(attr_ids),
+            attr.table_id == col.table_id,
+            attr.source_column == col.name,
+            _single_owner(),
+            _matches_source_comment(),
+        )
+    )
+    return {
+        (row["id"], row["column_id"]): row["description"]
+        for row in store().query_read(stmt)
+        if row["description"] and row["description"].strip()
+    }
+
+
 def current_description_draft(
     attr_id: str, term_id: str, *, lock: bool = False
 ) -> dict[str, Any] | None:
