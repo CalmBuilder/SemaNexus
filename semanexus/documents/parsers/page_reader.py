@@ -4,10 +4,8 @@
 """Page image client for a configured layout-aware reader.
 
 A URL ending in /parse receives multipart uploads. Otherwise the reader
-uses the chat completions protocol with an image and a layout prompt.
-The response must include text, normalized bounding boxes and region labels.
-
-The text is the same either way, a run of regions in reading order::
+uses the chat completions protocol. Text-only OCR responses become a single
+unboxed text region. Layout readers return regions in reading order::
 
     <x_0.1><y_0.2>text<x_0.9><y_0.3><class_Text>
 
@@ -70,6 +68,15 @@ _TASK_PROMPT = (
     "</s><s><predict_bbox><predict_classes><output_markdown><predict_text_in_pic>"
 )
 _CHAT_MAX_TOKENS = 8744
+
+# These models read ordinary instructions. Layout control tokens can elicit
+# commentary and invented details. The OCR endpoint rejects more than 8192.
+_TRANSCRIPTION_MODELS = frozenset({"qwen-vl-ocr", "qwen3-vl-plus"})
+_TRANSCRIPTION_PROMPT = (
+    "Transcribe the visible text exactly in reading order. Output only the original "
+    "text. No commentary, no calculations, no translation, no invented information."
+)
+_TRANSCRIPTION_MAX_TOKENS = 8192
 
 # A page this uniform has nothing to read. About 340 pixels of a full-size
 # page, less than half of a lone page number at body size.
@@ -697,13 +704,15 @@ class ParseClient:
                 self._url, files={"document": ("page.png", png, "image/png")}
             )
         data_uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        transcribe = self._model in _TRANSCRIPTION_MODELS
+        prompt = _TRANSCRIPTION_PROMPT if transcribe else _TASK_PROMPT
         body = {
             "model": self._model,
             "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": _TASK_PROMPT},
+                        {"type": "text", "text": prompt},
                         {"type": "image_url", "image_url": {"url": data_uri}},
                     ],
                 }
@@ -711,7 +720,7 @@ class ParseClient:
             "temperature": 0,
             "top_k": 1,
             "repetition_penalty": 1.1,
-            "max_tokens": _CHAT_MAX_TOKENS,
+            "max_tokens": _TRANSCRIPTION_MAX_TOKENS if transcribe else _CHAT_MAX_TOKENS,
             # The region tokens are special tokens, dropped by default.
             "skip_special_tokens": False,
         }

@@ -131,6 +131,28 @@ def test_another_endpoint_gets_a_chat_request(
     assert regions[0].label == "Title"
 
 
+@pytest.mark.parametrize("model", ["qwen-vl-ocr", "qwen3-vl-plus"])
+def test_transcription_uses_plain_instructions_and_keeps_page_text(
+    parse_env: pytest.MonkeyPatch, model: str
+) -> None:
+    parse_env.setenv("PARSE_ENDPOINT", "https://reader.example.org/v1/chat/completions")
+    parse_env.setenv("PARSE_MODEL", model)
+    lines = "保修期限 120 天\nReceipt ST-68427"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["model"] == model
+        assert body["max_tokens"] == 8192
+        prompt = body["messages"][0]["content"][0]["text"]
+        assert "Output only the original text" in prompt
+        assert "<predict_bbox>" not in prompt
+        choice = {"message": {"content": lines}, "finish_reason": "stop"}
+        return httpx.Response(200, json={"choices": [choice]})
+
+    with _client(handler) as client:
+        assert client.read(_image()) == [Region("Text", lines, None)]
+
+
 @pytest.mark.parametrize("content", ["", "\n\n"])
 def test_an_image_without_text_has_no_regions(content: str) -> None:
     assert split_regions(content) == []

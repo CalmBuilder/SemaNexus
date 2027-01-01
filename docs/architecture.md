@@ -294,6 +294,8 @@ ReAct 工具均不是 MCP 工具。MCP 服务的工具（`check_readiness`、`se
 
 `PARSE` 是单独配置的可选页面解析角色，不继承聊天端点和密钥。未启用时仍可解析 DOCX 和 PPTX 中的文字。启用前核实图片和页面是否允许发送到指定服务。详见[文件类型与权限](#uploaded-files)和[页面解析服务](#page-reader)。
 
+若通过兼容 Chat Completions 的端点使用 `qwen-vl-ocr` 或 `qwen3-vl-plus`，请将相应名称填入 `PARSE_MODEL`。这两个模型使用纯文字转录指令，单次输出上限为 8192 个令牌。PDF 分段保留页码，不提供版面坐标或可靠的表格结构。请对照原件核实关键数字和条款。
+
 ## 设置
 
 | 位置 | 设置项 | 影响范围 |
@@ -706,10 +708,14 @@ The `PARSE` model reads pdf pages and the pictures inside docx and pptx files.
 
 Configure `PARSE_ENDPOINT`, `PARSE_MODEL` and, when required, `PARSE_API_KEY`
 separately. These settings never inherit a chat key, endpoint or model.
-A URL ending in `/parse` uses multipart uploads and requires a key. A compatible
-chat completions endpoint must return layout regions with normalized bounding
-boxes, text and class labels. Without a configured page reader, PDF uploads are
-unavailable and pictures inside Office files are skipped.
+A URL ending in `/parse` uses multipart uploads and requires a key. For chat
+completions, `qwen-vl-ocr` and `qwen3-vl-plus` use plain transcription with an
+8192-token output limit. PDF chunks retain page numbers. Check critical figures
+and terms against the original. Plain text lacks layout coordinates and may
+lose table structure. Other chat models receive the layout prompt and should
+return regions with normalized bounding boxes, text and class labels.
+Without a configured page reader, PDF uploads are unavailable and pictures
+inside Office files are skipped.
 
 Restart the backend and the ingestion service after a change. Files that were
 already read stay as they are until you upload them again with `replace=true`.
