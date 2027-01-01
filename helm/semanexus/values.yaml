@@ -41,7 +41,7 @@ postgresDatabase: semanexus
 # pgAdmin
 pgadminEmail: admin@example.com
 pgadminPassword: admin
-# Default model settings; every model role falls back to these per field.
+# Default model settings; each role except PARSE falls back to these per field.
 # Leave them empty only when every role is configured separately.
 defaultModelsApiKey: ""
 defaultModelsEndpoint: ""
@@ -58,6 +58,10 @@ embedModel: ""
 # Output size of embedModel (the pgvector column width). Empty means 2048, the
 # Set it before the first ingest, e.g. 1024 for bge-m3.
 embedDimensions: ""
+# Optional page reader for PDFs and pictures. Configure it independently.
+parseApiKey: ""
+parseEndpoint: ""
+parseModel: ""
 # Ingestion targets - comma-separated list of PG URLs the worker reads from.
 connectionStrings: ""
 # HashiCorp Vault (AppRole) credentials for pulling secrets at runtime.
@@ -143,12 +147,12 @@ backend:
   # wait-for-catalog-schema init container blocks until public.alembic_version
   # matches it, so new Pods never serve against a schema the migration Job has
   # not finished applying. Bump this with the migration, in the same commit.
-  alembicRevision: 11c7b8ff42d2
+  alembicRevision: d7f2a9c35e18
   # Local build names. Override all three image repositories and tags with
   # images built from this checkout and accessible to the target cluster.
   image:
     repository: semanexus/server
-    tag: "0.3.7"
+    tag: "0.3.8"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3001
@@ -165,10 +169,11 @@ ingestion:
   image:
     # Reuses the backend image with a different entrypoint arg.
     repository: semanexus/server
-    tag: "0.3.7"
+    tag: "0.3.8"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     port: 3002
+  # At most 1: uploaded documents wait on the disk of the pod that received them.
   replicas: 1
   resources:
     requests:
@@ -181,7 +186,7 @@ ingestion:
 frontend:
   image:
     repository: semanexus/web
-    tag: "0.3.7"
+    tag: "0.3.8"
     # digest: ""  # e.g. sha256:...; overrides tag when set (immutable pin)
   service:
     # ClusterIP (default), NodePort or LoadBalancer. With ClusterIP, reach the

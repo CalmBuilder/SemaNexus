@@ -25,10 +25,9 @@ export function TranscriptGuide() {
 		<div className="max-w-md space-y-2 text-center text-sm text-body">
 			<p>{t('Upload a JSON conversation to search its messages later.')}</p>
 			<p>
-				{t(
-					'Each message needs a role and content. Up to {count} files at a time, 10 MiB each.',
-					{ count: MAX_FILES },
-				)}
+				{t('Each message needs a role and content. Upload up to {count} files at a time.', {
+					count: MAX_FILES,
+				})}
 			</p>
 			<a
 				className="inline-block text-link underline underline-offset-4 hover:text-link-hover"

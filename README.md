@@ -261,9 +261,13 @@ for line in response.iter_lines(decode_unicode=True):
 
 `make help`、`dev_tools/setup_env.sh` 和 `python -m semanexus.semantic --help` 默认显示中文。使用 `SEMANEXUS_LOCALE=en` 查看英文提示。
 
-### 会话文件管理
+### 文档和会话管理
 
-管理员可以从「设置 → 文件管理」上传支持的会话文件。页面根据文件名确定范围，也可通过 API 显式指定范围。导入后由接入服务在后台构建会话图谱，文件列表显示处理结果，并提供重新构建和删除操作。启用「会话概览」后，构建过程还会生成带时间的会话笔记，供历史问答检索。
+管理员可以在「设置 → 文件管理」上传 DOCX、PPTX、HTML、TXT、Markdown 和 JSON 文件。PDF 需要另配页面解析服务。文件进入队列后依次解析、建立索引。通过 `GET /api/documents/search?query=关键词` 检索文档，可查看命中内容及其所在的章节、页码、幻灯片或 JSON 路径。当前问答智能体尚未直接检索普通文档。
+
+**上传前检查文件内容。** 普通文档由有文件管理读取权限的用户共享，系统不会自动检测文档中的个人信息。系统按内容识别 JSON 对话记录。纯文本聊天或未知角色格式可能被当作共享文档。请先核对[支持的格式和可见范围](./docs/architecture.md#uploaded-files)。
+
+识别到的会话记录归上传者个人使用，可在文件列表查看图谱构建状态、重新构建或删除。已有同名记录按原范围处理，新记录使用统一上传范围。启用「会话概览」后，构建过程还会生成带时间的会话笔记。
 
 「会话记忆」和「从站内对话建立记忆」默认关闭。管理员开启后，超过 30 分钟没有新回答的站内对话可以建立记忆，问答仅检索当前用户的记忆和本人上传的会话。删除站内对话后，后台会清除对应记忆。
 
@@ -271,11 +275,11 @@ for line in response.iter_lines(decode_unicode=True):
 
 #### 数据源
 
-支持 PostgreSQL、MySQL、Oracle Database、Microsoft Fabric、Databricks、Snowflake、ClickHouse、Trino、Google BigQuery、Apache Kyuubi、HeavyDB、DuckDB 和 SQLite。多数连接可通过「设置 → 连接」添加，也可填写 `CONNECTION_STRINGS`；DuckDB 和 SQLite 当前仅支持连接字符串。Fabric 需要额外驱动。连接 URL、数据范围与凭据存储见 [docs/connections.md](./docs/connections.md)。
+支持 PostgreSQL、MySQL、Oracle Database、Microsoft Fabric、Databricks、Snowflake、ClickHouse、Trino、PrestoDB、Amazon Athena、Amazon Redshift、Google BigQuery、Apache Kyuubi、HeavyDB、DuckDB 和 SQLite。多数连接可通过「设置 → 连接」添加，也可填写 `CONNECTION_STRINGS`；DuckDB 和 SQLite 当前仅支持连接字符串。Fabric 需要额外驱动。连接 URL、数据范围与凭据存储见 [docs/connections.md](./docs/connections.md)。
 
 #### 模型
 
-SemaNexus 不选择或隐藏供应商。请为四类角色分别设置 `<ROLE>_ENDPOINT`、`<ROLE>_API_KEY` 和 `<ROLE>_MODEL`，也可以设置 `DEFAULT_MODELS_<FIELD>` 作为共享值。请选择支持结构化输出的模型，并确保接入和查询使用相同的向量模型。所有变量见 [`.env.example`](./.env.example)。
+SemaNexus 不选择或隐藏供应商。请为四类常用角色分别设置 `<ROLE>_ENDPOINT`、`<ROLE>_API_KEY` 和 `<ROLE>_MODEL`，也可以设置 `DEFAULT_MODELS_<FIELD>` 作为共享值。请选择支持结构化输出的模型，并确保接入和查询使用相同的向量模型。可选的第五类角色 `PARSE` 专用于 PDF 和文档内图片，单独配置端点、模型和凭据，不继承默认设置。所有变量见 [`.env.example`](./.env.example)。
 
 #### 预测
 
@@ -519,7 +523,7 @@ flowchart LR
     ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
-  src[("Source databases: 13 connectors")]
+  src[("Source databases: 16 connectors")]
   models["Model endpoints: OpenAI-compatible (reasoning, non-reasoning, embed, rerank)"]
   vault["Vault (optional): connection credentials"]
   kumo["KumoRFM (optional): predictions"]
@@ -668,11 +672,23 @@ Event types, multi-turn conversations, and the gateway trust boundary are in
 [docs/conversation-api.md](./docs/conversation-api.md). Every other operation is
 in the [OpenAPI spec](./docs/openapi/semanexus-api.json).
 
+## Documents and conversations
+
+Administrators can upload DOCX, PPTX, HTML, TXT, Markdown, JSON and, with a
+configured page reader, PDF files under **Settings → File Management** or via
+`POST /api/documents`. Use `GET /api/documents/search` for matching passages
+and source locations. Chat does not yet search ordinary documents.
+
+Check exports before uploading. Documents are shared among file managers and
+are indexed without personal data screening. Recognized JSON conversations
+belong to the uploader. Plain text chats and exports with unrecognized roles
+may become shared documents. See [format and access rules](./docs/architecture.md#uploaded-files).
+
 ## Connectors, models, and predictions
 
 ### Sources
 
-SemaNexus connects to 13 engines:
+SemaNexus connects to 16 engines:
 
 - PostgreSQL
 - MySQL
@@ -682,6 +698,9 @@ SemaNexus connects to 13 engines:
 - Snowflake
 - ClickHouse
 - Trino
+- PrestoDB
+- Amazon Athena
+- Amazon Redshift
 - Google BigQuery
 - Apache Kyuubi
 - HeavyDB
@@ -695,11 +714,11 @@ for URL schemes, scoping, and credential storage.
 
 ### Models
 
-SemaNexus uses four model roles. Configure each role with
+SemaNexus uses four general model roles. Configure each role with
 `<ROLE>_ENDPOINT`, `<ROLE>_API_KEY`, and `<ROLE>_MODEL`, or fill in the shared
 `DEFAULT_MODELS_*` values and override only what differs. Use models that
 support structured output, and keep the embedding model the same for ingestion
-and queries. [`.env.example`](./.env.example) documents every variable.
+and queries. Configure the optional [page reader](./docs/architecture.md#page-reader) independently. [`.env.example`](./.env.example) documents every variable.
 
 ### Predictions
 

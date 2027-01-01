@@ -17,6 +17,7 @@ import terms from './terms';
 import chart from './chart';
 import featureFlags from './feature-flags';
 import catalogUpdate from './catalog-update';
+import documents from './documents';
 import syncUpdate from './sync-update';
 
 export const chineseMessages: Record<string, string> = {
@@ -34,4 +35,5 @@ export const chineseMessages: Record<string, string> = {
 	...featureFlags,
 	...catalogUpdate,
 	...syncUpdate,
+	...documents,
 };

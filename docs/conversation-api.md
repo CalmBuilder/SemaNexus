@@ -34,6 +34,8 @@ SPDX-License-Identifier: Apache-2.0
 
 `conversation_id` 是可选字段。
 
+回答引用历史会话时，`citations` 可返回已核对的引用情况，包括 `cited`、`read`、`noted`、`unread` 和 `unseen`。这些字段记录智能体实际看到的内容范围，不含原始会话正文。
+
 - 不传时执行无状态的单次请求。
 - 传入客户端生成的 UUID 以创建或继续会话，同一会话的后续轮次复用该值。
 - 收到 `[DONE]` 后再发送下一轮。同一会话同时发起另一请求会返回 `409 Conversation in progress`。
@@ -76,7 +78,7 @@ JSON.
 | -------- | ------- |
 | `step`   | An agent step starting or ending (`node`, `phase`, and `thought` on end), for showing progress. |
 | `sql`    | A query that passed validation and is about to run. |
-| `result` | The final `answer`: `response` (prose), `sql_code`, `sql_response_from_db` (rows), `thoughts` (step trace). |
+| `result` | The final `answer`: `response` (prose), `sql_code`, `sql_response_from_db` (rows), `thoughts` (step trace), and optional `citations` (`cited`, `read`, `noted`, `unread`, `unseen` receipts when the accepted answer cited past conversations). |
 | `charts` | A chart or table for the result (`content`, `sql_response`). Sent after `result` when the query ran and the request includes a `conversation_id`. |
 | `error`  | A `message` describing why the run failed. |
 

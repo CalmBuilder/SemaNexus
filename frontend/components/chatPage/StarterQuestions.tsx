@@ -1,0 +1,67 @@
+// All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+'use client';
+
+import { useI18n } from '@/i18n';
+import { useEffect, useState } from 'react';
+import { fetchStarterQuestions } from '@/api/chat';
+import type { StarterQuestion, StarterQuestionsProps } from '@/types/chat';
+
+/**
+ * Four questions under the empty chat's input, built by the backend from the connected
+ * data. Nothing is shown while they load, when there is no semantic layer to build them
+ * from, or when the request fails: the empty chat is then just the greeting and the input.
+ */
+export const StarterQuestions = ({ onAsk }: StarterQuestionsProps) => {
+	const { locale, t } = useI18n();
+	const [questions, setQuestions] = useState<StarterQuestion[]>([]);
+	const [asked, setAsked] = useState(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		fetchStarterQuestions(locale)
+			.then((list) => {
+				if (!cancelled) setQuestions(list);
+			})
+			.catch(() => {
+				// no suggestions this time
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [locale]);
+
+	if (questions.length === 0) return null;
+
+	return (
+		<section aria-labelledby="starter-questions-label" className="flex flex-col gap-3">
+			<h2
+				id="starter-questions-label"
+				className="text-sm leading-5 font-semibold text-secondary"
+			>
+				{t('Try asking')}
+			</h2>
+			<ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+				{questions.map((q) => (
+					<li key={q.text} className="flex">
+						<button
+							type="button"
+							disabled={asked}
+							onClick={() => {
+								setAsked(true);
+								void onAsk(q.text).then((accepted) => {
+									if (!accepted) setAsked(false);
+								});
+							}}
+							className="w-full cursor-pointer rounded-xl border border-divider bg-surface-default px-3.5 py-3 text-left text-sm leading-5 text-body transition-[color,background-color,border-color,box-shadow] hover:border-action-light-hover hover:bg-action-light-hover hover:text-action-dark-hover hover:shadow-menu focus-visible:outline-2 focus-visible:outline-action disabled:cursor-default"
+						>
+							{/* Always three lines tall, so the cards read as a set; longer text is clamped. */}
+							<span className="line-clamp-3 min-h-15">{q.text}</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+};

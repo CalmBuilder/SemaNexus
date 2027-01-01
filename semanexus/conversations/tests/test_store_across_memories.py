@@ -15,7 +15,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import delete, select
 
-from semanexus.conversations.semantic.digest import fetch_digests
+from semanexus.conversations.semantic.digest import _owners, fetch_digests
 from semanexus.conversations.semantic.store import (
     fetch_nodes,
     session_index_by_turn,
@@ -29,7 +29,7 @@ from semanexus.conversations.store import (
     turn_count,
 )
 from semanexus.dal import schema as s
-from semanexus.dal.schema import ConversationUploadStatus
+from semanexus.dal.schema import ConversationOrigin, ConversationUploadStatus
 from semanexus.dal.session import store
 from semanexus.retrieval.conversation.inventory import conversation_inventory
 from semanexus.retrieval.conversation.outline import conversation_outline
@@ -333,3 +333,22 @@ def test_a_transcript_with_no_owner_is_no_ones_memory(
         row["answer"]
         for row in fetch_turns(first, owner=EVERYONE, spans=[("notes", 0, 0)])
     ] == [f"said in {first}"]
+
+
+def test_a_slack_channel_has_no_owner_to_size_its_notes_by(
+    memories: tuple[str, str],
+) -> None:
+    database_id = store().query_read(
+        select(s.catalog_database.c.id).where(s.catalog_database.c.name == memories[0])
+    )[0]["id"]
+    _own(database_id, "channel", "u-admin")
+    store().query_write(
+        s.conversation_upload.update()
+        .where(
+            s.conversation_upload.c.database_id == database_id,
+            s.conversation_upload.c.conversation_id == "channel",
+        )
+        .values(origin=ConversationOrigin.SLACK.value)
+    )
+
+    assert _owners(str(database_id)) == {"notes": OWNER}

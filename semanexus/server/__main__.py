@@ -40,10 +40,8 @@ from semanexus.server.chat.router import router as chat_router  # noqa: E402
 from semanexus.server.chat.worker import get_pool, shutdown_pool  # noqa: E402
 from semanexus.server.connections.router import router as connections_router  # noqa: E402
 from semanexus.server.slack.router import router as slack_router  # noqa: E402
-from semanexus.server.conversation_uploads.router import (  # noqa: E402
-    router as conversation_uploads_router,
-)
 from semanexus.server.datasources.router import router as datasources_router  # noqa: E402
+from semanexus.server.documents.router import router as documents_router  # noqa: E402
 from semanexus.server.exploration.router import router as exploration_router  # noqa: E402
 from semanexus.server.health.router import router as health_router  # noqa: E402
 from semanexus.server.rules.router import router as rules_router  # noqa: E402
@@ -134,9 +132,7 @@ def create_app() -> FastAPI:
         model_interchange_router, prefix="/api", tags=["model-interchange"]
     )
     app.include_router(search_router, prefix="/api", tags=["search"])
-    app.include_router(
-        conversation_uploads_router, prefix="/api", tags=["conversation-uploads"]
-    )
+    app.include_router(documents_router, prefix="/api", tags=["documents"])
     app.include_router(slack_router, prefix="/api", tags=["slack"])
 
     return app

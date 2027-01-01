@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 
 本文列出 SemaNexus 生成本体和回答问题的各个步骤，包括每一步的作用、是否调用模型、是否默认运行，以及由什么设置控制。[README](../README.md#how-it-works) 提供简要说明。
 
-[模型](../README.md#models)分为四种角色：`REASONING`、`NON_REASONING`、`EMBED` 和 `RERANK`。下文的“LLM”会说明该步骤使用前两种角色中的哪一种。
+[模型](../README.md#models)包含四种常规角色：`REASONING`、`NON_REASONING`、`EMBED` 和 `RERANK`。下文的“LLM”会说明该步骤使用前两种角色中的哪一种。
 
 - [服务](#服务)
 - [生成本体](#生成本体)
@@ -36,7 +36,7 @@ flowchart LR
     ing["数据摄取与语义编译（FastAPI，端口 3002）"]
     pg[("Postgres + pgvector：应用数据、目录、本体和嵌入向量")]
   end
-  src[("源数据库：13 种连接器")]
+  src[("源数据库：16 种连接器")]
   models["模型端点：兼容 OpenAI 的接口（推理、非推理、嵌入、重排）"]
   vault["Vault（可选）：连接凭据"]
   kumo["KumoRFM（可选）：预测"]
@@ -288,6 +288,12 @@ ReAct 智能体不会主动提出澄清问题。
 
 ReAct 工具均不是 MCP 工具。MCP 服务的工具（`check_readiness`、`search_terms`、`get_term`、`get_term_columns`、`get_term_sql_attributes`、`get_sql_attribute`、`describe_table`、`ask_question`）从外部调用公共 REST API。ReAct 工具在后端内部运行，直接读取相同的目录和本体。`retrieve` 覆盖术语和表相关工具所暴露的信息；MCP 客户端通过 `ask_question` 访问 ReAct 智能体，该工具会调用 `POST /api/chat/completions`。
 
+## 文件处理和检索
+
+`POST /api/documents` 每次接收一个文件。识别为对话的 JSON 内容限制为 10 MiB，返回 201，后台构建图谱。普通文档上限为 50 MiB，新文件排队后返回 202。轮询 `GET /api/documents/{file_id}`，就绪后用 `GET /api/documents/{file_id}/chunks` 回查分段。用 `GET /api/documents/search` 查询普通文档时不会返回个人会话。替换文件需显式指定 `replace=true`，新版就绪前仍可检索原版本。
+
+`PARSE` 是单独配置的可选页面解析角色，不继承聊天端点和密钥。未启用时仍可解析 DOCX 和 PPTX 中的文字。启用前核实图片和页面是否允许发送到指定服务。详见[文件类型与权限](#uploaded-files)和[页面解析服务](#page-reader)。
+
 ## 设置
 
 | 位置 | 设置项 | 影响范围 |
@@ -316,7 +322,7 @@ answer a question: what each step does, whether it calls a model, whether it
 runs by default, and the setting that controls it. The
 [README](../README.md#how-it-works) has the short version.
 
-Model roles are the four in [Models](../README.md#models): `REASONING`,
+The four general model roles are listed in [Models](../README.md#models): `REASONING`,
 `NON_REASONING`, `EMBED`, and `RERANK`. "LLM" below names which of the first
 two a step uses.
 
@@ -343,7 +349,7 @@ flowchart LR
     ing["Ingestion and semantic compilation (FastAPI, port 3002)"]
     pg[("Postgres + pgvector: app data, catalog, ontology, embeddings")]
   end
-  src[("Source databases: 13 connectors")]
+  src[("Source databases: 16 connectors")]
   models["Model endpoints: OpenAI-compatible (reasoning, non-reasoning, embed, rerank)"]
   vault["Vault (optional): connection credentials"]
   kumo["KumoRFM (optional): predictions"]
@@ -371,7 +377,7 @@ flowchart LR
 | MCP server (3003) | Web app (3000) | Calls the public API as the signed-in user (`SEMANEXUS_API_URL`) |
 | Web app | Backend (3001) | Proxies `/api/...` and forwards the user identity (`PYTHON_API_URL`) |
 | Web app | Postgres | Users, sessions, settings (Prisma, `frontend` schema) |
-| Backend | Ingestion service (3002) | Triggers ingest, delete, reset, and compile (`INGESTION_SERVICE_URL`) |
+| Backend | Ingestion service (3002) | Triggers ingest, delete, reset, and compile; takes uploaded documents (`INGESTION_SERVICE_URL`) |
 | Backend, ingestion service | Postgres + pgvector | Catalog, ontology, embeddings (`public` schema) |
 | Backend, ingestion service | Source databases | Answer queries; extract schemas and sample values |
 | Backend, ingestion service | Model endpoints | Every model call below |
@@ -646,6 +652,67 @@ The ReAct tools run inside the backend and read the same catalog and ontology
 directly. `retrieve` covers what the term and table tools expose, and an MCP
 client reaches the ReAct agent through `ask_question`, which calls
 `POST /api/chat/completions`.
+
+## Uploaded files
+
+**Settings → File Management** and `POST /api/documents` take one kind of
+request for every file. The server applies the same checks to both.
+
+| File | Becomes | Who can find it |
+| --- | --- | --- |
+| json, txt or md holding a chat transcript as JSON | A conversation, stored before the request returns (`201`) | Its uploader |
+| json, txt or md holding a transcript with a broken message, or a ChatGPT, Claude, Gemini API or ShareGPT chat | Nothing; refused with `422` | No one |
+| docx, pptx, html, pdf, any other txt, md or json | A document, queued for the ingestion service (`202`) | Upload managers. It is shared, not private to its uploader |
+
+A file counts as a chat only if a speaker in it has a known role name: user,
+human, customer, assistant, ai, bot, model or agent. A chat with only other role
+names, in a format not listed above, or saved as plain text, is not recognised
+and becomes a shared document.
+
+A document moves through `queued`, `parsing` and `embedding` to `ready`, or to
+`failed` with the reason. An API caller polls `GET /api/documents/{file_id}`
+until it is one of the last two. The file itself is deleted at that point: only
+its text, split into chunks, and their embeddings are kept.
+
+- **Reading:** docx, pptx and html are read locally with Docling, and txt, md and
+  json by built-in readers. Pdf pages, and the pictures inside docx and pptx
+  files, are sent as images to the `PARSE` model, the page reader. No link in a
+  file is followed.
+  When that model does not answer, a pdf's own stored text is used: table layout,
+  headings and text inside pictures are lost, and a scanned page fails the
+  document. Upload the file again with `replace=true` to read it in full later.
+  A single page on which the model finds nothing also gets its stored text, if it
+  has any.
+  The document's `parser` says how it was read: `docling` (docx, pptx, html),
+  `text` (txt, md), `json`, and for a pdf `page-reader` or
+  `pdf-stored-text` when any page came from the stored text.
+- **Replacing:** `replace=true` uploads a new version. The current one stays
+  searchable until the new one is ready, and text that did not change keeps its
+  embedding.
+- **Finding:** `GET /api/documents/search` returns the closest chunks. Each has
+  its page, slide, section or JSON path. The answering agent does not search
+  documents yet.
+- **Not read:** hidden slides, reviewer comments, files with macros, and files
+  that need a password.
+- **Personal data:** PII detection covers table columns only. Text in uploaded
+  documents is indexed without being checked.
+
+The ingestion service keeps waiting files on its own disk, so it runs as a
+single replica.
+
+### Page reader
+
+The `PARSE` model reads pdf pages and the pictures inside docx and pptx files.
+
+Configure `PARSE_ENDPOINT`, `PARSE_MODEL` and, when required, `PARSE_API_KEY`
+separately. These settings never inherit a chat key, endpoint or model.
+A URL ending in `/parse` uses multipart uploads and requires a key. A compatible
+chat completions endpoint must return layout regions with normalized bounding
+boxes, text and class labels. Without a configured page reader, PDF uploads are
+unavailable and pictures inside Office files are skipped.
+
+Restart the backend and the ingestion service after a change. Files that were
+already read stay as they are until you upload them again with `replace=true`.
 
 ## Settings
 

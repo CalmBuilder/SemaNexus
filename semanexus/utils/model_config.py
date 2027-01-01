@@ -35,4 +35,7 @@ def resolve(prefix: str, field: str) -> str:
     the missing setting instead of silently selecting a provider.
     """
     key = f"{prefix}_{field}"
+    # Do not forward shared credentials or page images to a chat endpoint.
+    if prefix == "PARSE":
+        return os.environ.get(key, "")
     return os.environ.get(key, "") or _default(field)

@@ -26,6 +26,8 @@ export type ChartKpi = {
 	value: string;
 	sub?: string;
 	tone?: KpiTone;
+	/** How the value reads: "currency" puts a $ in front of the compact headline. */
+	format?: ValueFormat;
 };
 
 /**

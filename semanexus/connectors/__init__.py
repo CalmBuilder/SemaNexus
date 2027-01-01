@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
 
+from semanexus.connectors.athena import AthenaDatabase
 from semanexus.connectors.base import SQLDatabase
 from semanexus.connectors.bigquery import BigQueryDatabase
 from semanexus.connectors.clickhouse import ClickHouseDatabase
@@ -20,6 +21,8 @@ from semanexus.connectors.kyuubi import KyuubiDatabase
 from semanexus.connectors.mysql import MySQLDatabase
 from semanexus.connectors.oracle import OracleDatabase
 from semanexus.connectors.postgres import PostgresDatabase
+from semanexus.connectors.presto import PrestoDatabase
+from semanexus.connectors.redshift import RedshiftDatabase
 from semanexus.connectors.registry import (
     get_connectors,
     invalidate_connectors_cache,
@@ -30,6 +33,7 @@ from semanexus.connectors.trino import TrinoDatabase
 
 __all__ = [
     "SQLDatabase",
+    "AthenaDatabase",
     "BigQueryDatabase",
     "ClickHouseDatabase",
     "DatabricksDatabase",
@@ -40,6 +44,8 @@ __all__ = [
     "MySQLDatabase",
     "OracleDatabase",
     "PostgresDatabase",
+    "PrestoDatabase",
+    "RedshiftDatabase",
     "SnowflakeDatabase",
     "SQLiteDatabase",
     "TrinoDatabase",

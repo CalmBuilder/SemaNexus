@@ -20,7 +20,9 @@ External identity-provider ID tokens are not accepted as API credentials.
 Configure the model endpoints and credentials for the deployment. Each role
 uses endpoint, API key and model settings. When a role-specific setting is
 absent, shared defaults such as `DEFAULT_MODELS_API_KEY` may apply. The roles
-cover reasoning, non-reasoning, embedding and reranking.
+cover reasoning, non-reasoning, embedding and reranking. The optional
+`PARSE` page reader uses its own settings. Do not promise document answers
+in chat. Administrators can check indexed passages using document search.
 
 `EMBED_ENDPOINT` and `EMBED_MODEL` must agree between ingestion and querying.
 Changing the embedding model without rebuilding the vectors breaks retrieval.

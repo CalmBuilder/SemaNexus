@@ -45,3 +45,16 @@ def test_shared_setting_fills_an_unset_role(
     clean_env.setenv("DEFAULT_MODELS_ENDPOINT", "https://models.example/v1")
 
     assert model_config.resolve("RERANK", "ENDPOINT") == "https://models.example/v1"
+
+
+def test_page_reader_requires_explicit_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from semanexus.utils.model_config import resolve
+
+    for field in ("ENDPOINT", "MODEL", "API_KEY"):
+        monkeypatch.setenv(f"DEFAULT_MODELS_{field}", "chat-only")
+        monkeypatch.delenv(f"PARSE_{field}", raising=False)
+        assert resolve("PARSE", field) == ""
+        monkeypatch.setenv(f"PARSE_{field}", "dedicated")
+        assert resolve("PARSE", field) == "dedicated"

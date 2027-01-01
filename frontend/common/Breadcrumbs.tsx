@@ -45,6 +45,8 @@ export type BreadcrumbItem = {
 
 type BreadcrumbsProps = {
 	items: BreadcrumbItem[];
+	/** Keeps the last crumb a link (when it has an `href`), for a trail that points at its end, not the page it is on. */
+	linkLast?: boolean;
 };
 
 const CRUMB_MAX_WIDTH = 'max-w-none';
@@ -75,14 +77,19 @@ const CRUMB_ICONS: Record<CrumbIconName, IconName> = {
 	column: IconName.Column,
 };
 
-export const Breadcrumbs = ({ items }: BreadcrumbsProps) => {
+const CRUMB_BASE = `flex min-w-0 items-center gap-1 rounded px-1 py-1 ${CRUMB_MAX_WIDTH}`;
+const CRUMB_PRIMARY = 'text-body';
+const CRUMB_SECONDARY = 'text-secondary';
+
+export const Breadcrumbs = ({ items, linkLast = false }: BreadcrumbsProps) => {
 	const { t } = useI18n();
 	return (
 		<nav aria-label={t('Breadcrumb')} className="flex min-w-0 items-center gap-1 text-sm">
 			{items.map((item, i) => {
 				const isLast = i === items.length - 1;
+				const isCurrent = isLast && !linkLast;
 				const icon = item.icon ? (
-					<Icon name={CRUMB_ICONS[item.icon]} className="h-4 w-4 shrink-0" aria-hidden />
+					<Icon name={CRUMB_ICONS[item.icon]} className="h-5 w-5 shrink-0" />
 				) : null;
 
 				return (
@@ -90,13 +97,13 @@ export const Breadcrumbs = ({ items }: BreadcrumbsProps) => {
 						{i > 0 && (
 							<Icon
 								name={IconName.ChevronRight}
-								className="h-3.5 w-3.5 shrink-0 text-secondary dark:text-zinc-600"
+								className="h-4 w-4 shrink-0 text-secondary"
 							/>
 						)}
-						{isLast || !item.href ? (
+						{isCurrent || !item.href ? (
 							<span
-								aria-current={isLast ? 'page' : undefined}
-								className={`flex min-w-0 items-center gap-1 ${CRUMB_MAX_WIDTH} text-heading dark:text-zinc-100`}
+								aria-current={isCurrent ? 'page' : undefined}
+								className={`${CRUMB_BASE} ${isCurrent ? CRUMB_SECONDARY : CRUMB_PRIMARY}`}
 							>
 								{icon}
 								<Text text={item.label} />

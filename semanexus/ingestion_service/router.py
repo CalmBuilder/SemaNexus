@@ -12,8 +12,17 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+
+from semanexus.dal.documents import DocumentExistsError, DocumentInProgressError
+from semanexus.ingestion_service.document_files import (
+    FileTooLargeError,
+    ScopeBusyError,
+    receive_document,
+    remove_stray_files,
+)
 from semanexus.ingestion_service.history import (
     get_last_failure_if_most_recent,
     get_last_successful_run,
@@ -24,8 +33,11 @@ from semanexus.ingestion_service.ingest import (
     trigger_reset_semantic,
 )
 from semanexus.server.health.checks import check_schema, check_store
+from semanexus.server.ingestion.proxy import DOCUMENT_HEADER, DocumentUpload
+from semanexus.server.models import UploadConflict
 from semanexus.server.responses import (
     HealthResponse,
+    QueuedDocumentResponse,
     SemanticRunningResponse,
     StatusResponse,
 )
@@ -162,6 +174,84 @@ async def conversation_graph_build(request: Request) -> dict[str, str]:
     scheduler = request.app.state.conversation_graph_scheduler
     if not scheduler.start():
         scheduler.trigger()
+    return {"status": "accepted"}
+
+
+@router.post(
+    "/documents",
+    status_code=202,
+    response_model=QueuedDocumentResponse,
+    responses={
+        200: {
+            "model": QueuedDocumentResponse,
+            "description": "The current version was made from this file already",
+        },
+        409: {
+            "model": UploadConflict,
+            "description": "The document exists, or a version is being processed",
+        },
+        413: {"description": "The file is larger than the upload limit"},
+        503: {"description": "The scope is being reset; nothing was queued"},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        }
+    },
+)
+async def receive_upload(
+    request: Request,
+    response: Response,
+    description: str = Header(
+        alias=DOCUMENT_HEADER,
+        description="A ``DocumentUpload`` as ASCII JSON: what the file is.",
+    ),
+) -> Any:
+    """Take a file from the API server, which has checked it, and queue it.
+
+    The body is the file. It is written to disk as it arrives and its document
+    created once it is whole, so an upload cut short leaves nothing behind.
+    """
+    try:
+        upload = DocumentUpload.model_validate_json(description)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"{DOCUMENT_HEADER} is not a valid description"
+        ) from exc
+    try:
+        document, created = await receive_document(request.stream(), upload)
+    except FileTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ScopeBusyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (DocumentExistsError, DocumentInProgressError) as exc:
+        exists = isinstance(exc, DocumentExistsError)
+        conflict = UploadConflict(
+            detail=str(exc), code="exists" if exists else "in_progress"
+        )
+        return JSONResponse(status_code=409, content=conflict.model_dump())
+    if created:
+        # Both: the one the file is not for finds nothing and goes back to sleep.
+        for worker in request.app.state.document_workers:
+            worker.wake()
+    else:
+        response.status_code = 200
+    return {"data": document, "created": created}
+
+
+@router.post("/documents/files/cleanup", status_code=202, response_model=StatusResponse)
+def document_files_cleanup() -> dict[str, str]:
+    """Delete the uploaded files that no document needs any more.
+
+    For a document deleted while it was being processed: its file is on this
+    service's disk, where the API server cannot reach it.
+    """
+    remove_stray_files()
     return {"status": "accepted"}
 
 

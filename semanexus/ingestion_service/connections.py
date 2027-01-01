@@ -22,6 +22,7 @@ from semanexus.connectors.connection_string_factory import build_connection_stri
 from semanexus.connectors.registry import (
     create_connector,
     parse_connection_strings,
+    saved_connection_objects,
 )
 from semanexus.dal.connections import list_connections
 
@@ -37,10 +38,23 @@ def resolve_connection_strings() -> list[str]:
         return connections
 
     try:
-        return [build_connection_string(conn) for conn in list_connections()]
+        saved = saved_connection_objects(list_connections())
     except Exception:
         logger.exception("connections: failed to load from the store")
         return []
+    # Build each connection separately, as ``registry.get_connectors`` does,
+    # so one bad record does not drop the rest.
+    built: list[str] = []
+    for conn in saved:
+        try:
+            built.append(build_connection_string(conn))
+        except Exception:
+            logger.exception(
+                "connections: skipping saved connection %r: its connection "
+                "string cannot be built",
+                conn.get("database"),
+            )
+    return built
 
 
 def resolve_database_names() -> list[str]:

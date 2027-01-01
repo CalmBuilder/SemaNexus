@@ -252,7 +252,7 @@ def _build_client(
     kwargs: dict[str, object] = {
         "model": model,
         "api_key": api_key,
-        "base_url": base_url,
+        "base_url": base_url.rstrip("/").removesuffix("/chat/completions"),
         "max_tokens": max_tokens,
         "timeout": LLM_INVOKE_TIMEOUT_S if timeout is None else timeout,
         "max_retries": 0,

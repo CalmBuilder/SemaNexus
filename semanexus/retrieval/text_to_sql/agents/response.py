@@ -20,6 +20,7 @@ import logging
 from typing import Dict, Any
 
 from langchain_core.messages import AIMessage
+from semanexus.retrieval.evidence import serialize_citations
 from semanexus.retrieval.text_to_sql.base import BaseAgent
 from semanexus.retrieval.text_to_sql.state import AgentState
 from semanexus.retrieval.data_access.response_formatting import format_response
@@ -85,6 +86,9 @@ class ResponseAgent(BaseAgent):
             "sql_response_from_db": sql_response_from_db,
             "sql_is_snapshot": bool(path_state.get("sql_is_snapshot")),
         }
+        checked_citations = serialize_citations(path_state.get("react_citations"))
+        if checked_citations is not None:
+            response["citations"] = checked_citations
 
         self.logger.info("Calculation response prepared and returned")
 

@@ -16,6 +16,8 @@ export type EmptyStateAction = {
 	icon?: IconName;
 	onClick: () => void;
 	theme?: ButtonTheme;
+	/** Button size; regular unless a compact panel wants a small one. */
+	size?: Size;
 	disabled?: boolean;
 	/** Drop shadow under the button; enabled by default. */
 	shadow?: boolean;
@@ -103,7 +105,7 @@ export const EmptyState = ({
 			{action && (
 				<Button
 					theme={action.theme ?? ButtonTheme.Primary}
-					size={Size.REGULAR}
+					size={action.size ?? Size.REGULAR}
 					type="button"
 					onClick={action.onClick}
 					disabled={action.disabled}

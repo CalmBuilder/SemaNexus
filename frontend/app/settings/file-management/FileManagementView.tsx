@@ -8,11 +8,12 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/i18n';
 import { TranscriptGuide } from './TranscriptGuide';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { conversationUploadsApi } from '@/api/conversationUploads';
+import { documentsApi } from '@/api/documents';
 import { Button } from '@/common/Button';
 import { formatDate } from '@/common/date';
 import { FilterMenu } from '@/common/FilterMenu';
 import { NoResults } from '@/common/EmptyState';
+import { Hint } from '@/common/Hint';
 import { Icon, IconName } from '@/common/icons';
 import { InputsSearch } from '@/common/InputsSearch';
 import { ConfirmModal } from '@/common/modal';
@@ -24,46 +25,42 @@ import { Text } from '@/common/Text';
 import { TextVariant } from '@/enums/text';
 import { Toast } from '@/common/Toast';
 import { ButtonTheme, Size } from '@/enums/button';
-import { ConversationUploadStatus } from '@/enums/conversationUploads';
+import { UploadKind } from '@/enums/documents';
 import { ToastVariant } from '@/enums/toast';
 import {
-	conversationUploadQueries,
-	invalidateConversationUploads,
+	documentQueries,
+	invalidateDocuments,
 	isProcessing,
 	nextIngestLapse,
-} from '@/lib/queries/conversationUploads';
+} from '@/lib/queries/documents';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import type { ConversationUpload, ConversationUploadState } from '@/types/conversationUploads';
+import type { UploadedConversation, UploadedFile, UploadedFileState } from '@/types/documents';
 import type { SortDirection, SortMenuOption } from '@/types/sortMenu';
 import type { TableColumn } from '@/types/table';
 import { TAGS_PANEL_PADDING } from '../tags/tags-path';
 import {
 	baseName,
 	canRebuild,
-	fileType,
+	deleteMessage,
 	fileTypeLabel,
 	formatFileSize,
 	rebuildBlockedReason,
 	shownNames,
 	SORT_PARAM,
 	STATE_LABEL,
+	statusDetail,
 	statusLabel,
-	uploadState,
+	typeLabel,
 	type FileSortField,
 } from './files';
 import { FileUploadModal, type UploadOutcome } from './FileUploadModal';
+import { ALREADY_UPLOADED, isAlreadyUploaded, uploadErrorMessage } from './uploads';
 import { initials } from '@/lib/initials';
 
 const PAGE_SIZE = 10;
 const TOAST_MS = 5000;
 
 type UploadToast = { message: string; variant: ToastVariant };
-
-/** Announced once every file of a round went through; problems are told in the popup. */
-const successToast = (total: number, t: ReturnType<typeof useI18n>['t']): UploadToast => ({
-	message: t('{count} uploaded. The graph is built in the background.', { count: total }),
-	variant: ToastVariant.Success,
-});
 
 const errorToast = (message: string): UploadToast => ({ message, variant: ToastVariant.Error });
 
@@ -90,27 +87,21 @@ const UploaderCell = ({ name, image }: { name: string; image?: string | null }) 
 );
 
 /** Pill colours per state; same shape as the design system's Tag (h-6, rounded-lg, px-2). */
-const statusPillClass = (upload: ConversationUpload): string => {
+const statusPillClass = (upload: UploadedFile): string => {
 	if (isProcessing(upload)) return 'bg-[var(--color-menu-divider)] text-secondary';
-	if (upload.status === ConversationUploadStatus.Ready)
+	if (upload.status === 'ready')
 		return 'bg-[var(--color-success-bg)] text-[var(--color-success)]';
 	return 'bg-[var(--color-error-bg)] text-[var(--color-error-text)]';
 };
 
 /** The status as a pill, with the error a failed one carries as its tooltip. */
-const StatusCell = ({ upload }: { upload: ConversationUpload }) => {
+const StatusCell = ({ upload }: { upload: UploadedFile }) => {
 	const { t } = useI18n();
+	const detail = statusDetail(upload);
 	return (
 		<span
 			className={`inline-flex h-6 items-center gap-1.5 rounded-lg px-2 text-sm ${statusPillClass(upload)}`}
-			title={
-				upload.error ??
-				(uploadState(upload) === 'ingest_stalled'
-					? t(
-							'This ingest has run for over an hour and will not finish. Delete the file and upload it again.',
-						)
-					: undefined)
-			}
+			title={detail && t(detail)}
 		>
 			<span
 				aria-hidden
@@ -125,11 +116,31 @@ const StatusCell = ({ upload }: { upload: ConversationUpload }) => {
 	);
 };
 
-/** The File type column's text, so the filter matches what the table shows. */
-const typeLabel = (upload: ConversationUpload): string => fileType(upload.file_name) || '—';
+/** The extension, and a tag icon on a file that was taken for a chat transcript. */
+const TypeCell = ({ upload }: { upload: UploadedFile }) => {
+	const { t } = useI18n();
+	const CONVERSATION_HINT = t('Conversation transcript');
+	return (
+		<span className="inline-flex items-center gap-2">
+			<span>{typeLabel(upload)}</span>
+			{upload.kind === UploadKind.Conversation && (
+				<Hint text={CONVERSATION_HINT}>
+					<span
+						role="img"
+						tabIndex={0}
+						aria-label={CONVERSATION_HINT}
+						className="flex shrink-0 rounded-lg text-secondary focus-visible:outline-2 focus-visible:outline-action"
+					>
+						<Icon name={IconName.Tag} className="h-6 w-6" aria-hidden />
+					</span>
+				</Hint>
+			)}
+		</span>
+	);
+};
 
 export const FileManagementView = () => {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const queryClient = useQueryClient();
 
 	const [query, setQuery] = useState('');
@@ -150,10 +161,10 @@ export const FileManagementView = () => {
 	const setPage = (next: number) => setPageState({ key: listingKey, page: next });
 
 	const uploadsQuery = useQuery(
-		conversationUploadQueries.list({
+		documentQueries.list({
 			query: debouncedQuery || undefined,
 			fileTypes: filter.type,
-			states: filter.status as ConversationUploadState[],
+			states: filter.status as UploadedFileState[],
 			sortBy: SORT_PARAM[sortBy],
 			descending: direction === 'desc',
 			skip: (page - 1) * PAGE_SIZE,
@@ -172,7 +183,7 @@ export const FileManagementView = () => {
 	const hasFiles = (listing?.file_types.length ?? 0) > 0;
 
 	const [uploadOpen, setUploadOpen] = useState(false);
-	const [confirmDelete, setConfirmDelete] = useState<ConversationUpload | null>(null);
+	const [confirmDelete, setConfirmDelete] = useState<UploadedFile | null>(null);
 	const [toast, setToast] = useState<UploadToast | null>(null);
 
 	// The toast dismisses itself; a newer one restarts the timer.
@@ -194,31 +205,35 @@ export const FileManagementView = () => {
 		return () => window.clearTimeout(timer);
 	}, [listing, lapsedAt]);
 
-	const refresh = () => void invalidateConversationUploads(queryClient);
+	const refresh = () => void invalidateDocuments(queryClient);
 
 	const uploadFile = async (file: File, replace: boolean): Promise<UploadOutcome> => {
-		const res = await conversationUploadsApi.upload({ file, replace });
+		const res = await documentsApi.upload({ file, replace });
 		// A failed ingest is cleaned up, but one whose cleanup failed stays listed
 		// as failed, so the list is re-read either way.
 		refresh();
-		if (!res.error) return { ok: true };
+		if (!res.error) {
+			if (!replace && isAlreadyUploaded(res.data))
+				return { ok: false, message: ALREADY_UPLOADED, conflict: true };
+			return { ok: true };
+		}
 		return {
 			ok: false,
-			message: res.message ?? t('The file could not be uploaded.'),
-			// Only a conversation that is already there can be replaced; one still
+			message: uploadErrorMessage(res),
+			// Only a file that is already there can be replaced; one still
 			// being processed would refuse a replace too.
 			conflict: res.status === 409 && res.code === 'exists',
 		};
 	};
 
-	const rebuild = async (upload: ConversationUpload) => {
-		const res = await conversationUploadsApi.rebuild(upload.id);
+	const rebuild = async (upload: UploadedConversation) => {
+		const res = await documentsApi.rebuild(upload.id);
 		refresh();
 		if (res.error) setToast(errorToast(res.message ?? t('The graph could not be rebuilt.')));
 	};
 
-	const remove = async (upload: ConversationUpload) => {
-		const res = await conversationUploadsApi.delete(upload.id);
+	const remove = async (upload: UploadedFile) => {
+		const res = await documentsApi.delete(upload.id);
 		refresh();
 		if (res.error) {
 			setToast(errorToast(res.message ?? t('The file could not be deleted.')));
@@ -240,7 +255,7 @@ export const FileManagementView = () => {
 	}));
 	const names = shownNames(uploads);
 
-	const columns: TableColumn<ConversationUpload>[] = [
+	const columns: TableColumn<UploadedFile>[] = [
 		{
 			key: 'name',
 			header: t('File Name'),
@@ -253,7 +268,7 @@ export const FileManagementView = () => {
 			width: 'w-px',
 			nowrap: true,
 			className: 'text-body',
-			cell: typeLabel,
+			cell: (upload) => <TypeCell upload={upload} />,
 		},
 		{
 			key: 'size',
@@ -307,15 +322,21 @@ export const FileManagementView = () => {
 				<span className="flex justify-end">
 					<PopoverMenu
 						items={[
-							{
-								label: t('Rebuild Graph'),
-								icon: <Icon name={IconName.Refresh} className="h-6 w-6" />,
-								onClick: () => void rebuild(upload),
-								disabled: !canRebuild(upload),
-								disabledReason: rebuildBlockedReason(upload)
-									? t(rebuildBlockedReason(upload)!)
-									: undefined,
-							},
+							// A document has no graph to rebuild.
+							...(upload.kind === UploadKind.Conversation
+								? [
+										{
+											label: t('Rebuild Graph'),
+											icon: (
+												<Icon name={IconName.Refresh} className="h-6 w-6" />
+											),
+											onClick: () => void rebuild(upload),
+											disabled: !canRebuild(upload),
+											disabledReason:
+												t(rebuildBlockedReason(upload) ?? '') || undefined,
+										},
+									]
+								: []),
 							{
 								label: t('Delete'),
 								icon: <Icon name={IconName.Trash} className="h-6 w-6" />,
@@ -380,6 +401,11 @@ export const FileManagementView = () => {
 					<h1 className="text-lg font-semibold text-body">
 						{t('No Files Were Uploaded Yet')}
 					</h1>
+					<p className="text-sm text-secondary">
+						{t(
+							'Upload documents to index their contents or JSON transcripts to build conversation memory.',
+						)}
+					</p>
 					<TranscriptGuide />
 					{uploadButton}
 				</div>
@@ -479,7 +505,16 @@ export const FileManagementView = () => {
 				open={uploadOpen}
 				onClose={() => setUploadOpen(false)}
 				onUpload={uploadFile}
-				onResult={({ total }) => setToast(successToast(total, t))}
+				unavailableTypes={listing?.unavailable_types}
+				onResult={({ total }) =>
+					setToast({
+						message: t(
+							'Uploaded {total} file(s). Processing continues in the background.',
+							{ total },
+						),
+						variant: ToastVariant.Success,
+					})
+				}
 			/>
 
 			<Toast
@@ -494,14 +529,7 @@ export const FileManagementView = () => {
 			<ConfirmModal
 				open={confirmDelete !== null}
 				title={t('Delete File')}
-				message={
-					confirmDelete == null
-						? ''
-						: t(
-								'Delete "{name}" and its conversation turns and graph? This cannot be undone.',
-								{ name: confirmDelete.file_name },
-							)
-				}
+				message={confirmDelete == null ? '' : deleteMessage(confirmDelete, locale)}
 				onConfirm={() => {
 					if (confirmDelete != null) void remove(confirmDelete);
 					setConfirmDelete(null);

@@ -139,6 +139,8 @@ curl -s -o /dev/null -w '%{http_code}\n' $SEMANEXUS_API_URL/.well-known/oauth-au
 
 #### `ask_question`
 
+回答引用历史会话时，`citations` 可返回已核对的引用情况，包括 `cited`、`read`、`noted`、`unread` 和 `unseen`。这些字段记录智能体实际看到的内容范围，不含原始会话正文。
+
 它调用与 Web 界面相同的 `POST /api/chat/completions`，运行完整的 Text-to-SQL 智能体。该过程包含多次串行模型调用，通常需要几十秒。
 
 接口将答案、SQL 和结果行作为独立字段返回，而非返回 Web 界面的 Markdown，方便智能体直接使用 SQL。最多返回 100 行，`row_count` 和 `truncated` 用来说明结果行数及是否截断。处理期间会发送 MCP 进度通知，对应 Web 界面显示的推理过程。
@@ -322,7 +324,10 @@ It is a call to `POST /api/chat/completions`, the same endpoint the web UI uses,
 which runs the full text-to-SQL agent: many sequential model calls, typically
 tens of seconds. It returns the answer, the SQL, and the rows as separate fields
 rather than the markdown the UI receives, so an agent can use the SQL without
-parsing prose. Results are capped at 100 rows, with `row_count` and `truncated`
+parsing prose. When an accepted answer cites past conversations, it also returns
+checked `citations` (`cited`, `read`, `noted`, `unread`, `unseen`) recording
+what the answering agent actually saw without exposing transcript text. Results
+are capped at 100 rows, with `row_count` and `truncated`
 reporting what was withheld. It emits MCP progress notifications as the agent
 works, mirroring the reasoning trace the web UI shows.
 

@@ -21,7 +21,7 @@ API change.
 
 from __future__ import annotations
 
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 from semanexus.server.models import (
     ApiModel as _Payload,  # extra="allow" base — see the module docstring
@@ -30,7 +30,6 @@ from semanexus.server.models import (
     ColumnAttribute,
     ColumnAttributeExplorationDetails,
     ColumnExplorationDetails,
-    ConversationUpload,
     SlackAvailableChannel,
     SlackChannelSync,
     SlackConnection,
@@ -39,7 +38,9 @@ from semanexus.server.models import (
     CustomAnalysis,
     DataExplorationGraph,
     DatabaseSummary,
-    DeletedConversationUpload,
+    DeletedFile,
+    DocumentChunk,
+    DocumentSearchHit,
     GlobalSearchItem,
     ExplorationEdge,
     ExplorationLinkPath,
@@ -69,6 +70,7 @@ from semanexus.server.models import (
     TermDetail,
     TermExplorationDetails,
     TermListItem,
+    UploadedFile,
     Zone,
     ZoneChip,
 )
@@ -79,6 +81,8 @@ JsonObject = dict[str, Any]
 
 __all__ = [
     "ChatCancelResponse",
+    "StarterQuestionItem",
+    "StarterQuestionsResponse",
     "ColumnAttributeExplorationDetailsResponse",
     "ColumnAttributePageResponse",
     "ColumnAttributePatchResponse",
@@ -87,21 +91,21 @@ __all__ = [
     "ConnectionListResponse",
     "ConnectionResponse",
     "ConnectionTestResponse",
-    "ConversationUploadPageResponse",
     "SlackAvailableChannelListResponse",
     "SlackChannelSyncListResponse",
     "SlackChannelSyncResponse",
     "SlackConnectionCreatedResponse",
     "SlackConnectionListResponse",
     "SlackConnectionTestResponse",
-    "ConversationUploadResponse",
     "CustomAnalysisPageResponse",
     "CustomAnalysisResponse",
     "DataExplorationGraphResponse",
     "DataResponse",
     "DatabaseListResponse",
-    "DeletedConversationUploadResponse",
+    "DeletedFileResponse",
     "DescriptionSuggestionResponse",
+    "DocumentChunkPageResponse",
+    "DocumentSearchResponse",
     "EnvConnectionListResponse",
     "ExplorationEdgeListResponse",
     "ExplorationRelatedNodesResponse",
@@ -119,6 +123,7 @@ __all__ = [
     "PagedListResponse",
     "PqlAnalysisPageResponse",
     "PqlAnalysisResponse",
+    "QueuedDocumentResponse",
     "RulePageResponse",
     "RuleResponse",
     "SchemasPayload",
@@ -147,6 +152,8 @@ __all__ = [
     "TermExplorationDetailsResponse",
     "TermResponse",
     "TermsPageResponse",
+    "UploadedFilePageResponse",
+    "UploadedFileResponse",
     "ZoneListResponse",
     "ZoneResponse",
 ]
@@ -238,6 +245,17 @@ class SemanticRunningResponse(_Payload):
 
 class ChatCancelResponse(_Payload):
     cancelled: bool
+
+
+class StarterQuestionItem(_Payload):
+    kind: Literal["trend", "ranking", "comparison", "kpi"]
+    text: str
+
+
+class StarterQuestionsResponse(_Payload):
+    """Questions for the empty chat, built from the connected semantic layer."""
+
+    questions: list[StarterQuestionItem]
 
 
 # ---------------------------------------------------------------------------
@@ -335,9 +353,10 @@ TagChipListResponse = ListResponse[TagChip]
 RuleResponse = DataResponse[Rule]
 RulePageResponse = PagedListResponse[Rule]
 
-# Conversation uploads
-ConversationUploadResponse = DataResponse[ConversationUpload]
-DeletedConversationUploadResponse = DataResponse[DeletedConversationUpload]
+# Uploaded files
+UploadedFileResponse = DataResponse[UploadedFile]
+DeletedFileResponse = DataResponse[DeletedFile]
+DocumentChunkPageResponse = PagedListResponse[DocumentChunk]
 
 # Slack
 SlackConnectionListResponse = ListResponse[SlackConnection]
@@ -348,18 +367,36 @@ SlackChannelSyncListResponse = ListResponse[SlackChannelSync]
 SlackAvailableChannelListResponse = ListResponse[SlackAvailableChannel]
 
 
-class ConversationUploadPageResponse(PagedListResponse[ConversationUpload]):
+class DocumentSearchResponse(_Payload):
+    """The best matches first."""
+
+    data: list[DocumentSearchHit]
+
+
+class UploadedFilePageResponse(PagedListResponse[UploadedFile]):
     """A page of uploaded files, and what the page needs about all of them.
 
     ``file_types`` and ``states`` are the values present among every uploaded
     file whatever the filters, for the filters to offer; ``processing`` counts
     the files still on their way somewhere, for the page to know whether to
-    look again.
+    look again. ``unavailable_types`` are the types this deployment cannot read
+    as it is configured, so an upload of one is refused.
     """
 
     file_types: list[str]
     states: list[str]
     processing: int
+    unavailable_types: list[str]
+
+
+class QueuedDocumentResponse(DataResponse[dict[str, Any]]):
+    """The ingestion service's answer to a handed-over file: the document's row.
+
+    ``created`` is false when the row is the current version, already made from
+    the same file, and nothing was queued.
+    """
+
+    created: bool
 
 
 # Catalog

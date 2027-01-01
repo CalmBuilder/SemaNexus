@@ -43,10 +43,14 @@ export const PROXY_CACHE_CONTROL = 'private, no-store';
  * It comes from `withPermission`'s already-resolved user, and the header set is
  * rebuilt from scratch below — so a client cannot smuggle in an identity of its
  * own choosing by sending the header itself.
+ *
+ * `streamBody` relays the request body as it arrives instead of holding it all
+ * in memory first, for a route that takes large files. The path must then be
+ * left out of the matcher in proxy.ts, which would buffer it before this runs.
  */
 export async function proxyToBackend(
 	req: Request,
-	{ userId }: { userId?: string } = {},
+	{ userId, streamBody = false }: { userId?: string; streamBody?: boolean } = {},
 ): Promise<Response> {
 	const incoming = new URL(req.url);
 	const target = `${PYTHON_API_URL}${incoming.pathname}${incoming.search}`;
@@ -62,10 +66,30 @@ export async function proxyToBackend(
 	if (userId) Object.assign(headers, buildInternalIdentityHeaders(userId));
 
 	const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-	// Preserve multipart and other binary payloads byte-for-byte.
-	const body = hasBody ? await req.arrayBuffer() : undefined;
-
-	const upstream = await fetch(target, { method: req.method, headers, body });
+	// As bytes, both ways: a file upload that is not valid UTF-8 must reach the
+	// backend as sent, to be refused there, not silently repaired here.
+	let upstream: Response;
+	if (hasBody && streamBody) {
+		try {
+			upstream = await fetch(target, {
+				method: req.method,
+				headers,
+				body: req.body,
+				// @ts-expect-error — `duplex` is required by Node's fetch when
+				// streaming bodies; not yet in DOM lib types.
+				duplex: 'half',
+			});
+		} catch {
+			// The backend is unreachable, or either side hung up part way through.
+			return Response.json(
+				{ detail: 'The connection was lost before the upload finished.' },
+				{ status: 502, headers: { 'Cache-Control': PROXY_CACHE_CONTROL } },
+			);
+		}
+	} else {
+		const body = hasBody ? await req.arrayBuffer() : undefined;
+		upstream = await fetch(target, { method: req.method, headers, body });
+	}
 
 	// Relayed as bytes: decoding as text would replace every byte of a binary
 	// answer, such as the Ossie export's zip, that is not valid UTF-8.

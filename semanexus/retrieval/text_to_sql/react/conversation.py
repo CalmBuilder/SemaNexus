@@ -37,6 +37,7 @@ from semanexus.conversations.store import (
     memory_label,
     turn_anchors,
 )
+from semanexus.dal.uploaded_files import UPLOADS_SCOPE
 from semanexus.retrieval.conversation import SemanticHits, TurnHit, search_semantic
 from semanexus.retrieval.conversation.cutoff import (
     RecordedCutoff,
@@ -303,6 +304,7 @@ def conversation(ctx: ToolContext, query: str) -> str:
             bounds=bounds,
         )
     ctx.conversation_retrieved = True
+    ctx.conversation_searches += 1
     limited = ""
     if ctx.recorded_cutoff is not None:
         hits, limited = _within_cutoff(hits, ctx.recorded_cutoff, anchors, bounds)
@@ -310,7 +312,11 @@ def conversation(ctx: ToolContext, query: str) -> str:
         if isinstance(ctx.memory_scope, str):
             where = "this database's past conversations"
         elif ctx.memory_scope:
-            where = "the past conversations of " + " and ".join(ctx.memory_scope)
+            # The uploads' memory has a name no user has seen.
+            where = "the past conversations of " + " and ".join(
+                "uploaded files" if memory == UPLOADS_SCOPE else memory
+                for memory in ctx.memory_scope
+            )
         else:
             where = "any past conversation"
         nothing = (
