@@ -6,44 +6,65 @@
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# SemaNexus · 企业级通用语义层引擎
+# <img src="./frontend/public/brand/semanexus-icon.png" width="42" alt=""> SemaNexus · 企业级通用语义层引擎
 
-<img src="./docs/assets/SemaNexus语义层引擎标志.webp" alt="SemaNexus · 企业级通用语义层引擎" width="640">
+SemaNexus 把业务术语、指标口径和数据库表连起来。用中文或英文提问，查看结果、来源和生成的只读 SQL，再把核实过的业务定义分享给团队和智能体。
 
-SemaNexus（语义中枢）取自 Semantic 和 Nexus。它把业务术语、数据表和指标口径连起来，让智能体理解业务含义，并通过结构化数据回答问题。
+SemaNexus connects business terms and metrics to database tables. Ask questions in Chinese or English, inspect the results and read-only SQL, and share reviewed definitions with your team and AI agents.
 
-SemaNexus is an Enterprise Universal Semantic Layer Engine. It connects business terms, database tables, and metric definitions so agents can answer questions about structured data.
+[中文](#中文) · [English](#english) · [快速开始](#快速开始) · [Quickstart](#quickstart) · [部署与升级 / Deployment](./DEPLOYMENT.md)
 
-[中文](#中文) · [English](#english)
+## 业务演示 / Business demos
+
+| [![月度实收趋势 / Monthly revenue](./docs/demos/sales.webp)](./docs/demos/sales.mp4) | [![库存补货清单 / Stock replenishment](./docs/demos/stock.webp)](./docs/demos/stock.mp4) | [![售后条款检索 / Warranty lookup](./docs/demos/service.webp)](./docs/demos/service.mp4) |
+| :--- | :--- | :--- |
+| [▶ 经营分析 · 30 秒](./docs/demos/sales.mp4) | [▶ 库存补货 · 25 秒](./docs/demos/stock.mp4) | [▶ 售后服务 · 27 秒](./docs/demos/service.mp4) |
+| 排除退款，查看月度折线图，核对 11 月实收 **20.6 万元**。 | 按安全库存计算缺口，导出 **4 款商品、109 件**的补货清单。 | 上传售后手册，通过搜索 API 找到 **365 天**保修条款及凭证要求。 |
+| Exclude refunds, find the November peak and inspect the SQL. | Rank shortages against safety stock and export a CSV. | Upload a handbook and retrieve the warranty clause through the search API. |
+
+点击封面打开 MP4。视频使用合成数据和真实浏览器操作，配有中英文字幕，已剪短等待时间。第三段展示的是文档搜索接口返回的原文。下载仓库后，也可打开 [本地播放器](./docs/demos/index.html) 离线观看。
+
+Select a cover to open the MP4. These browser recordings use synthetic data, bilingual captions and shortened waits. The last demo shows an excerpt from the document search API. For offline playback, open [the local player](./docs/demos/index.html) in a downloaded copy of the repository.
+
+<details>
+<summary>复现演示 · Try the examples</summary>
+
+前两段使用[演示订单和库存数据](./docs/demos/retail.sql)。请在**空白 PostgreSQL 测试库**执行一次脚本，再用只读账号[接入数据源](./docs/connections.md)并启用语义编译。下方快速开始使用另一个示例库 Pagila。
+
+For the first two demos, run [retail.sql](./docs/demos/retail.sql) once in an **empty PostgreSQL test database**. Connect with a read-only account and enable semantic compilation. The quickstart below uses a different dataset, Pagila.
+
+1. **经营分析 / Revenue** — 2026 年每月实收金额是多少？只统计已支付订单，排除退款，按月份升序画折线图。
+2. **库存补货 / Replenishment** — 哪些商品的当前库存低于安全库存？请列出商品名称、当前库存、安全库存和需补货数量，按需补货数量从高到低排列，只用表格展示。
+3. **售后服务 / Warranty** — 在「设置 → 文件管理」上传[青松门店售后手册](./docs/demos/handbook.md)。状态变为「已就绪」后，用有文件读取权限的 API 令牌检索原文。Upload the [handbook](./docs/demos/handbook.md) under **Settings → File Management**. Once ready, use an API token with file read access.
+
+```bash
+curl -fsSG http://localhost:3000/api/documents/search \
+  -H "x-api-key: $SEMANEXUS_API_TOKEN" \
+  --data-urlencode 'query=旅行保温杯保修多久，需要什么凭证？'
+```
+
+</details>
 
 ## 中文
 
 [部署与升级](./DEPLOYMENT.md) · [模型交换](https://ossie.apache.org/) · [智能体接入](./docs/mcp.md) · [对话 API](./docs/conversation-api.md)
 
-例如，问“今年有多少订单”时，可分别核对订单总数和有发货记录的订单数，多次发货的订单在后一项中只算一次。问数只允许只读查询。系统可对照参考资料提示时间、分母或统计对象的冲突，仍需用业务标准答案验证。可用 `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` 关闭这一步。
+### 从业务问题到可核对的答案
 
-已有发布镜像，可直接安装。请先看[四个制品分别做什么](./DEPLOYMENT.md#四个制品)，再选择[单机 Docker 安装](./DEPLOYMENT.md#单机安装)、[Kubernetes 安装](./DEPLOYMENT.md#集群安装)或[接入智能体](./DEPLOYMENT.md#接入智能体)。
+例如，“今年有多少订单”和“今年有多少订单已发货”需要两种统计口径。一笔订单可以分多次发货，直接数发货记录就会多算。团队可以把“已发货订单”定义为至少有一条发货记录的订单，并按订单编号去重。
 
-智能体能查阅文档和查询数据库，但业务分析还需要可靠的业务上下文，包括概念是什么意思、数据在哪里、如何关联和计算、从哪里来，以及结果是否可信。本体把这些信息整理为一张可共享、可治理的地图，将人们的问题连接到背后的数据。
+1. **接入数据。** 从 [16 种支持的数据源](#数据源)中选择并读取表、列和关系。接入服务可结合元数据、样例值和可用的查询历史生成语义模型初稿。
+2. **确认口径。** 在术语表中检查术语、对应字段和关联关系。业务人员可以修改描述、定义 SQL 属性并认证已核实的内容。也可通过 [Apache Ossie](https://ossie.apache.org/) 导入或导出模型。
+3. **提问并复核。** 在「问答」里输入问题或选择基于数据生成的起始问题。执行查询后，可查看数据来源、SQL 和结果行；适合绘图的结果可查看图表，表格可下载为 CSV。对照已知答案验算，尤其要检查统计对象、时间范围和去重条件。
+4. **复用结果。** 通过 [MCP](#mcp-服务) 或 [REST API](./docs/conversation-api.md) 接入智能体。普通文档有独立的[检索接口](#文档和会话管理)，聊天目前不会直接引用这些文档。
 
-SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元数据和查询历史草拟本体，协调不同系统的定义，并通过 MCP、命令行和 API 向智能体提供上下文。它可与已有语义模型配合，并通过 [Apache Ossie](https://ossie.apache.org/) 交换模型。目前首先支持结构化数据分析，也就是自然语言转 SQL。
+**界面语言与生成语言分开设置。** 右上角可切换中文或英文。管理员在「设置 → 功能管理 → 语义内容生成语言」选择简体中文（默认）或英语，从下一次编译起生效。已有内容不会随界面自动翻译，可单独使用「历史语义内容转换」。
 
-自动生成的是初稿。模型难以从数据库架构中了解收入确认口径、活跃客户定义等业务规则，因此仍需业务专家修改、验证和认证。可以用真实问题比较同一智能体在有、无本体时的回答准确率及工具调用量；评测题目和标准答案也需要了解业务的人确认。
-
-主要能力包括以下方面。
-
-- **发现**。根据元数据生成本体，连接已有本体和语义模型，构建适合智能体使用的知识图谱。
-- **统一含义**。为指标、实体和关系提供业务解释，协调各系统中不一致的定义。
-- **验证**。用真实问题检验初稿，对照目录和已检索的定义检查查询，并随回答返回 SQL 和执行步骤。
-- **提供上下文**。通过 MCP、命令行和 API 接入智能体。
-- **连接数据**。支持 PostgreSQL、MySQL、Oracle Database、Microsoft Fabric 等数据源；连接条件和可选驱动见[数据连接说明](./docs/connections.md)。
-- **持续改进**。把经过认证的修正和使用经验反馈到本体。
-
-当问题多样或有歧义、数据跨多个来源、不同系统的定义有冲突、多个团队需要复用含义，或用户只知道业务术语而不知道数据位置时，本体尤其有帮助。如果只有一个建模完善的数据源和一组固定问题，直接使用 SQL 也可能已经足够。
+有参考资料时，系统可提示时间、分母或统计对象冲突。可用 `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` 关闭这项检查。自动生成的定义仍需业务人员审核。
 
 ### 统一启动入口
 
-在项目根目录使用 `app.sh` 管理应用。两种启动方式都通过 Docker 启动 PostgreSQL + pgvector，并使用同一套数据库和配置：
+在项目根目录使用 `app.sh` 管理应用。两种启动方式都通过 Docker 启动 PostgreSQL + pgvector，并使用同一套数据库和配置。
 
 ```bash
 ./app.sh start            # 默认：本机源码启动
@@ -62,7 +83,7 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 ./app.sh logs frontend-migrate  # 查看数据库结构同步日志
 ./app.sh logs frontend-build    # 查看前端构建日志
 ./app.sh restart                # 按当前模式重启
-./app.sh restart docker         # 停止当前应用并切换到 容器方式
+./app.sh restart docker         # 停止当前应用并切换到容器方式
 ./app.sh restart source         # 切换到源码方式
 ./app.sh start --force          # 明确结束当前用户占用应用端口的进程后启动
 ./app.sh stop                   # 停止应用，保留数据库容器和数据卷
@@ -81,22 +102,33 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 1. 在当前项目目录创建配置文件。
 
    ```bash
-   cp .env.example .env
+   test -f .env || cp .env.example .env
    ```
 
    在 `.env` 中设置以下值，将占位内容换成自己的配置。
 
    ```dotenv
+   DEFAULT_MODELS_ENDPOINT=https://your-provider.example/v1
    DEFAULT_MODELS_API_KEY=<your-model-api-key>
+   DEFAULT_MODELS_MODEL=<your-chat-model>
+   EMBED_ENDPOINT=https://your-provider.example/v1
+   EMBED_API_KEY=<your-embedding-key>
+   EMBED_MODEL=<your-embedding-model>
+   EMBED_DIMENSIONS=2048
    AUTH_SECRET=<a long random string, e.g. from openssl rand -base64 32>
    APP_URL=http://localhost:3000
    POSTGRES_PASSWORD=<a new password>
    CONNECTION_STRINGS=postgresql://postgres:<the same password>@postgres:5432/pagila
+   SEMANEXUS_ADMIN_EMAIL=admin@example.org
    SEMANEXUS_ADMIN_PASSWORD=<a new password>
    PGADMIN_PASSWORD=<a new password>
    ```
 
-   启动前请填写上述凭据。Compose 仅向外提供网页（3000），后端、接入服务、pgAdmin 和 PostgreSQL 的宿主机端口仅绑定到 `127.0.0.1`。`.env.example` 也为各模型角色分别设置了密钥。请将每个 `your-api-key-here` 换成自己的密钥，或删除相应行以回退到 `DEFAULT_MODELS_API_KEY`。
+   请替换示例地址和占位值。若推理和非推理角色共用默认配置，删除模板中 `REASONING_*` 和 `NON_REASONING_*` 的占位行，否则它们会覆盖默认值。重排序使用单独的 `RERANK_*` 配置，请填写实际端点、模型和密钥。
+
+   **首次接入前确认向量维度。** 将示例的 `2048` 改为向量模型实际支持并返回的维度。接入和查询要使用相同的模型及维度，已有索引也必须匹配。接入和编译可能向模型服务发送元数据及样例值，请先确认数据使用权限和调用费用。
+
+   这里的 `postgres:5432` 是 Compose 容器内地址，数据库密码含特殊字符时需对连接 URL 中的密码进行百分号编码。默认仅网页端口 3000 监听所有网卡，其他服务的宿主机端口只绑定到 `127.0.0.1`。
 
 2. 启动 Postgres 并加载项目内的示例数据库。初始化脚本使用 `.env` 中的数据库连接配置，在宿主机连接 Postgres；已有样例表时会跳过导入。
 
@@ -113,11 +145,11 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 
    Compose 会先运行后端 Alembic 迁移和前端 Prisma 结构同步。升级已有数据库时，请先核对并备份数据。对于缺少 `user_id` 列且含有记录的旧版 `frontend.conversation_analytics` 表，Compose 不会清空这些记录；如果 Prisma 无法无损添加必填列，迁移会停止，需要先处理旧数据。Helm 的现有迁移策略不同，详见[部署说明](./DEPLOYMENT.md)。
 
-4. 打开 <http://localhost:3000>，用 `.env` 里的 `SEMANEXUS_ADMIN_EMAIL` 和 `SEMANEXUS_ADMIN_PASSWORD` 登录。界面默认中文，可通过右上角切换 English。启动时会进行数据接入；在「设置 → 功能管理」中启用语义编译，完成后即可开始提问。使用自己的数据库时，可在「设置 → 连接」添加连接，或使用 `CONNECTION_STRINGS`。
+4. 打开 <http://localhost:3000>，用 `.env` 里的 `SEMANEXUS_ADMIN_EMAIL` 和 `SEMANEXUS_ADMIN_PASSWORD` 登录。界面默认中文，可通过右上角切换 English。启动时会进行数据接入；在「设置 → 功能管理」中启用语义编译，完成后即可开始提问。改用自己的数据库时，请使用只读账号。若希望在「设置 → 连接」管理连接，请先清空 `CONNECTION_STRINGS` 并重新创建服务。两种方式同时配置时，问答和接入的优先级不同，详见[连接说明](./docs/connections.md)。
 
 5. 在「问答」中提出问题，例如“各电影类别有多少部电影？”核对系统返回的 SQL、处理步骤和实际结果，再确认答案。
 
-6. 对于数据无法回答的问题，例如示例数据库没有广告支出时询问广告投入回报率，通过 MCP 接入的智能体可以先调用 `search_terms` 核对业务含义，再说明缺少的数据并请求澄清。
+6. 如果询问广告投入回报率，但示例库中缺少广告支出数据，通过 MCP 接入的智能体可以先调用 `search_terms` 核对业务含义，再说明缺少的数据并请求澄清。
 
 如果重启后页面缺少左侧导航，浏览器可能保留了过期会话。请清除 `localhost:3000` 的站点数据并重新登录。其他启动问题可查看[安装技能的故障排查](./skills/semanexus-setup/references/troubleshooting.md)。
 
@@ -131,12 +163,12 @@ SemaNexus 是一个开放的软件库，可以根据现有数据库架构、元�
 | 数据在哪里？ | 映射 | 把术语连接到物理表和列的列属性 |
 | 它与什么有关？ | 关系 | 表之间的关联，包括声明的键和经过数据验证的推断关系 |
 | 如何计算？ | 指标 | 术语下经过审核、可复用的 SQL 属性 |
-| 它从哪里来？ | 血缘 | 术语和属性关联源表、源列，每个回答返回 SQL |
+| 它从哪里来？ | 血缘 | 术语和属性关联源表、源列，查询结果可回查 SQL |
 | 是否可信？ | 认证 | 专家审核名称、说明和属性，并标记已认证内容 |
 
 **生成本体。**接入服务读取表、列、键、视图和查询历史；启用时标注个人信息，并将表和列向量化。随后用 SQL 分析每张表的值，模型提出外键候选、连接表、列说明和术语；跨表合并相关术语、验证推断关系、补充 SQL 属性及列属性说明。结果保存在 Postgres，向量保存在 pgvector，可通过 Ossie YAML 导入或导出。人员可用真实问题或 MCP 的 `ask_question` 检验初稿，在界面或 API 中修改并认证；修改会重新向量化并保存。[生成流程图](./docs/architecture.md#generate-an-ontology)区分了模型、SQL 和规则步骤。
 
-**回答问题。**推理模型按需循环调用工具。`retrieve` 按含义和名称检索业务概念、列说明、计算定义及关联路径；`run_sql` 检查表列是否存在且是否已被检索，然后查看数据或测试查询；`submit` 提交最终 SQL 和解释，执行错误会返回模型修正。询问“有哪些表”或“某术语是什么意思”时，系统以 `purpose=information` 检索并直接返回文字，无需 SQL。回答会带上 SQL、执行步骤和图表；界面也可查看结果行并下载 CSV。
+**回答问题。**推理模型按需循环调用工具。`retrieve` 按含义和名称检索业务概念、列说明、计算定义及关联路径；`run_sql` 检查表列是否存在且是否已被检索，然后查看数据或测试查询；`submit` 提交最终 SQL 和解释，执行错误会返回模型修正。询问“有哪些表”或“某术语是什么意思”时，系统以 `purpose=information` 检索并直接返回文字，无需 SQL。执行数据查询时，可在回答详情查看 SQL 和步骤，并按结果类型查看表格或图表。
 
 对于一人可有多条记录的数据表，可以给已核实的人员标识列加上 `Person identifier` 标签。明确按人统计且查询直接读取该表时，系统用这个标签检查是否把记录数当成了人数。
 
@@ -263,13 +295,13 @@ for line in response.iter_lines(decode_unicode=True):
 
 ### 文档和会话管理
 
-管理员可以在「设置 → 文件管理」上传 DOCX、PPTX、HTML、TXT、Markdown 和 JSON 文件。PDF 需要另配页面解析服务。文件进入队列后依次解析、建立索引。通过 `GET /api/documents/search?query=关键词` 检索文档，可查看命中内容及其所在的章节、页码、幻灯片或 JSON 路径。当前问答智能体尚未直接检索普通文档。
+管理员可以在「设置 → 文件管理」上传 DOCX、PPTX、HTML、TXT、Markdown 和 JSON 文件。PDF 需要另配[页面解析服务](./docs/architecture.md#page-reader)。未配置时，Office 文件仍会解析正文，但跳过内嵌图片。文件进入队列后依次解析、建立索引。通过 `GET /api/documents/search?query=关键词` 检索文档，可查看命中内容及其所在的章节、页码、幻灯片或 JSON 路径。当前问答智能体尚未直接检索普通文档。
 
 **上传前检查文件内容。** 普通文档由有文件管理读取权限的用户共享，系统不会自动检测文档中的个人信息。系统按内容识别 JSON 对话记录。纯文本聊天或未知角色格式可能被当作共享文档。请先核对[支持的格式和可见范围](./docs/architecture.md#uploaded-files)。
 
 识别到的会话记录归上传者个人使用，可在文件列表查看图谱构建状态、重新构建或删除。已有同名记录按原范围处理，新记录使用统一上传范围。启用「会话概览」后，构建过程还会生成带时间的会话笔记。
 
-「会话记忆」和「从站内对话建立记忆」默认关闭。管理员开启后，超过 30 分钟没有新回答的站内对话可以建立记忆，问答仅检索当前用户的记忆和本人上传的会话。删除站内对话后，后台会清除对应记忆。
+「会话记忆」和「从站内对话建立记忆」默认关闭。管理员开启后，超过 30 分钟没有新回答的站内对话可以建立记忆，个人记忆按用户隔离。另行启用 [Slack 频道接入](./docs/slack/README.md) 后，检索还会检查频道成员资格。删除站内对话后，后台会清除对应记忆。
 
 ### 数据源、模型与预测
 
@@ -279,7 +311,7 @@ for line in response.iter_lines(decode_unicode=True):
 
 #### 模型
 
-SemaNexus 不选择或隐藏供应商。请为四类常用角色分别设置 `<ROLE>_ENDPOINT`、`<ROLE>_API_KEY` 和 `<ROLE>_MODEL`，也可以设置 `DEFAULT_MODELS_<FIELD>` 作为共享值。请选择支持结构化输出的模型，并确保接入和查询使用相同的向量模型。可选的第五类角色 `PARSE` 专用于 PDF 和文档内图片，单独配置端点、模型和凭据，不继承默认设置。所有变量见 [`.env.example`](./.env.example)。
+四类模型角色为 `REASONING`、`NON_REASONING`、`EMBED` 和 `RERANK`。请分别设置 `<ROLE>_ENDPOINT`、`<ROLE>_API_KEY` 和 `<ROLE>_MODEL`，也可以设置 `DEFAULT_MODELS_<FIELD>` 作为共享值。请选择支持结构化输出的模型，并确保接入和查询使用相同的向量模型。可选的第五类角色 `PARSE` 专用于 PDF 和文档内图片，单独配置端点、模型和凭据，不继承默认设置。所有变量见 [`.env.example`](./.env.example)。
 
 #### 预测
 
@@ -318,35 +350,18 @@ SemaNexus 采用 [Apache License 2.0](./LICENSE)，SPDX 标识符为 `Apache-2.0
 
 [Deployment](./DEPLOYMENT.md) · [Evaluation](#evaluate) · [Agent access](./docs/mcp.md) · [Conversation API](./docs/conversation-api.md)
 
-For example, compare all orders this year with orders that have shipments, counting each order once. Chat queries are read-only. When reference evidence is present, the system can flag conflicting periods, denominators or populations. Check results against known answers. Set `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` to disable this review.
+### From a business question to a verifiable answer
 
-Agents can retrieve documents and query databases, but reliability gates agentic analytics: a revenue metric answered faster is worth nothing if the number is wrong. Agents need context to answer accurately: what each business concept means, where it lives, how it connects, how to calculate it, where it comes from, and whether to trust it. An ontology holds that context: a shared, governed map from the concepts people ask about to the data behind them.
+One order can ship in several parcels. Counting shipment rows would overstate the number of orders shipped. Define a shipped order as an order with at least one shipment and count each order ID once.
 
-SemaNexus is an open library that drafts an ontology from existing context (schemas, metadata, query history), reconciles definitions across systems, and serves it to any agent harness through MCP, CLI, and API. It complements the semantic models you already own, and [Apache Ossie](https://ossie.apache.org/) keeps it portable. Structured data analytics (text-to-SQL) is the first use case; the library will expand to unstructured data and more kinds of grounded agentic analysis.
+1. **Connect data.** Ingest schemas, sample values and available query history from [16 supported engines](#sources) to draft a semantic model.
+2. **Review definitions.** Check terms, columns, joins and SQL attributes. Edit and certify verified definitions or exchange models using [Apache Ossie](https://ossie.apache.org/).
+3. **Ask and verify.** Start with a suggested question or write your own. Check the source tables, read-only SQL and rows against a known answer. Explore charts or export tables as CSV.
+4. **Reuse the model.** Connect agents over [MCP](#mcp-server) or the [REST API](./docs/conversation-api.md). [Document search](#documents-and-conversations) has its own API. Chat does not yet retrieve ordinary documents.
 
-Ontology generation creates a first draft. Expert edits and certification remain essential, especially for business logic that schemas and metadata don't capture, such as how finance recognizes revenue or which customers count as active. SemaNexus reduces the effort so experts spend their time on the judgment calls.
+The language selector changes the interface. Administrators choose **Settings → Configuration → Semantic Content Language** to generate new terms and descriptions in Simplified Chinese (the default) or English from the next compilation. Use **Localize Historical Semantic Content** separately for existing content.
 
-Judge an ontology by the lift it gives agent answers over the same agent without it: higher accuracy, with fewer tool calls and tokens. Measuring that lift takes evals, and good evals take domain expertise: the questions your users actually ask, with answers someone who knows the business has verified.
-
-It enables developers to:
-
-- **Discover:** generate enterprise ontologies from metadata; connect existing ontologies and semantic models; build AI-ready knowledge graphs.
-- **Ground:** give agents trusted business meaning for metrics, entities, and relationships; reconcile inconsistent definitions across systems.
-- **Validate:** test a draft with real questions before experts certify it; check generated queries against the catalog and the definitions retrieval surfaced; return the SQL and steps with every answer.
-- **Expose:** serve context to any agent harness through MCP, CLI, and API.
-- **Learn:** fold certified corrections and usage back into the ontology, so shared context improves with use.
-
-An ontology matters most when:
-
-- questions are varied, open-ended, and ambiguous
-- data spans many disparate sources with overlapping or conflicting
-  definitions
-- meanings must be reused and governed across runs, teams, and agents
-- the model or its context budget can't hold the full documentation
-- users ask in business terms and need routing to the right source and grain
-
-With one well-modeled source and a fixed set of questions, direct SQL may be
-enough.
+When reference material is available, SemaNexus can flag conflicting periods, denominators or populations. Set `TEXT_TO_SQL_REACT_EVIDENCE_CONFLICT_CHECK=false` to disable this check. Have a domain expert verify the definitions and answers.
 
 ## Quickstart
 
@@ -357,27 +372,33 @@ and an API key from an OpenAI-compatible model service.
 1. Create `.env` in this checkout:
 
    ```bash
-   cp .env.example .env
+   test -f .env || cp .env.example .env
    ```
 
    Then set these values in `.env`:
 
    ```dotenv
+   DEFAULT_MODELS_ENDPOINT=https://your-provider.example/v1
    DEFAULT_MODELS_API_KEY=<your-model-api-key>
+   DEFAULT_MODELS_MODEL=<your-chat-model>
+   EMBED_ENDPOINT=https://your-provider.example/v1
+   EMBED_API_KEY=<your-embedding-key>
+   EMBED_MODEL=<your-embedding-model>
+   EMBED_DIMENSIONS=2048
    AUTH_SECRET=<a long random string, e.g. from openssl rand -base64 32>
    APP_URL=http://localhost:3000
    POSTGRES_PASSWORD=<a new password>
    CONNECTION_STRINGS=postgresql://postgres:<the same password>@postgres:5432/pagila
+   SEMANEXUS_ADMIN_EMAIL=admin@example.org
    SEMANEXUS_ADMIN_PASSWORD=<a new password>
    PGADMIN_PASSWORD=<a new password>
    ```
 
-   Set the credentials above before starting Compose. Only the web app (3000)
-   listens on all interfaces. The backend, ingestion service, pgAdmin and
-   PostgreSQL bind their published ports to `127.0.0.1`.
-   `.env.example` also sets an API key per model role: replace each
-   `your-api-key-here` with your key, or delete those lines so they fall
-   back to `DEFAULT_MODELS_API_KEY`.
+   Replace sample URLs and placeholders. If both chat roles share the defaults, remove the `REASONING_*` and `NON_REASONING_*` placeholder lines from the template. They override the shared values. Configure `RERANK_*` with your reranking endpoint, model and key.
+
+   **Check the embedding width before the first ingest.** Replace `2048` with the actual output dimension. Use the same model and dimension for ingestion and queries, matching any existing index. Confirm permissions and costs before sending metadata and sample values to model providers.
+
+   The hostname `postgres` is local to the Compose network. Percent-encode special characters in the password in the connection URL. Only the web app (3000) listens on all interfaces by default. The other published ports bind to `127.0.0.1`.
 
 2. Start Postgres and load the included sample database. The seed script reads
    the database settings from `.env`, connects from the host, and skips an
@@ -401,8 +422,7 @@ and an API key from an OpenAI-compatible model service.
    [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 4. Open <http://localhost:3000> and sign in with `SEMANEXUS_ADMIN_EMAIL` and
-   `SEMANEXUS_ADMIN_PASSWORD` from `.env`. Go to **Settings → Semantic
-   Compilation** and turn it on. Ingestion runs at startup; compilation starts
+   `SEMANEXUS_ADMIN_PASSWORD` from `.env`. Turn on **Semantic Compilation** under **Settings → Configuration**. Ingestion runs at startup; compilation starts
    immediately and reports **Semantic compilation is ready** when it finishes.
 
 5. Ask a question in **Chat**, for example, “How many films are in each
@@ -430,12 +450,12 @@ The ontology answers six questions, each with its own element:
 | Where is it?             | Mapping       | Column attributes tie each term to the tables and columns that hold it                                           |
 | What's connected?        | Relationship  | Joins between tables, including bridge tables: declared keys, plus inferred links confirmed against the data     |
 | How do I calculate it?   | Metric        | SQL attributes: reviewed SQL under a term, such as a margin, reused so answers compute each measure the same way |
-| Where does it come from? | Lineage       | Each term and attribute links to its source tables and columns, and each answer returns its SQL                  |
+| Where does it come from? | Lineage       | Terms and attributes link to source tables and columns. Query results include the executed SQL.                  |
 | Should I use it?         | Certification | Experts certify names, descriptions, and attributes, and certified elements are marked as reviewed               |
 
 **Generate:** the ingestion service builds a first draft from the source
 databases, and people refine it. Semantic compilation starts once you turn it
-on in **Settings → Management**.
+on in **Settings → Configuration**.
 
 - **Catalog ingest:** read tables, columns, keys, views, and query history; tag
   PII if you turn on PII detection; embed tables and columns in pgvector.
@@ -475,8 +495,7 @@ tool at a time:
   data itself, such as which tables exist or what a term means, is answered in
   words: `retrieve` looks it up with `purpose=information`, and `submit` returns
   the answer without SQL.
-- **Result:** the answer comes back with its SQL and the steps it took, and a
-  chart in Chat.
+- **Result:** data queries return SQL and execution steps. Chat can show a chart when the result supports one.
 
 No tool calls a language model except `predict`, which answers predictive
 questions when `KUMO_RFM_API_URL` is set; see [Predictions](#predictions). If
@@ -485,8 +504,7 @@ reports that the question can't be answered from this data. The
 [Answer tool flow](./docs/architecture.md#answer-a-question) shows the loop,
 its tools, and its limits.
 
-In Chat, each answer shows its SQL, and you can view the rows, download them as
-CSV, or read them as a chart.
+For data queries, use the answer details to review the source and SQL. Download tabular results as CSV.
 
 SemaNexus is compatible with [Apache Ossie](https://ossie.apache.org/), the
 open standard for exchanging semantic models. The
@@ -684,6 +702,8 @@ are indexed without personal data screening. Recognized JSON conversations
 belong to the uploader. Plain text chats and exports with unrecognized roles
 may become shared documents. See [format and access rules](./docs/architecture.md#uploaded-files).
 
+Conversation memory and automatic capture of in-app chats are off by default. With both enabled, a chat becomes eligible after 30 minutes without a new answer. Personal memory is scoped to its owner. [Slack integration](./docs/slack/README.md) also checks channel membership.
+
 ## Connectors, models, and predictions
 
 ### Sources
@@ -707,8 +727,7 @@ SemaNexus connects to 16 engines:
 - DuckDB
 - SQLite
 
-Add supported connections under **Settings → Connections**, or list them in
-`CONNECTION_STRINGS`. DuckDB and SQLite currently use connection strings only;
+Use read-only source credentials. To manage connections under **Settings → Connections**, clear `CONNECTION_STRINGS` and recreate the services. Avoid mixing the two methods because chat and ingestion prioritize them differently. DuckDB and SQLite currently use connection strings only.
 Fabric requires optional drivers. See [docs/connections.md](./docs/connections.md)
 for URL schemes, scoping, and credential storage.
 
@@ -724,7 +743,7 @@ and queries. Configure the optional [page reader](./docs/architecture.md#page-re
 
 Set `KUMO_RFM_API_URL` (and `KUMO_RFM_API_KEY` if your endpoint requires
 one) and the agent routes predictive questions to KumoRFM. The Kumo prediction
-control under **Settings → Management** is enabled by default and can disable it.
+control under **Settings → Configuration** is enabled by default and can disable it.
 KumoRFM runs at the endpoint you set, outside SemaNexus: to answer, the
 agent sends it the rows of the tables its search turned up, up to
 `KUMO_MAX_TABLES` (20 by default). A prediction that exceeds its table,

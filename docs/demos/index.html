@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>SemaNexus · 业务演示 / Business demos</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #071627; color: #f2f7ff; font: 16px/1.6 system-ui, sans-serif }
+    main { width: min(1240px, 92%); margin: 0 auto; padding: 2rem 0 }
+    header, section { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem }
+    h1 { font-size: clamp(1.2rem, 3vw, 1.8rem); margin: 0 }
+    h1 span { margin-left: .65em; color: #bbcede; font-size: .72em; font-weight: 500 }
+    button, a { font: inherit; color: inherit; cursor: pointer }
+    header button, a { color: #8de8df; background: none; border: 0; text-underline-offset: 4px }
+    button:focus-visible, a:focus-visible { outline: 3px solid #89f4da; outline-offset: 4px }
+    section { align-items: start; margin-top: 1.5rem }
+    article { flex: 1; min-width: 0 }
+    video { width: 100%; aspect-ratio: 16/9; background: #081b30; display: block; border-radius: 12px }
+    nav { width: 26%; display: grid; gap: .9rem }
+    nav button { display: grid; grid-template-columns: 41% 1fr; align-items: center; text-align: left; gap: 1rem; border: 1px solid #29415a; border-radius: 10px; padding: .65rem; background: #0b1e34 }
+    nav button:hover { background: #16324f }
+    nav button[aria-pressed=true] { border-color: #56e2cb; background: #102c40 }
+    img { width: 100%; border-radius: 5px }
+    small, footer { display: block; color: #9db5cb; font-size: .87rem }
+    h2 { font-size: 1.3rem; margin: 1.2rem 0 .3rem }
+    p { color: #d2dfea; margin: .2rem 0 .65rem }
+    footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #29415a }
+    @media (max-width: 930px) {
+      main { padding-top: 1rem }
+      section { display: block }
+      nav { margin-top: 1.3rem; width: 100%; grid-template-columns: repeat(3, 1fr); gap: .55rem }
+      nav button { display: block; padding: .4rem; font-size: .88rem; height: 100% }
+      header { gap: .4rem }
+    }
+    @media (max-width: 560px) {
+      nav { grid-template-columns: 1fr }
+      nav button { display: grid; grid-template-columns: 30% 1fr; font-size: 1rem }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>SemaNexus<span id="label">业务演示</span></h1><button id="language" type="button">English</button></header>
+    <section>
+      <article>
+        <video controls playsinline preload="auto" poster="sales.webp" src="sales.mp4"></video>
+        <div aria-live="polite">
+          <h2></h2>
+          <p></p>
+          <a download href="sales.mp4">下载 MP4</a>
+        </div>
+      </article>
+      <nav aria-label="业务演示"></nav>
+    </section>
+    <footer></footer>
+  </main>
+  <script>
+    const demos = [
+      {
+        file: 'sales', time: '00:30', title: ['月度实收趋势', 'Monthly revenue'],
+        description: ['排除退款后，11 月实收最高，达到 20.6 万元。展开 SQL 可以核对年份和支付状态。', 'November led the year with ¥206,000 in paid orders. Inspect the SQL to check the year and payment status.']
+      },
+      {
+        file: 'stock', time: '00:25', title: ['库存补货清单', 'Stock replenishment'],
+        description: ['4 款商品低于安全库存，共需补货 109 件。按缺口从大到小排序，再下载 CSV。', 'Four items need 109 units in total. Rank them by shortfall and download the CSV.']
+      },
+      {
+        file: 'service', time: '00:27', title: ['售后条款检索', 'Warranty lookup'],
+        description: ['从文件管理上传售后手册，用文档搜索 API 查到 365 天保修条款和凭证要求。普通文档暂不支持聊天直接引用。', 'Upload a handbook and use the document search API to find the 365-day warranty and proof requirements. Chat does not yet retrieve ordinary documents.']
+      }
+    ]
+    const el = selector => document.querySelector(selector)
+    const player = el('video')
+    let lang = navigator.language.startsWith('zh') ? 0 : 1
+    let active = Math.max(0, demos.findIndex(demo => '#' + demo.file === location.hash))
+    function select(index) {
+      active = index
+      const demo = demos[active]
+      if (player.getAttribute('src') !== demo.file + '.mp4') {
+        player.pause()
+        player.poster = demo.file + '.webp'
+        player.src = demo.file + '.mp4'
+      }
+      player.setAttribute('aria-label', demo.title[lang])
+      el('h2').textContent = demo.title[lang]
+      el('p').textContent = demo.description[lang]
+      el('a').href = demo.file + '.mp4'
+      el('a').textContent = lang ? 'Download MP4' : '下载 MP4'
+      document.querySelectorAll('nav button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === active)))
+    }
+    function render() {
+      document.documentElement.lang = lang ? 'en' : 'zh-CN'
+      el('#label').textContent = lang ? 'Business demos' : '业务演示'
+      el('#language').textContent = lang ? '中文' : 'English'
+      el('footer').textContent = lang ? 'SemaNexus 0.3.8 · Synthetic data · Silent screen recordings with Chinese and English captions. Waiting times have been shortened.' : 'SemaNexus 0.3.8 · 合成数据 · 无声实录，配有中英文字幕，已剪短等待时间。'
+      el('nav').setAttribute('aria-label', el('#label').textContent)
+      el('nav').replaceChildren(...demos.map((demo, i) => {
+        const button = document.createElement('button')
+        button.innerHTML = '<img alt="" src="' + demo.file + '.webp"><span>' + demo.title[lang] + '<small>' + demo.time + '</small></span>'
+        button.onclick = () => { select(i); player.play().catch(() => {}) }
+        return button
+      }))
+      select(active)
+    }
+    el('#language').onclick = () => { lang = 1 - lang; render() }
+    render()
+  </script>
+</body>
+</html>
